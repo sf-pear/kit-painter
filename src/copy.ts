@@ -17,6 +17,8 @@ export const COPY = {
   soft: "Soft edge",
   strength: "Strength",
   shade: "Shade",
+  askDelete: (name: string) => `Delete ${name}?`,
+  askClear: (name: string) => `Clear what is drawn on ${name}?`,
   dragLayer: (layer: string) => `Drag ${layer} to reorder`,
   wearing: "Equipped",
   hidePart: (part: string) => `Hide ${part} while drawing`,

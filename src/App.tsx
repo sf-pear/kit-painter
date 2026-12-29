@@ -489,7 +489,7 @@ export function App() {
       return { ...d, tones: [...d.tones, { id, name: COPY.newTone(d.tones.length + 1), colour: tone.colour }], character: { ...d.character, toneId: id } };
     });
   const removeTone = () =>
-    setDoc((d) => {
+    window.confirm(COPY.askDelete(tone.name)) && setDoc((d) => {
       if (d.tones.length < 2) return d;
       const tones = d.tones.filter((t) => t.id !== tone.id);
       return { ...d, tones, character: { ...d.character, toneId: tones[0]!.id } };
@@ -671,7 +671,7 @@ export function App() {
               <span className="gap" />
               <div className="stackv">
                 <button className="small" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={renameOption}>{COPY.rename}</button>
-                <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clearShort}</button>
+                <button className="small" disabled={!target} onClick={() => { if (target && option && window.confirm(COPY.askClear(option.name))) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clearShort}</button>
                 <button className="small" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={deleteOption}>{COPY.remove}</button>
               </div>
             </div>
@@ -768,7 +768,7 @@ export function App() {
             {doc.saved.map((s) => (
               <div className="kept" key={s.id}>
                 <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, brows: s.brows, toneId: s.toneId, name: s.name } })}>{s.name}</button>
-                <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => setDoc({ ...doc, saved: doc.saved.filter((x) => x.id !== s.id) })}>×</button>
+                <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => window.confirm(COPY.askDelete(s.name)) && setDoc({ ...doc, saved: doc.saved.filter((x) => x.id !== s.id) })}>×</button>
               </div>
             ))}
           </div>

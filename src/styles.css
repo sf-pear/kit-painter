@@ -438,7 +438,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .fold > * + * { margin-top: 10px !important; }
 .fold summary { cursor: pointer; color: #a3a1a8; }
 .strips { display: flex; flex-direction: column; gap: 4px; padding: 0 7px; }
-.strip { position: relative; height: 16px; border-radius: 3px; }
+.strip:not(.side) { position: relative; height: 16px; border-radius: 3px; }
 .strips .strip { height: 24px; }
 .stepmark { position: absolute; top: -3px; bottom: -3px; width: 12px; height: auto; margin-left: -6px; padding: 0; border: 2px solid #a3a1a8; border-radius: 4px; box-shadow: 0 0 0 1px #000; }
 .stepmark[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #000, 0 0 0 3px #fff; z-index: 1; }

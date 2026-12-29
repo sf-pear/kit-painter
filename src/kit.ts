@@ -283,7 +283,7 @@ export function clipOf(doc: Doc, c: Character, layer: Layer): string | undefined
 export function shownAlone(doc: Doc, id: string): ReadonlySet<string> {
   const mats = (p: Part) => p.layers.filter((l) => !l.mask).map((l) => materialOf(doc, l));
   const sinks = doc.parts.some((p) => p.id === id && mats(p).some((m) => blendOf(m) !== "normal"));
-  const bare = (p: Part) => !p.many && !p.layers.some((l) => l.mask) && mats(p).every((m) => m.source === "skin" && blendOf(m) === "normal");
+  const bare = (p: Part) => !p.many && !p.layers.some((l) => l.mask) && mats(p).every((m) => m.id === "skin");
   return new Set(doc.parts.filter((p) => p.id === id || (sinks && bare(p))).map((p) => p.id));
 }
 /** Parts as they are listed: the ones under one heading together, where the first of them is. */

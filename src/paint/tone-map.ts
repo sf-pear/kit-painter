@@ -15,27 +15,33 @@ precision mediump float;
 varying vec2 uv;
 uniform sampler2D src;
 uniform sampler2D ramp;
+uniform float opacity;
 void main() {
   vec4 s = texture2D(src, uv);
   if (s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   float grey = clamp(s.r / s.a, 0.0, 1.0);
   vec3 c = texture2D(ramp, vec2((grey * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-  gl_FragColor = vec4(c * s.a, s.a);
+  float a = s.a * opacity;
+  gl_FragColor = vec4(c * a, a);
 }`;
 
-export type MappedLayer = { id: string; ramp: Uint8Array };
+/** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `multiply` darkens what is under it instead of covering it. */
+export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; multiply?: boolean };
 export type ToneMapper = {
   /** Takes a layer as it is now. Call when it changed, before `render`. */
   setLayer: (id: string, layer: HTMLCanvasElement) => void;
   dropLayer: (id: string) => void;
-  /** Draws the layers, back to front, each through its ramp (256 RGBA colours), onto `target` at the target's own size. */
+  /** Draws the layers, back to front, each through its ramp, onto `target` at the target's own size. */
   render: (layers: MappedLayer[], target: HTMLCanvasElement) => void;
 };
 
 export function createToneMapper(size: number): ToneMapper {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
-  const gl = canvas.getContext("webgl", { premultipliedAlpha: true, preserveDrawingBuffer: true });
+  const options = { premultipliedAlpha: true, preserveDrawingBuffer: true };
+  // WebGL 2 where there is one: it makes smaller copies (mipmaps) of a picture of any size, which keep the small previews smooth.
+  const gl2 = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
+  const gl: WebGLRenderingContext | null = gl2 ?? (canvas.getContext("webgl", options) as WebGLRenderingContext | null);
   if (!gl) throw new Error("This browser can't show the colour previews (no WebGL).");
 
   const shader = (type: number, code: string) => {
@@ -57,8 +63,7 @@ export function createToneMapper(size: number): ToneMapper {
   gl.enableVertexAttribArray(pos);
   gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
 
-  // Smaller copies (mipmaps) of a layer keep the small previews smooth; they need a power-of-two size.
-  const mips = (size & (size - 1)) === 0;
+  const mips = !!gl2 || (size & (size - 1)) === 0;
   const texture = (unit: number, filter: number) => {
     const t = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -74,9 +79,9 @@ export function createToneMapper(size: number): ToneMapper {
   texture(1, gl.LINEAR);
   gl.uniform1i(gl.getUniformLocation(program, "src"), 0);
   gl.uniform1i(gl.getUniformLocation(program, "ramp"), 1);
+  const opacityAt = gl.getUniformLocation(program, "opacity");
   gl.clearColor(0, 0, 0, 0);
   gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return {
     setLayer(id, layer) {
@@ -100,9 +105,13 @@ export function createToneMapper(size: number): ToneMapper {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const { id, ramp } of stack) {
+      for (const { id, ramp, opacity = 1, multiply } of stack) {
         const t = layers.get(id);
         if (!t) continue;
+        // Multiply: what is under it times the layer's colour, and no more solid than it was.
+        if (multiply) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+        else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1f(opacityAt, opacity);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, t);
         gl.activeTexture(gl.TEXTURE1);

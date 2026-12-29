@@ -86,10 +86,23 @@ export class Surface {
 
   clear() { this.ctx.clearRect(0, 0, this.w, this.h); }
 
-  /** Puts a saved picture back (opening the page again). */
+  /** Puts a picture in (a saved one, or one brought in), stretched to the layer's size. */
   load(picture: CanvasImageSource) {
     this.clear();
-    this.ctx.drawImage(picture, 0, 0);
+    this.ctx.drawImage(picture, 0, 0, this.w, this.h);
+  }
+
+  /**
+   * Brings a picture in from outside: fitted inside the layer with its proportions kept, and turned grey
+   * (a coloured picture keeps only how light each pixel is, which is all a ramp reads).
+   */
+  bringIn(picture: CanvasImageSource, pw: number, ph: number) {
+    this.clear();
+    const k = Math.min(this.w / pw, this.h / ph);
+    this.ctx.drawImage(picture, (this.w - pw * k) / 2, (this.h - ph * k) / 2, pw * k, ph * k);
+    const data = this.snapshot(), d = data.data;
+    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round(0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!);
+    this.restore(data);
   }
 
   png(): Promise<Blob> {

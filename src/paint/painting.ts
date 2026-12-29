@@ -23,6 +23,7 @@ export class Painting {
     return s;
   }
   has(id: string) { return this.layers.has(id); }
+  ids() { return [...this.layers.keys()]; }
 
   /** Forgets a deleted slot's layer and its undo steps. */
   drop(id: string) {

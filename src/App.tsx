@@ -24,6 +24,8 @@ import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type G
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { COPY, shadeWord } from "./copy";
 import { exportForGodot } from "./export";
+import { exportPicrew, exportPngs, exportRenpy } from "./export-images";
+import { exportPsd } from "./export-psd";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
@@ -963,6 +965,22 @@ export function App() {
   const savePicture = () => main.current?.toBlob((b) => b && download(b, `${fileName(character.name?.trim() || `character-${tone.name}`)}.png`), "image/png");
   const saveGrey = async () => target && option && download(await pngOf(painting.layer(target).baked(levels)), `${fileName(part.name)}-${fileName(option.name)}-${fileName(layer.name)}.png`);
 
+  const [exporting, setExporting] = useState(false);
+  const exportTo = async (to: keyof typeof COPY.exports) => {
+    if (exporting) return;
+    setExporting(true);
+    // A moment for the header to say so: a big kit keeps the page busy.
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      await { godot: exportForGodot, renpy: exportRenpy, picrew: exportPicrew, psd: exportPsd, png: exportPngs }[to](doc, painting);
+    } catch (e) {
+      console.error(e);
+      await ask.tell(COPY.exportFailed);
+    } finally {
+      setExporting(false);
+    }
+  };
+
   // ----- characters kept in Build -----
   const keepCharacter = async () => {
     const name = character.name?.trim() || (await ask.name(COPY.nameCharacter, COPY.character(doc.saved.length + 1)));
@@ -1006,10 +1024,10 @@ export function App() {
         <KitMenu
           space={room} downloadKit={(k) => void downloadKit(k)} kits={kits} currentId={kitId.current} name={doc.name} open={menu} setOpen={setMenu}
           openKit={(id) => void switchKit(id)} deleteKit={(k) => void deleteKit(k)} newKit={() => setCreating("new")} rename={() => void renameKit()}
-          size={() => setSizing(true)} sizeText={COPY.canvasSizeIs(W, H)} importKit={() => kitPicker.current?.click()} importImages={() => imagesPicker.current?.click()} importFolder={() => folderPicker.current?.click()} exportKit={saveKit} exportGodot={() => void exportForGodot(doc, painting)}
+          size={() => setSizing(true)} sizeText={COPY.canvasSizeIs(W, H)} importKit={() => kitPicker.current?.click()} importImages={() => imagesPicker.current?.click()} importFolder={() => folderPicker.current?.click()} exportKit={saveKit} exports={(["godot", "renpy", "picrew", "psd", "png"] as const).map((to) => ({ name: COPY.exports[to], about: COPY.exportsAbout[to], run: () => void exportTo(to) }))}
         />
         <button className="small quiet num" title={COPY.canvasSizeTitle(W, H)} aria-label={COPY.canvasSizeTitle(W, H)} onClick={() => setSizing(true)}>{COPY.canvasSizeIs(W, H)}</button>
-        <span className="status">{!ready ? COPY.opening : saving ? COPY.saving : COPY.saved}</span>
+        <span className="status">{!ready ? COPY.opening : exporting ? COPY.exporting : saving ? COPY.saving : COPY.saved}</span>
         <span className="gap" />
         <span className="credit">
           {COPY.madeBy} <a href="https://github.com/sf-pear" target="_blank" rel="noreferrer">Sabrina Pereira</a> {COPY.at} <a href="https://tinydevhouse.com" target="_blank" rel="noreferrer">Tiny Dev House</a>

@@ -42,14 +42,152 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 - Coloured full-canvas PNGs per part and colour, with a Ren'Py preset.
 - The Godot kit stays as the live-recolour option.
 
-## Being built now
+## Built
 
-On its own branch, not on `main`:
-1. Materials as data
-2. Tuning screen
-3. Levels per layer
-4. Import wizard
-5. Coloured PNG export with the Ren'Py preset
+On `main`, not pushed yet: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, and the Ready-made faces starter kit.
+
+## Next: three features, in this order
+
+Planned, not started. Features 1 and 2 only change the greys of a drawing, so kits and exports stay as they are. Feature 3 changes what a kit can hold.
+
+### 1. Dodge and burn
+
+**What you see**
+- Two more buttons beside the eraser: Dodge (O) and Burn (Shift+O). They are also in the canvas's right-click menu.
+- They use the same Size, Soft edge and Strength sliders. Dodge and burn remember their own Strength and start at 20%, because the brush's 100% would go straight to black or white.
+- One stroke changes a spot by the Strength once, however slowly you draw or cross your own line. Another stroke goes further.
+- Only what is already painted changes. Nothing is added outside it, and see-through edges stay as they are.
+- Mirror, pen pressure (size) and undo work as they do for the brush.
+
+**How it works**
+- Burn moves each grey towards black by the Strength; dodge moves it towards white. The material's ramp then gives the colour, so a burn on skin is that skin's shadow in every tone, and a burn on hair is that hair's shadow.
+- Example: 20% burn takes skin from its Base (0.86) to about 0.69, which is its Shadow swatch (0.7).
+- A stroke is collected in a mask, and the result is always worked out from the drawing as it was when the stroke began. This keeps one stroke even and stops rounding errors from adding up.
+
+**What changes**
+- `src/paint/retouch.ts` (new): the grey maths, with no screen code, so it can be tested alone.
+- `src/paint/surface.ts`: `Brush.erase` becomes a `kind` (paint, erase, dodge, burn), and the stroke mask is added.
+- `src/App.tsx`: brush, eraser, lasso and move are separate on/off states today. They become one chosen tool first, so that features 1 and 2 don't add more.
+- `src/icons.tsx`, `src/copy.ts`: two icons and two names.
+- Kit data and exports: nothing.
+
+**Risks**
+- Some greys have no room to move. The ends of several ramps are flat (skin above 0.94, Shadow above 0.84), so dodging there shows nothing. That is right for the material but can feel broken.
+- The same Strength looks stronger on one material than another. The 20% start needs judging by eye on skin, hair and lips.
+- With Levels on, the stored grey is changed, not the shown one. Greys that Levels cuts off to black or white may show no change.
+- A large soft brush on a 2048 canvas must keep up with the pen, so only the touched area is redrawn.
+
+**Tests**
+- Automatic, with Node's own test runner and no new dependency: see-through pixels and alpha never change; burn never lightens and dodge never darkens; crossing your own stroke equals one pass; a mirrored stroke is symmetrical.
+- In the app: burn a cheek and look at all four tones, then hair and lips; undo and redo; a kit with Levels on; a second finger cancelling a stroke.
+
+### 2. Liquify
+
+**What you see**
+- One more button, Liquify (W). Drag, and the paint under the brush moves with it.
+- Size is the area, Soft edge is how gently the push fades out, Strength is how closely the paint follows.
+- Smirk: right-click a mouth, Duplicate, push one corner up. Smile: the same with Mirror on. Use as guide shows the original faintly underneath.
+- It works on the chosen layer only, like every other tool. Undo takes back one push.
+
+**How it works**
+- It is only an editing tool. The result is ordinary pixels in that option's drawing. Nothing is warped when the game runs, and exports don't change.
+- **Limiting softness.** Moving pixels again and again blurs them, so pushes don't move pixels that were already moved. The app keeps the drawing from before the first push and a map of how far each spot has moved. Every push changes the map, and the picture is redrawn once from the original.
+- That holds over many strokes on the same layer. It starts afresh when you paint, undo, or change layer or kit; each fresh start costs one slight softening.
+- Redrawing uses a sharp filter (bicubic). Pixels that haven't moved are copied exactly.
+
+**What changes**
+- `src/paint/push.ts` (new): the movement map and the redrawing, with no screen code.
+- `src/paint/painting.ts`: holds the original and the map for the layer being pushed, and drops them when anything else changes that layer.
+- `src/paint/surface.ts`, `src/App.tsx`, `src/icons.tsx`, `src/copy.ts`: the tool itself.
+- Kit data and exports: nothing.
+
+**Risks**
+- Hard pushes can fold or smear the paint. Each step moves less than a small part of the brush's width, and the edge always fades a little, even at Soft edge 0.
+- Thin lines such as lashes still soften or thicken when stretched far. Redrawing them is better there.
+- On the mirror line the two sides must be worked out together, or the middle drifts to one side.
+- Edges can go dark if see-through pixels are mixed in as black, so grey and alpha are weighted together.
+- Memory: the map is about 5 MB for a bust and 34 MB for a 2048 canvas. Only one is kept.
+- A mouth drawn on several layers needs a push on each one. Pushing all of an option's layers together can come later.
+
+**Tests**
+- Automatic: a push of no distance changes nothing; pixels outside the brush stay identical; mirrored pushes are symmetrical; 50 small pushes stay sharper than redrawing 50 times; pushing right and then back returns close to the start.
+- In the app: make a smirk and a smile from a starter mouth, at 100% and zoomed in, in all four tones; check the original option is untouched; undo and redo; a 300 px brush on the largest canvas.
+
+### 3. Eyes in three parts
+
+**What you see**
+- New kits get these categories in place of Eyeball and the skin-coloured lids:
+
+| Category | Layers, back to front | Colour |
+|---|---|---|
+| Eye whites | White | Its own, near white to start |
+| Iris | Iris, Catchlight | Eye colour; the catchlight stays white |
+| Pupils | Pupil | Its own, near black to start |
+| Eyes (the shape) | Opening, Lid shadow, Lashes | Opening has none; Lid shadow follows the skin; Lashes are ink |
+
+- Eyelashes stays as a category you can add, for extra lashes over any shape.
+- The Opening is painted like anything else, but shows no colour. What you paint is where the eye shows through; the rest of the whites, iris and pupil is cut off.
+- Any shape goes with any whites, iris and pupil. No lid has to match the face: the face itself shows around the opening.
+- The Catchlight sits above the pupil, otherwise the pupil would cover it.
+
+**Drawing flow**
+1. Paint whole whites, iris and pupil, bigger than the eye needs. With Mirror on, both eyes are done at once.
+2. In Eyes, paint the Opening. What it cuts off stays faintly visible while you work on it or on a clipped piece.
+3. Paint Lid shadow and Lashes on top.
+4. For another shape, Duplicate and change the opening; Liquify helps here.
+- All irises and pupils must share one position to be swappable. Use as guide covers this.
+- An empty Opening cuts off nothing, so a new kit never looks broken.
+
+**Build tab**
+- Whites, irises, pupils and shapes are each a row of tiles. Eye colour stays where it is. Whites and pupils get colour swatches of their own.
+- Random keeps whites and pupils in the kit's colour most of the time, so not every face gets red eyes.
+
+**What changes in the kit**
+- A layer can be marked `mask` (an Opening), and a layer can have `clip`, the id of the mask that cuts it. A category with an Opening is worn one option at a time.
+- A layer can have `palette`, the colours offered for it. Without one it gets today's clothes colours.
+- If the mask is deleted, the layers it cut are shown whole.
+- In category settings: Opening is a choice in a layer's material list, and other layers get "Clip to". A layer added to a clipped category is clipped too.
+
+**What changes in the code**
+- `src/kit.ts`: the three fields, the new categories, reading and checking them, `stackOf`, Random.
+- `src/paint/tone-map.ts`: a second picture, the mask, whose alpha multiplies the layer's.
+- `src/App.tsx`: the faint cut-off part, and the Build swatches.
+- `src/PartSettings.tsx`, `src/LayerOrder.tsx` (Openings left out), `src/import-names.ts` (pupil, white and iris go to the new categories), `src/copy.ts`.
+- `src/bake.ts` and every export.
+
+**Godot export**
+- The Opening is exported as a PNG per eye shape. In `kit.json` it is marked `"mask": true` and is not drawn; each clipped layer says which one cuts it, `"clip": "Eyes/Opening"`.
+- Both shaders get a `mask` texture that multiplies the alpha, declared `hint_default_white`: with no mask set, nothing is cut, so projects using the old export keep working.
+- The game sets the mask on the whites, iris and pupil whenever the eye shape changes. The README says how.
+- Godot's own `clip_children` would also do it, but it needs those sprites inside the mask's node. The shader keeps today's rule of one sprite per layer in one flat order.
+- Limit: the masks and drawings must be separate full-size textures, not packed in an atlas.
+
+**Other exports**
+- Finished pictures can't clip each other, so the cut has to be in the pixels.
+- PNG and Ren'Py: each iris, white and pupil once per eye shape. 4 shapes × 3 irises × 6 colours is 72 iris files, where today it would be 18. Changing the eye shape in Ren'Py means changing those attributes too, as skin tone already does.
+- Picrew and PSD: cut to the eye shape the current character wears. The README of the Picrew export says so.
+
+**Existing kits**
+- Nothing changes in them. A kit with Eyeball and skin-coloured lids opens, looks and exports as before, because nothing in it is marked `mask` or `clip`.
+- No automatic conversion: an opening can't be reliably worked out from painted lids. To move over by hand, add an Opening to Eyes in its settings, set the eyeball layers' Clip to, paint the opening, and remove the lids.
+- The starter kit keeps its lids at first. Redoing its eyes is separate work, because it needs a painted iris without the shape baked in, and separate pupils.
+- A new kit opened in an older copy of the app would show the Opening as grey paint. Only an offline copy that hasn't updated could do this.
+
+**Risks**
+- It touches the drawing view, Build and all five exports, so it is much the largest of the three.
+- The exports can end up looking different from the app. Each needs its own comparison.
+- Painting where the opening cuts off can be confusing. The faint view is meant to solve that and needs trying out.
+- Both eyes are one drawing, so two different eye colours on one face is not covered.
+
+**Tests**
+- Before starting: save pictures of the old test kit and the starter kit in every tone, and their exports. Afterwards they must be pixel for pixel the same.
+- Automatic: reading kits with a missing or wrong `clip`; deleting a mask; Random; which files the PNG and Ren'Py exports name.
+- In the app: a small kit with 2 shapes, 2 whites, 2 irises and a round and a slit pupil; every combination in every tone; save, reload, export the kit file and open it again.
+- In Godot 4.7: build that character from the export and compare it with the app's own picture, in Forward+ and Compatibility. PNG, Ren'Py, Picrew and PSD: stack the files and compare in the same way.
+
+**To decide before feature 3**
+- Lashes on the eye shape (planned, since they follow its edge) or only in Eyelashes?
+- Is a Lid shadow layer wanted from the start, or added when needed?
 
 ## Ideas, not decided
 
@@ -64,8 +202,7 @@ On its own branch, not on `main`:
 - Stepped ramps with no blending, for pixel art and cel shading.
 
 **Export**
-- Layered PSD grouped by category (Unity, Live2D, Krita; Meiker and Spine with name tags).
-- Picrew folder preset.
+- Name tags in the PSD for Meiker and Spine.
 - Assembled character PNG and RPG Maker face sheet.
 - Unity and Ren'Py shaders beside the Godot ones.
 - Sprite sheets, once there are animation frames.
@@ -88,6 +225,6 @@ On its own branch, not on `main`:
 
 ## Open questions
 
-- Where does the starter set come from, and which canvas (bust, half body, full body) does it cover?
+- The starter kit is a bust. Should there be a half body or full body one too?
 - Does the shared materials code live in Kit Painter, in Pixel Forge, or in its own package?
 - Lips and eyes use different maths today. How close must they stay to the current look once they move to the shared step model?

@@ -148,6 +148,13 @@ export function App() {
           if (cell) mapper.render(stackOf(d, column.character, t.colour), cell, crop);
         }
       }
+      // Build's tiles: every part's options, each on the character and zoomed to the option.
+      for (const bp of d.parts) {
+        for (const o of bp.options) {
+          const tile = smalls.current.get(`build:${o.id}`);
+          if (tile) mapper.render(stackOf(d, wearingOnly(c, bp, o.id), skinOf(d, c)), tile, cropOf(bp, o));
+        }
+      }
       for (const o of p.options) {
         const thumb = smalls.current.get(`option:${o.id}`);
         if (thumb) mapper.render(stackOf(d, wearingOnly(c, p, o.id), skinOf(d, c)), thumb, cropOf(p, o));
@@ -695,10 +702,16 @@ export function App() {
           {doc.parts.map((p) => (
             <div className="group" key={p.id}>
               <div className="heading">{p.name}</div>
-              <div className="wrap">
-                {p.canBeEmpty && !p.many && <button className="small" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>{COPY.none}</button>}
+              <div className="tiles">
+                {p.canBeEmpty && !p.many && (
+                  <button className="option" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>
+                    <span className="empty" /><span>{COPY.none}</span>
+                  </button>
+                )}
                 {p.options.map((o) => (
-                  <button key={o.id} className="small" aria-pressed={wornOf(character, p).some((w) => w.id === o.id)} onClick={() => setCharacter((c) => (p.many ? toggled(c, p, o.id) : withPick(c, p.id, o.id)))}>{o.name}</button>
+                  <button key={o.id} className="option" aria-pressed={wornOf(character, p).some((w) => w.id === o.id)} onClick={() => setCharacter((c) => (p.many ? toggled(c, p, o.id) : withPick(c, p.id, o.id)))}>
+                    <canvas width={THUMB} height={THUMB} ref={small(`build:${o.id}`)} /><span>{o.name}</span>
+                  </button>
                 ))}
               </div>
             </div>

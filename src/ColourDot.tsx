@@ -59,7 +59,7 @@ export function ColourDot({ value, onChange, label, className, selected, onSelec
   );
   return (
     <>
-      <button ref={dot} type="button" className={`dot ${className ?? ""}`} style={{ background: value }} aria-label={label} title={label} aria-pressed={onSelect ? !!selected : undefined} onClick={() => (onSelect && !selected ? onSelect() : show())} />
+      <button ref={dot} type="button" className={`dot ${className ?? ""}`} style={{ background: value, ["--c" as string]: value }} aria-label={label} title={label} aria-pressed={onSelect ? !!selected : undefined} onClick={() => (onSelect && !selected ? onSelect() : show())} />
       {open && (
         <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div ref={panel} className="window colourpanel" role="dialog" aria-label={label} style={at}>

@@ -186,3 +186,9 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .toolrow { gap: 4px; }
 .square { width: 30px; height: 30px; }
 .painting.moving { cursor: grab; }
+/* A colour you pick yourself: a rainbow ring says it opens a picker. */
+.dot.own { border: 3px solid transparent; background: linear-gradient(var(--c), var(--c)) padding-box, conic-gradient(#f44, #fc3, #4d4, #3cf, #55f, #f4f, #f44) border-box !important; width: 30px; height: 30px; }
+/* Build: a part's options as picture tiles. */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
+.tiles .option { width: auto; }
+.tiles .option canvas, .tiles .option .empty { width: 100%; height: auto; aspect-ratio: 1; }

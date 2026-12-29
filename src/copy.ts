@@ -178,6 +178,7 @@ export const COPY = {
   exports: { godot: "Godot", renpy: "Ren'Py", picrew: "Picrew", psd: "Photoshop, Krita, Unity", png: "Anything else" },
   exportsAbout: { godot: "Greys, ramps, shaders", renpy: "PNGs, layeredimage", picrew: "PNGs in folders", psd: "Layered PSD", png: "PNGs in every colour" },
   notAKit: "That file isn't a kit this version can open.",
+  newerKit: "This kit was made with a newer Kit Painter. Reload the page to get it, then open the kit again.",
   ok: "OK",
   useAsGuide: "Use as guide",
   useAsGuideAbout: (name: string) => `Show ${name} faintly while drawing another`,

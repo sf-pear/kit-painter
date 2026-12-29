@@ -1,11 +1,15 @@
 /**
  * Makes the ready-made kit the app offers (public/kits/starter.kit.json) from a folder of grey layer PNGs.
- *   node scripts/make-starter.mjs <folder with the layers>
- * Needs ImageMagick 7 (`magick`). Run it again when the drawings change. To add an item, add a line to PARTS.
+ *   node scripts/make-starter.mjs <folder with the layers> [file to write]
+ * Needs ImageMagick 7 (`magick`) and Python 3 with numpy. Run it again when the drawings change.
+ * Three steps: the first faces (here, in PARTS), then the eyes in slots and what was added since
+ * (starter/build.py), then the clean eyeball (starter/globe.py).
  */
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const folder = process.argv[2];
 if (!folder) { console.error("Which folder are the layers in?"); process.exit(1); }
@@ -248,8 +252,11 @@ const doc = {
   parts, stack: STACK, partId: "face", layerId: "face-skin", compare: "face", saved: [],
   character: { toneId: "medium", hair: "#9e4324", eyes: "#3c8c5c", picks: { hair: "hair-wavy", beard: null, tattoos: [], accessories: [] } },
 };
-const out = new URL("../public/kits/", import.meta.url);
-mkdirSync(out, { recursive: true });
-const text = JSON.stringify({ kit: 2, size: SIDE, doc, pictures });
-writeFileSync(new URL("starter.kit.json", out), text);
-console.log(`${Object.keys(pictures).length} pictures, ${(text.length / 1e6).toFixed(1)} MB`);
+const work = mkdtempSync(join(tmpdir(), "starter-"));
+writeFileSync(join(work, "1.json"), JSON.stringify({ kit: 2, size: SIDE, doc, pictures }));
+for (const step of ["build", "globe"]) execFileSync("python3", [fileURLToPath(new URL(`starter/${step}.py`, import.meta.url)), folder, work], { stdio: "inherit" });
+// `out`: somewhere else than the app's own, to look at first.
+const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/starter.kit.json", import.meta.url));
+mkdirSync(join(out, ".."), { recursive: true });
+copyFileSync(join(work, "3.json"), out);
+console.log(out);

@@ -77,3 +77,12 @@ test("image names find the eyes of new and older kits", () => {
   const one = { ...now, parts: [{ ...eyeball, layers: [{ ...eyeball.layers[0], name: "Whites" }, { ...eyeball.layers[0], id: "i", name: "Iris" }] }] };
   assert.deepEqual(guess(one), ["Eyeball/Iris", "Eyeball/Iris", "Eyeball/Whites"]);
 });
+test("a kit from a newer app is refused, and what this one doesn't know is kept", () => {
+  const doc = kit.newKit(768, 768, ["Face"]), file = (more) => JSON.stringify({ kit: kit.FORMAT, size: 768, doc, pictures: {}, ...more });
+  assert.equal(kit.readKitFile(file({ kit: kit.FORMAT + 1 })), "newer");
+  assert.equal(kit.readKitFile(file({ doc: { ...doc, format: kit.FORMAT + 1 } })), "newer");
+  assert.equal(kit.readKitFile("{}"), undefined);
+  assert.equal(kit.readDoc({ ...doc, format: kit.FORMAT + 1 }), undefined);
+  const more = again({ ...doc, rules: [1], character: { ...doc.character, sliders: { a: 2 } }, materials: doc.materials.map((m) => ({ ...m, glow: 1 })), parts: doc.parts.map((p) => ({ ...p, odds: "rare" })) });
+  assert.deepEqual([more.rules, more.character.sliders, more.materials[0].glow, more.parts[0].odds], [[1], { a: 2 }, 1, "rare"]);
+});

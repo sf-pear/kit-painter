@@ -183,6 +183,7 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
 ];
 
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
+const FIELDS = ["id", "name", "from", "source", "steps", "base", "opacity", "multiply", "shades"];
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Saved materials, made whole: what can't be read is left out, and every default that is missing is put back. */
 export function readMaterials(v: unknown): Material[] {
@@ -196,7 +197,8 @@ export function readMaterials(v: unknown): Material[] {
     if (steps.length < 2) return [];
     const base = num(m.base, 0, 1, 0.5);
     const list = (Array.isArray(m.shades) ? m.shades : []).filter((s) => !!s && typeof s.at === "number").map((s): Shade => ({ at: num(s.at, 0, 1, 0), ...(typeof s.name === "string" ? { name: s.name } : {}) }));
-    return [{ id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
+    const more = Object.fromEntries(Object.entries(m).filter(([k]) => !FIELDS.includes(k)));
+    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
   });
   const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
   return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];

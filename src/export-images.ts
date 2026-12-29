@@ -37,7 +37,7 @@ export async function exportPngs(doc: Doc, painting: Painting) {
   }
   files["README.txt"] = strToU8(`Coloured pictures from Kit Painter
 
-<part>/<option>_<layer>_<colour>.png   the layer is left out where the part has only one, the colour where it never changes
+<slot>/<option>_<layer>_<colour>.png   the layer is left out where the slot has only one, the colour where it never changes
 Every picture is ${painting.w} x ${painting.h}: stack them at 0,0 with nothing moved.
 ${cutNotes(doc, partName)}${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Set the ones marked Multiply below to that blend mode: they darken what is under them in a colour.\n" : ""}
 Order, back to front:
@@ -142,8 +142,8 @@ export async function exportRenpy(doc: Doc, painting: Painting) {
 #   show ${tag} ${names.at(-1) ?? "..."}     one thing changed
 #   show ${tag} -${names.at(-1) ?? "..."}    one thing taken off
 #
-# An attribute is <part>_<option>_<colour>. For another skin tone, change every part that shows skin.
-${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "# Parts cut to fit another (an iris to the eyelids) say which option of it in their name: change them along with it.\n" : ""}
+# An attribute is <slot>_<option>_<colour>. For another skin tone, change every slot that shows skin.
+${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "# Slots cut to fit another (an iris to the eyelids) say which option of it in their name: change them along with it.\n" : ""}
 layeredimage ${tag}:${lines.length ? lines.join("\n") : "\n    pass"}
 
 # Every attribute:
@@ -202,12 +202,12 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
   }
   files["README.txt"] = strToU8(`Pictures for Picrew, from Kit Painter
 
-<part>/<layer>/<colour>/<item number>.png   every picture ${w} x ${h}, for a ${pw} x ${ph} canvas
+<slot>/<layer>/<colour>/<item number>.png   every picture ${w} x ${h}, for a ${pw} x ${ph} canvas
 
-For each part, make the items, layers and colours in Picrew first. Then in Bulk upload pick a layer and a colour
+For each slot, make the items, layers and colours in Picrew first. Then in Bulk upload pick a layer and a colour
 and drop the pictures of that folder. A layer that never changes colour is repeated under every colour.
 
-${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * darken what is under them in a colour, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other parts they do not match the app.\n\n" : ""}${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "Pictures can't cut each other in Picrew: what the eyelids cut is cut for the ones the character had in the app.\n\n" : ""}Layers, back to front:
+${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * darken what is under them in a colour, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other options they do not match the app.\n\n" : ""}${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "Pictures can't cut each other in Picrew: what the eyelids cut is cut for the ones the character had in the app.\n\n" : ""}Layers, back to front:
 ${stacked(doc).map(({ part, layer }) => `  ${partNames[parts.indexOf(part)]} / ${naming(drawnLayers(part), "-")(layer)}${tinted(doc, layer) ? " *" : ""}`).join("\n")}
 
 Item numbers:${list.join("\n")}

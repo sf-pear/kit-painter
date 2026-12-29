@@ -10,8 +10,9 @@ import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
+import { dropKept, keep, readKept } from "./kept";
 import {
-  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, START, clipOf, coloursOf, groupsOf, paletteOf, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  COMPARE_EYES, COMPARE_HAIR, FORMAT, EYE_COLOURS, HAIR_COLOURS, START, clipOf, coloursOf, groupsOf, paletteOf, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -400,9 +401,11 @@ export function App() {
     setReference(undefined);
   }, [painting, mapper]);
 
-  /** Shows a kit kept in this browser. */
-  const loadKit = useCallback(async (id: string) => {
-    const d = readDoc(await read<unknown>(`kit:${id}`)) ?? START;
+  /** Shows a kit kept in this browser. False: it is from a newer app, and nothing was opened. */
+  const loadKit = useCallback(async (id: string): Promise<boolean> => {
+    const found = await readKept(id);
+    if (found === "newer") return false;
+    const d = found ?? START;
     kitId.current = id;
     void write("current", id);
     startOver(d.width, d.height);
@@ -416,12 +419,13 @@ export function App() {
     setZoom(NO_ZOOM);
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
     if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
+    return true;
   }, [painting, startOver]);
   /** Keeps a kit from a file in this browser, beside the others, and says what it is kept as. */
   const keepKitFile = useCallback(async (kit: KitFile): Promise<KitEntry> => {
     const id = crypto.randomUUID();
     for (const [key, url] of Object.entries(kit.pictures)) await write(`picture:${id}:${key}`, await (await fetch(url)).blob());
-    await write(`kit:${id}`, kit.doc);
+    await keep(id, kit.doc);
     return { id, name: kit.doc.name, width: kit.doc.width, height: kit.doc.height };
   }, []);
 
@@ -436,7 +440,7 @@ export function App() {
           const picture = await read<Blob>(`picture:${key}`);
           if (picture) await write(`picture:${id}:${key}`, picture);
         }
-        await write(`kit:${id}`, old);
+        await keep(id, old);
         list = [{ id, name: old.name, width: old.width, height: old.height }];
         await write("kits", list);
         await write("current", id);
@@ -449,7 +453,8 @@ export function App() {
       if (linked) {
         history.replaceState(null, "", location.pathname);
         const kit = readKitFile(await fetch(linked).then((r) => r.text()).catch(() => ""));
-        if (kit) {
+        if (kit === "newer") void ask.tell(COPY.newerKit);
+        else if (kit) {
           if (!kit.doc.name) kit.doc.name = nameFromFile(linked);
           const entry = await keepKitFile(kit);
           list = [...list, entry];
@@ -464,9 +469,10 @@ export function App() {
         current = entry.id;
       }
       setKits(list);
-      const open = list.find((k) => k.id === current) ?? list[0];
-      if (open) await loadKit(open.id);
-      else {
+      const first = list.find((k) => k.id === current);
+      let open = false;
+      for (const k of [...(first ? [first] : []), ...list.filter((k) => k !== first)]) if ((open = await loadKit(k.id))) break; else if (k === first) void ask.tell(COPY.newerKit);
+      if (!open) {
         // The ready-made faces couldn't be fetched: the welcome asks what to start, and nothing is kept until it is answered.
         kitId.current = crypto.randomUUID();
         painting.resize(START.width, START.height);
@@ -480,7 +486,7 @@ export function App() {
   useEffect(() => {
     if (!ready || creating === "first") return;
     const id = kitId.current;
-    void write(`kit:${id}`, doc);
+    void keep(id, doc);
     void write("current", id);
     setKits((list) => {
       const entry = { id, name: doc.name, width: doc.width, height: doc.height };
@@ -495,8 +501,8 @@ export function App() {
   const switchKit = async (id: string) => {
     setReady(false);
     await flush();
-    pictured.current.delete(kitId.current);
-    await loadKit(id);
+    const from = kitId.current;
+    if (await loadKit(id)) pictured.current.delete(from); else await ask.tell(COPY.newerKit);
     setReady(true);
   };
   /** A new, empty kit, beside the others. */
@@ -514,37 +520,40 @@ export function App() {
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
   };
   const deleteKit = async (kit: KitEntry) => {
+    const gone = await readKept(kit.id);
+    if (gone === "newer") { await ask.tell(COPY.newerKit); return; }
     if (kits.length < 2 || !(await ask.confirm(COPY.deleteKit(kit.name || COPY.unnamedKit), COPY.remove))) return;
     if (kit.id === kitId.current) await switchKit(kits.find((k) => k.id !== kit.id)!.id);
-    const gone = readDoc(await read<unknown>(`kit:${kit.id}`));
     for (const key of gone ? pictureKeys(gone) : []) void remove(`picture:${kit.id}:${key}`);
-    void remove(`kit:${kit.id}`);
+    void dropKept(kit.id);
     setKits((list) => list.filter((k) => k.id !== kit.id));
   };
   /** Any kit kept here as a file, the open one or not: so one can be put away before it is deleted. */
   const downloadKit = async (kit: KitEntry) => {
     if (kit.id === kitId.current) await flush();
-    const d = kit.id === kitId.current ? now.current.doc : readDoc(await read<unknown>(`kit:${kit.id}`));
+    const d = kit.id === kitId.current ? now.current.doc : await readKept(kit.id);
+    if (d === "newer") { await ask.tell(COPY.newerKit); return; }
     if (!d) return;
     const pictures: Record<string, string> = {};
     for (const key of pictureKeys(d)) {
       const picture = await read<Blob>(`picture:${kit.id}:${key}`);
       if (picture) pictures[key] = await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(String(r.result)); r.readAsDataURL(picture); });
     }
-    download(new Blob([JSON.stringify({ kit: 2, size: d.width, doc: d, pictures } satisfies KitFile)], { type: "application/json" }), `${fileName(d.name || COPY.unnamedKit)}.kit.json`);
+    download(new Blob([JSON.stringify({ kit: FORMAT, size: d.width, doc: d, pictures } satisfies KitFile)], { type: "application/json" }), `${fileName(d.name || COPY.unnamedKit)}.kit.json`);
   };
   /** A second one of a kit, kept right after it: to try things on, with the first left as it is. */
   const duplicateKit = async (kit: KitEntry) => {
     const open = kit.id === kitId.current;
     if (open) await flush();
-    const d = open ? now.current.doc : readDoc(await read<unknown>(`kit:${kit.id}`));
+    const d = open ? now.current.doc : await readKept(kit.id);
+    if (d === "newer") { await ask.tell(COPY.newerKit); return; }
     if (!d) return;
     const id = crypto.randomUUID(), name = COPY.kitCopy(d.name || COPY.unnamedKit);
     for (const key of pictureKeys(d)) {
       const picture = await read<Blob>(`picture:${kit.id}:${key}`);
       if (picture) await write(`picture:${id}:${key}`, picture);
     }
-    await write(`kit:${id}`, { ...d, name });
+    await keep(id, { ...d, name });
     setKits((list) => list.flatMap((k) => (k.id === kit.id ? [k, { ...k, id, name }] : [k])));
   };
   // What the kit switcher shows, worked out when it opens: each kit's character, and the room they take once it runs out.
@@ -567,9 +576,9 @@ export function App() {
       if (!quota || usage / quota < LOW_ROOM) { if (live) setRoom(undefined); return; }
       const sizes: Record<string, number> = {};
       for (const k of kits) {
-        const d = readDoc(await read<unknown>(`kit:${k.id}`));
+        const d = await readKept(k.id);
         let bytes = 0;
-        for (const key of d ? pictureKeys(d) : []) bytes += (await read<Blob>(`picture:${k.id}:${key}`))?.size ?? 0;
+        for (const key of d && d !== "newer" ? pictureKeys(d) : []) bytes += (await read<Blob>(`picture:${k.id}:${key}`))?.size ?? 0;
         sizes[k.id] = bytes;
       }
       if (live) setRoom({ used: usage, quota, kits: sizes });
@@ -580,9 +589,10 @@ export function App() {
     const name = await ask.name(COPY.nameKit, kit.name || COPY.unnamedKit);
     if (!name) return;
     if (kit.id === kitId.current) { setDoc((d) => ({ ...d, name })); return; }
-    const d = readDoc(await read<unknown>(`kit:${kit.id}`));
+    const d = await readKept(kit.id);
+    if (d === "newer") { await ask.tell(COPY.newerKit); return; }
     if (!d) return;
-    await write(`kit:${kit.id}`, { ...d, name });
+    await keep(kit.id, { ...d, name });
     setKits((list) => list.map((k) => (k.id === kit.id ? { ...k, name } : k)));
   };
   /** The canvas at another size, every drawing kept where `keep` says. */
@@ -1137,10 +1147,11 @@ export function App() {
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
-  const saveKit = () => download(new Blob([JSON.stringify({ kit: 2, size: doc.width, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), `${fileName(doc.name || COPY.unnamedKit)}.kit.json`);
+  const saveKit = () => download(new Blob([JSON.stringify({ kit: FORMAT, size: doc.width, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), `${fileName(doc.name || COPY.unnamedKit)}.kit.json`);
   const openKitFile = async (file: File | undefined) => {
     if (!file) return;
     const kit = readKitFile(await file.text());
+    if (kit === "newer") { await ask.tell(COPY.newerKit); return; }
     if (!kit) { await ask.tell(COPY.notAKit); return; }
     if (!kit.doc.name) kit.doc.name = nameFromFile(file.name);
     await addKit(kit);

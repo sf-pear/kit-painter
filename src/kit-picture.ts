@@ -1,6 +1,7 @@
-import { pictureKey, readDoc, skinOf, stackOf, wornOf, type Doc } from "./kit";
+import { pictureKey, skinOf, stackOf, wornOf, type Doc } from "./kit";
 import { createToneMapper, type ToneMapper } from "./paint/tone-map";
 import { read } from "./store";
+import { readKept } from "./kept";
 
 /** The longer side, in pixels: twice what the kit switcher shows, for sharp screens. */
 const SIDE = 96;
@@ -10,8 +11,8 @@ let mapper: ToneMapper | undefined;
 /** A small picture of a kit's character, from what is kept in this browser: the kit needn't be open. `doc`: the open kit as it is now. */
 export async function kitPicture(id: string, open?: Doc): Promise<string | undefined> {
   try {
-    const doc = open ?? readDoc(await read<unknown>(`kit:${id}`));
-    if (!doc) return undefined;
+    const doc = open ?? await readKept(id);
+    if (!doc || doc === "newer") return undefined;
     const k = SIDE / Math.max(doc.width, doc.height);
     const w = Math.max(1, Math.round(doc.width * k)), h = Math.max(1, Math.round(doc.height * k));
     const layers = new Map<string, HTMLCanvasElement>();

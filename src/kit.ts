@@ -22,7 +22,19 @@ export type Compare = string;
 export const COMPARE_HAIR = "colour:hair", COMPARE_EYES = "colour:eyes";
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
+/**
+ * The number of what a kit stores (docs/kit-format.md). It goes up when an older app would lose or misread something:
+ * that app then says it can't open the kit, instead of keeping only what it knows.
+ */
+export const FORMAT = 2;
+/** Whether a kit, or a kit file, was made by a newer app than this one. */
+export const isNewer = (v: unknown): boolean => isObj(v) && [v["format"], v["kit"], isObj(v["doc"]) ? v["doc"]["format"] : 0].some((n) => typeof n === "number" && n > FORMAT);
+/** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
+const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
+const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "name", "colours", "toneId", "id"];
+const DOC_FIELDS = ["format", "name", "width", "height", "tones", "materials", "parts", "stack", "partId", "layerId", "character", "compare", "levels", "imports", "guide", "saved"];
 export type Doc = {
+  format: typeof FORMAT;
   /** What the kit is called; empty until it has a name. */
   name: string;
   /** Every drawing's size in pixels: square for a bust, tall for a whole body. */
@@ -147,6 +159,7 @@ export const CANVASES: readonly { id: string; name: string; about: string; width
 ];
 
 export const START: Doc = {
+  format: FORMAT,
   name: "",
   width: USUAL_SIDE,
   height: USUAL_SIDE,
@@ -178,7 +191,7 @@ export function newKit(width: number, height: number, names: readonly string[], 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
 /** Saved or opened data as a kit, or nothing when it isn't one. */
 export function readDoc(v: unknown): Doc | undefined {
-  if (!isObj(v) || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
+  if (!isObj(v) || isNewer(v) || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
   // A kit from before materials were kept in it gets the ones every kit starts with.
   const materials = readMaterials(v["materials"]);
   const parts = (v["parts"] as Part[]).filter(
@@ -195,6 +208,7 @@ export function readDoc(v: unknown): Doc | undefined {
   const part = parts.find((p) => p.id === v["partId"]) ?? parts[0]!;
   const c = isObj(v["character"]) ? (v["character"] as Character) : START.character;
   const character = (x: Character): Character => ({
+    ...others(x, CHARACTER_FIELDS),
     picks: isObj(x.picks) ? x.picks : {},
     hair: typeof x.hair === "string" ? x.hair : HAIR_COLOURS[1],
     eyes: typeof x.eyes === "string" ? x.eyes : EYE_COLOURS[1],
@@ -206,6 +220,8 @@ export function readDoc(v: unknown): Doc | undefined {
     toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
   });
   return {
+    ...others(v, DOC_FIELDS),
+    format: FORMAT,
     name: typeof v["name"] === "string" ? v["name"].trim() : "",
     width: sideOf(v["width"]),
     height: sideOf(v["height"]),
@@ -329,14 +345,16 @@ export function randomCharacter(doc: Doc): Character {
 }
 
 /** A kit as one file: everything about it and every grey picture, to keep, move to another device or share. */
-export type KitFile = { kit: 2; size: number; doc: Doc; pictures: Record<string, string> };
-export function readKitFile(text: string): KitFile | undefined {
+export type KitFile = { kit: typeof FORMAT; size: number; doc: Doc; pictures: Record<string, string> };
+/** `"newer"`: it is a kit, from a newer app than this one. */
+export function readKitFile(text: string): KitFile | "newer" | undefined {
   try {
     const v: unknown = JSON.parse(text);
-    if (!isObj(v) || v["kit"] !== 2 || !isObj(v["pictures"])) return undefined;
+    if (isNewer(v)) return "newer";
+    if (!isObj(v) || v["kit"] !== FORMAT || !isObj(v["pictures"])) return undefined;
     // A kit from before canvases had two sides says its one size beside the doc.
     const doc = readDoc(isObj(v["doc"]) ? { width: v["size"], height: v["size"], ...v["doc"] } : undefined);
-    return doc ? { kit: 2, size: Number(v["size"]) || 0, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
+    return doc ? { kit: FORMAT, size: Number(v["size"]) || 0, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
   } catch {
     return undefined;
   }

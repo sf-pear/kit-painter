@@ -584,11 +584,10 @@ export function App() {
             {slider(COPY.strength, Math.round(tool.strength * 100), 5, 100, (v) => setTool({ ...tool, strength: v / 100 }), `${Math.round(tool.strength * 100)}%`)}
           </div>
           <div className="group end">
-            <div className="heading">{COPY.grey(layer.name)}</div>
+            <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
             <canvas ref={grey} className="grey" width={CELL} height={CELL} />
             <button className="small" disabled={!target} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
             <button className="small" disabled={!target} onClick={() => void saveGrey()}>{COPY.saveGrey}</button>
-            <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
           </div>
         </aside>
       )}
@@ -652,6 +651,7 @@ export function App() {
               <span className="gap" />
               <div className="stackv">
                 <button className="small" disabled={!option} onClick={renameOption}>{COPY.rename}</button>
+                <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
                 <button className="small" disabled={!option || part.options.length < 2} onClick={deleteOption}>{COPY.remove}</button>
               </div>
             </div>

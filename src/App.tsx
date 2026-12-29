@@ -1436,7 +1436,6 @@ export function App() {
             <div className="tabs">
               <span className="heading">{dockOpen ? part.name : [part.name, option?.name].filter(Boolean).join(" · ")}</span>
               <span className="gap" />
-              {part.layers.length > 1 && <span className="status">{COPY.drawingOn}</span>}
               {part.layers.length > 1 && (
                 <div className="pill" role="group" aria-label={COPY.drawingOn}>
                   {part.layers.map((l) => (

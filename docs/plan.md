@@ -11,6 +11,8 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 **Product**
 - Free, and complete without an account. It draws people to Pixel Forge, which is the paid product.
 - Painted 2D art comes first. It must also work for pixel art, later.
+- One kind of kit, two editors: painted (this app) and pixel (Pixel Forge). Slots, options, presets and colour lists work the same whichever editor draws them. What is settled here is the base for improving Pixel Forge's kits, so nothing here may clash with what they already store.
+- The words are Pixel Forge's: slot, option, preset, "Show only this". A layer is only a drawing inside a slot, such as the front and back of hair.
 - A free starter set of ready-to-recolour parts ships with the app, to use as it is or add to.
 
 **One system for colour**
@@ -176,6 +178,8 @@ Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only cha
 
 **Pixel Forge**
 - Shared code for materials and ramps, used by both apps.
+- Pixel art drawn in grey and coloured through the same ramps. Not worked out yet.
+- Differences to settle: its kits have no colour lists (a colour is a drawn option), a slot there holds one picture where ours can hold several layers, and its kits stop at 512 pixels.
 - "Open in Pixel Forge" for a kit.
 - Sync as the paid step.
 - Animation frames through the same ramps.

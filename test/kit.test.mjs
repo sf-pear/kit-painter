@@ -14,12 +14,12 @@ const layerOf = (doc, part, name) => doc.parts.find((p) => p.name === part).laye
 const again = (doc) => kit.readDoc(JSON.parse(JSON.stringify(doc)));
 
 test("a new kit's eyes are cut by the eyelids, in whatever order the parts were added", () => {
-  const made = kit.newKit(768, 768, ["Iris", "Pupils", "Eye whites", "Eyelids"]);
+  const made = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
   let late = kit.newKit(768, 768, ["Face"]);
-  for (const n of ["Eyelids", "Iris", "Pupils", "Eye whites"]) late = kit.newPart(late, n);
+  for (const n of ["Eyelids", "Iris", "Pupil", "Eyeball"]) late = kit.newPart(late, n);
   for (const doc of [made, late]) {
     const opening = layerOf(doc, "Eyelids", "Opening");
-    for (const [p, l] of [["Iris", "Iris"], ["Pupils", "Pupil"], ["Eye whites", "White"]]) assert.equal(layerOf(doc, p, l).clip, opening.id);
+    for (const [p, l] of [["Iris", "Iris"], ["Pupil", "Pupil"], ["Eyeball", "White"]]) assert.equal(layerOf(doc, p, l).clip, opening.id);
     const shown = kit.stackOf(doc, doc.character, "#c89068");
     assert.ok(!shown.some((x) => x.id.endsWith(opening.id)), "the opening itself is never shown");
     assert.equal(shown.filter((x) => x.clip).length, 3);
@@ -55,13 +55,25 @@ test("the starter kit is whole: every option has its drawings, every cut its ope
   const file = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8"));
   assert.deepEqual(kit.pictureKeys(file.doc).filter((k) => !file.pictures[k]), []);
   assert.deepEqual(Object.keys(file.pictures).filter((k) => !kit.pictureKeys(file.doc).includes(k)), []);
-  for (const p of file.doc.parts) for (const l of p.layers) if (["Eye whites", "Iris", "Pupils", "Eye shine"].includes(p.name)) assert.ok(kit.openingOf(file.doc, l));
+  for (const p of file.doc.parts) for (const l of p.layers) if (["Eyeball", "Iris", "Pupil", "Eye shine"].includes(p.name)) assert.ok(kit.openingOf(file.doc, l));
 });
 test("file names find the eye's parts, in new kits and in ones from before", () => {
-  const now = kit.newKit(768, 768, ["Iris", "Pupils", "Eye whites", "Eyelids"]);
+  const now = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
   const files = ["iris_blue.png", "pupil_slit.png", "sclera_red.png", "lid_hooded_mask.png", "lid_hooded_lids.png"];
-  assert.deepEqual(names.guessAll(now, files).map((g) => g.part), ["Iris", "Pupils", "Eye whites", "Eyelids", "Eyelids"]);
+  assert.deepEqual(names.guessAll(now, files).map((g) => g.part), ["Iris", "Pupil", "Eyeball", "Eyelids", "Eyelids"]);
   assert.equal(names.guessAll(now, files)[3].layer, "Opening");
   const before = again({ ...now, parts: [{ id: "a", name: "Eyeball", layers: [{ id: "w", name: "Whites", material: "plain" }, { id: "i", name: "Iris", material: "eyes" }], options: [{ id: "o", name: "Eyeball 1" }] }] });
   assert.deepEqual(names.guessAll(before, files.slice(0, 2)).map((g) => [g.part, g.layer]), [["Eyeball", "Iris"], ["Eyeball", "Iris"]]);
+});
+
+test("image names find the eyes of new and older kits", () => {
+  const files = ["iris.png", "pupil.png", "sclera.png"];
+  const guess = (doc) => names.guessAll(doc, files).map((g) => g.part + (g.layer ? "/" + g.layer : ""));
+  const now = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
+  const eyeball = now.parts.find((p) => p.name === "Eyeball");
+  assert.ok(guess(now)[0].startsWith("Iris") && guess(now)[1].startsWith("Pupil") && guess(now)[2].startsWith("Eyeball"));
+  const whites = { ...now, parts: now.parts.map((p) => (p === eyeball ? { ...p, name: "Eye whites" } : p)) };
+  assert.ok(guess(whites)[2].startsWith("Eye whites"));
+  const one = { ...now, parts: [{ ...eyeball, layers: [{ ...eyeball.layers[0], name: "Whites" }, { ...eyeball.layers[0], id: "i", name: "Iris" }] }] };
+  assert.deepEqual(guess(one), ["Eyeball/Iris", "Eyeball/Iris", "Eyeball/Whites"]);
 });

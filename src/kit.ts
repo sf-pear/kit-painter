@@ -75,9 +75,9 @@ export const USUAL_PARTS: readonly { name: string; /** One of its options, in wo
   { name: "Nose", one: "nose", layers: [{ name: "Shadow", material: "shadow" }] },
   { name: "Mouth", one: "mouth", layers: [{ name: "Lips", material: "lips" }] },
   // White, iris, pupil and shine are drawn whole; the opening of the eyelids cuts them, so any goes with any eye shape.
-  { name: "Eye whites", one: "eye white", group: "Eyes", layers: [{ name: "White", material: "whites", colour: WHITE_COLOURS[0], clipped: true }] },
+  { name: "Eyeball", one: "eyeball", group: "Eyes", layers: [{ name: "White", material: "whites", colour: WHITE_COLOURS[0], clipped: true }] },
   { name: "Iris", one: "iris", group: "Eyes", layers: [{ name: "Iris", material: "eyes", clipped: true }] },
-  { name: "Pupils", one: "pupil", group: "Eyes", layers: [{ name: "Pupil", material: "pupil", colour: PUPIL_COLOURS[0], clipped: true }] },
+  { name: "Pupil", one: "pupil", group: "Eyes", layers: [{ name: "Pupil", material: "pupil", colour: PUPIL_COLOURS[0], clipped: true }] },
   { name: "Eye shine", one: "shine", group: "Eyes", canBeEmpty: true, layers: [{ name: "Shine", material: "plain", clipped: true }] },
   { name: "Eyelids", one: "eye shape", group: "Eyes", layers: [{ name: "Opening", material: "plain", mask: true }, { name: "Lids", material: "skin" }] },
   { name: "Eyelashes", one: "eyelashes", group: "Eyes", canBeEmpty: true, layers: [{ name: "Lashes", material: "ink" }] },
@@ -141,9 +141,9 @@ export const sideOf = (v: unknown, otherwise = USUAL_SIDE): number => {
 };
 /** The canvases offered by name: how much of the character is drawn, its size, and the categories it starts with. */
 export const CANVASES: readonly { id: string; name: string; about: string; width: number; height: number; parts: readonly string[] }[] = [
-  { id: "bust", name: "Bust", about: "Head and shoulders", width: 768, height: 768, parts: ["Face", "Ears", "Eye whites", "Iris", "Pupils", "Eye shine", "Eyelids", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Hair"] },
-  { id: "half", name: "Half body", about: "Head to waist", width: 768, height: 1024, parts: ["Body", "Face", "Ears", "Eye whites", "Iris", "Pupils", "Eye shine", "Eyelids", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Tops", "Hair"] },
-  { id: "full", name: "Full body", about: "Head to toe, with clothes", width: 1024, height: 1536, parts: ["Body", "Face", "Ears", "Eye whites", "Iris", "Pupils", "Eye shine", "Eyelids", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Shoes", "Bottoms", "Tops", "Hair"] },
+  { id: "bust", name: "Bust", about: "Head and shoulders", width: 768, height: 768, parts: ["Face", "Ears", "Eyeball", "Iris", "Pupil", "Eye shine", "Eyelids", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Hair"] },
+  { id: "half", name: "Half body", about: "Head to waist", width: 768, height: 1024, parts: ["Body", "Face", "Ears", "Eyeball", "Iris", "Pupil", "Eye shine", "Eyelids", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Tops", "Hair"] },
+  { id: "full", name: "Full body", about: "Head to toe, with clothes", width: 1024, height: 1536, parts: ["Body", "Face", "Ears", "Eyeball", "Iris", "Pupil", "Eye shine", "Eyelids", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Shoes", "Bottoms", "Tops", "Hair"] },
 ];
 
 export const START: Doc = {

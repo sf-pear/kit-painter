@@ -157,3 +157,6 @@ input[aria-invalid="true"] { border-color: #c45555; }
 .tonecard .dot::-webkit-color-swatch { border: 0; border-radius: 50%; }
 .tonecard .dot::-moz-color-swatch { border: 0; border-radius: 50%; }
 .tonecards .option.add .empty { width: 100%; height: auto; aspect-ratio: 1; }
+.pill.wide { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.shades { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
+.shades .swatch { width: auto; height: auto; aspect-ratio: 1; border-radius: 5px; padding: 0; }

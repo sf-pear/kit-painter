@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { MATERIALS, rampCss, rampGradient, rampOf } from "./paint/ramp";
+import { GREY, MATERIALS, rampCss, rampGradient, rampOf } from "./paint/ramp";
 import { Painting } from "./paint/painting";
 import type { Brush } from "./paint/surface";
 import { createToneMapper, type Crop } from "./paint/tone-map";
@@ -21,6 +21,8 @@ const CELL = 192;
 const THUMB = 144;
 
 type Mode = "draw" | "build";
+/** The shades offered as swatches, dark to light, as greys (0–255). */
+const SHADES = [20, 54, 88, 122, 150, 178, 204, 226, 244] as const;
 type Tool = { erase: boolean; size: number; soft: number; strength: number; shade: number };
 const START_TOOL: Tool = { erase: false, size: 24, soft: 0.2, strength: 1, shade: Math.round(MATERIALS.skin.base * 255) };
 
@@ -47,6 +49,14 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
   const [comparing, setComparing] = useState(false);
+  /** Asking what a new option starts from. */
+  const [starting, setStarting] = useState(false);
+  /** The canvas as the plain grey that is really painted, instead of through the colour ramps. */
+  const [greyView, setGreyView] = useState(false);
+  /** The picture just chosen to draw on: for a moment everything else on the canvas is faint, so it shows. */
+  const [flash, setFlash] = useState(false);
+  const flashTimer = useRef(0);
+  const flashLayer = () => { setFlash(true); clearTimeout(flashTimer.current); flashTimer.current = window.setTimeout(() => setFlash(false), 900); };
   const [view, setView] = useState<View>(WHOLE);
   /** Of a part worn several at once: the option being drawn. */
   const [drawnId, setDrawnId] = useState<string>();
@@ -56,8 +66,8 @@ export function App() {
   /** The small canvases: grid cells ("cell:<column>:<tone>") and option thumbnails ("option:<id>"). */
   const smalls = useRef(new Map<string, HTMLCanvasElement>());
   const small = (key: string) => (el: HTMLCanvasElement | null) => { if (el) smalls.current.set(key, el); else smalls.current.delete(key); };
-  const now = useRef({ doc, tool, drawnId, view });
-  now.current = { doc, tool, drawnId, view };
+  const now = useRef({ doc, tool, drawnId, view, greyView, flash });
+  now.current = { doc, tool, drawnId, view, greyView, flash };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
@@ -66,7 +76,8 @@ export function App() {
   const option = worn.find((o) => o.id === drawnId) ?? pickOf(character, part);
   const target = option ? pictureKey(option, layer) : undefined;
   const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
-  const ramp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, layer.colour);
+  const colourRamp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, layer.colour);
+  const ramp = greyView ? GREY : colourRamp;
   const columns = columnsOf(doc);
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
@@ -102,8 +113,19 @@ export function App() {
       const p = d.parts.find((x) => x.id === d.partId) ?? d.parts[0]!;
       const l = p.layers.find((x) => x.id === d.layerId) ?? p.layers[0]!;
       const c = d.character;
-      if (main.current) mapper.render(stackOf(d, c, skinOf(d, c)), main.current);
-      if (grey.current) mapper.render(greyOf(wornOf(c, p).find((o) => o.id === now.current.drawnId) ?? pickOf(c, p), l), grey.current);
+      const drawn = wornOf(c, p).find((o) => o.id === now.current.drawnId) ?? pickOf(c, p);
+      const drawnKey = drawn && pictureKey(drawn, l);
+      if (main.current) {
+        mapper.render(
+          stackOf(d, c, skinOf(d, c)).map((x) => ({
+            ...x,
+            ...(now.current.greyView ? { ramp: GREY } : {}),
+            ...(now.current.flash && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
+          })),
+          main.current,
+        );
+      }
+      if (grey.current) mapper.render(greyOf(drawn, l), grey.current);
       for (const t of d.tones) {
         const card = smalls.current.get(`tone:${t.id}`);
         if (card) mapper.render(stackOf(d, c, t.colour), card);
@@ -121,7 +143,7 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash]);
 
   /** The view that fills the pictures with what is being compared (a part's drawings, the hair, the irises). */
   const focusOn = useCallback((d: Doc, compare: string): View => {
@@ -285,8 +307,9 @@ export function App() {
     const next = p.layers[p.layers.length - 1]!;
     setDoc((d) => ({ ...d, partId: p.id, layerId: next.id }));
     shadeFor(next);
+    flashLayer();
   };
-  const chooseLayer = (l: Layer) => { setDoc((d) => ({ ...d, layerId: l.id })); shadeFor(l); };
+  const chooseLayer = (l: Layer) => { setDoc((d) => ({ ...d, layerId: l.id })); shadeFor(l); flashLayer(); };
   const addPart = (name: string, own?: OwnPart) => { setAdding(false); setDoc((d) => newPart(d, name, own)); };
   /** A tap on an option's tile: wears it; of a part worn several at once, a tap on the one being drawn takes it off. */
   const tapOption = (o: Option) => {
@@ -295,8 +318,19 @@ export function App() {
     else if (o.id === option?.id) setCharacter((c) => toggled(c, part, o.id));
     else setDrawnId(o.id);
   };
-  const addOption = () => {
+  /** A new option: empty, or starting as a copy of one the part already has. */
+  const addOption = (from?: Option) => {
+    setStarting(false);
     const id = crypto.randomUUID();
+    if (from) {
+      for (const l of part.layers) {
+        const source = pictureKey(from, l), copy = pictureKey({ id, name: "" }, l);
+        if (!painting.has(source)) continue;
+        painting.layer(copy).load(painting.layer(source).canvas);
+        stale.current.add(copy);
+        saveSoon(copy);
+      }
+    }
     const taken = new Set(part.options.map((o) => o.name));
     let n = part.options.length + 1;
     while (taken.has(`${part.name} ${n}`)) n++;
@@ -411,8 +445,17 @@ export function App() {
             <button disabled={!steps.undo} onClick={undo}>{COPY.undo}</button>
             <button disabled={!steps.redo} onClick={redo}>{COPY.redo}</button>
           </div>
+          <div className="pill wide" role="group" aria-label={COPY.showAs}>
+            <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
+            <button className="small" aria-pressed={greyView} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
+          </div>
           <div className="group">
             <div className="heading">{COPY.shade}</div>
+            <div className="shades">
+              {SHADES.map((g) => (
+                <button key={g} className="swatch" style={{ background: rampCss(ramp, g) }} aria-pressed={!tool.erase && Math.abs(tool.shade - g) < 8} aria-label={COPY.shadeAt(Math.round((g / 255) * 100))} onClick={() => setTool({ ...tool, shade: g, erase: false })} />
+              ))}
+            </div>
             <div className="ramp" style={{ background: rampGradient(ramp) }} onPointerDown={pickShade} onPointerMove={pickShade}>
               <div className="mark" style={{ left: `${(tool.shade / 255) * 100}%`, background: rampCss(ramp, tool.shade) }} />
             </div>
@@ -456,8 +499,9 @@ export function App() {
               ))}
               <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
               <span className="gap" />
+              {part.layers.length > 1 && <span className="status">{COPY.drawingOn}</span>}
               {part.layers.length > 1 && (
-                <div className="pill" role="group" aria-label={COPY.layer}>
+                <div className="pill" role="group" aria-label={COPY.drawingOn}>
                   {part.layers.map((l) => (
                     <button key={l.id} className="small" aria-pressed={l.id === layer.id} onClick={() => chooseLayer(l)}>{l.name}</button>
                   ))}
@@ -476,7 +520,7 @@ export function App() {
                   <canvas width={THUMB} height={THUMB} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
                 </button>
               ))}
-              <button className="option add" onClick={addOption}><span className="empty">+</span><span>{COPY.addOption}</span></button>
+              <button className="option add" onClick={() => (part.options.some((o) => cropOf(part, o)) ? setStarting(true) : addOption())}><span className="empty">+</span><span>{COPY.addOption}</span></button>
               <span className="gap" />
               <div className="stackv">
                 <button className="small" disabled={!option} onClick={renameOption}>{COPY.rename}</button>
@@ -565,6 +609,15 @@ export function App() {
           focus={() => setView(focusOn(doc, doc.compare))}
           close={() => setComparing(false)}
         />
+      )}
+      {starting && (
+        <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) setStarting(false); }}>
+          <div className="window" role="dialog" aria-label={COPY.startFrom}>
+            <div className="heading"><span>{COPY.startFrom}</span><button className="small" onClick={() => setStarting(false)}>{COPY.cancel}</button></div>
+            <button onClick={() => addOption()}>{COPY.blank}</button>
+            {part.options.filter((o) => cropOf(part, o)).map((o) => <button key={o.id} onClick={() => addOption(o)}>{COPY.copyOf(o.name)}</button>)}
+          </div>
+        </div>
       )}
       {adding && <NewPart doc={doc} add={addPart} close={() => setAdding(false)} />}
       {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} forget={forget} close={() => setSettings(false)} />}

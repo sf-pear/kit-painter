@@ -21,6 +21,7 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 - Each material keeps its own settings (skin, lips, hair and so on). No single flattened look.
 - Today's materials are the defaults and look the same as now. Fabric, Leather and Metal are added for clothes.
 - People can add their own materials.
+- A layer is either **Greyscale** (drawn in grey and coloured through a colour list, as every layer is now) or **Keep colours** (the picture's own colours, never recoloured). Keep colours is for coloured tattoos and multicoloured pieces, and for anything that is always one colour: draw it that way. These pictures come in through import, which asks Greyscale or Keep colours for each; the brushes stay grey. Greyscale is the default, so kits from before don't change.
 - Step positions on the grey scale stay stable by default, because moving them changes what existing drawings mean.
 
 **Tuning**
@@ -66,16 +67,21 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - `kit.json` gets a format number, an id beside every name, and the words slot, option and preset.
 - A kit file from a newer app is refused with a message, so an older copy never drops part of it without a word.
 - `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
-- The pupil and its shine become one slot with two layers, in new kits and the starter kit (the owner's choice). A pupil without a shine leaves that layer empty.
+- The pupil and its shine stay two slots, as they are now (the owner's choice, after looking at other builders). The shine is drawn once and sits on every pupil, so a kit can offer round, slit or goat pupils without redrawing it. A kit with one shine simply has one option.
 
 ### Step 1. Colour lists
 - The kit has its own lists: skin, hair, eyes, eyeball, pupil, clothes, accessories. A layer points at the list it uses, and a slot can be given a list of its own.
+- A slot with several coloured layers has a colour for each layer: a jacket and its trim.
 - A colour is an id, a name and a colour, as a skin tone is. Characters keep the id, so changing a colour changes everyone who wears it.
 - Add, change, name, delete. Deleting a colour that characters wear says how many and moves them to one you pick. A list's last colour stays.
 - Draw's right panel shows the list for what is being painted. Skin is always one tap away.
 - Eyebrows and beard use the hair list, and match the hair until changed.
 - Build, Random and Compare use the lists. Exports carry the listed colours and nothing else, and PNG and Ren'Py say how many pictures they will make.
 - New kits start with three per list. Older kits keep the colours they were offered and the ones their characters wear; opening the same file twice gives the same ids.
+
+### Keep colours layers (small, after step 1)
+- A layer's settings and the import table offer Greyscale or Keep colours. The app, Godot and every other export show a Keep colours layer as it is.
+- To try: how a coloured tattoo sits on shaded skin, with and without the darkening the ink uses.
 
 ### Trial: face sliders (thrown away afterwards)
 - The starter kit with height, spacing and size as bare numbers: every eyelid on every face and skin tone, at the lowest, middle and highest. The same for nose and mouth, and one check in Godot.
@@ -86,7 +92,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
 - "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
 - The left side keeps only the brush.
-- On an upright iPad the panel slides over the canvas and folds to one row: skin, the slot's options, undo.
+- The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.
 - To settle by trying it: whether the Equipped list is still needed or becomes a "worn only" filter, and whether Build stays as a view of its own.
 
 ### Step 3. Test characters
@@ -100,7 +106,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - **Locks:** keep some things and roll the rest.
 - **A number for each character:** the same number and the same kit give the same character, in the app and in the game. This needs dice of our own in whole numbers, written once for the app and once for Godot (whose own may change), with test numbers both must pass. Each slot rolls by its id, so a new slot or option leaves the other slots alone.
 - When a slot gains an option, some old numbers give another character. A game that must keep a character saves the character, not the number.
-- Each slot can say what a player may do with it: choose at the start, change any time, or never take off again (a scar, a tattoo). The game enforces it.
+- Each slot can say what a player may do with it: choose at the start, change any time, never take off again (a scar, a tattoo), or hidden from the player (an eye shine with one option). The game enforces it.
 
 ### Step 5. Face sliders
 - In this order: height of the eyes, eyebrows, nose and mouth; then size; then eye spacing. Ears if they are missed.
@@ -232,6 +238,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 **Drawing tools**
 - Move, scale, rotate and flip the lasso selection; fill.
 - Stabiliser, pressure to opacity, more undo steps.
+- Removing something from a drawing, like a button from a shirt. Two tools, neither needing AI: a clone stamp (paint with a copy of a nearby spot), and Heal on a lasso selection (the area is filled in from what is painted around it). An AI fill is possible in a browser but means a large download: only if these two fall short.
 
 **What a player may change in the game**
 - Now part of step 5. Examples: set at creation (eye shape), can change (hairstyle, earrings, beard), permanent once gained (scars earned in play, tattoos).
@@ -259,6 +266,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Save to a file on disk, or a reminder to export, since work lives in the browser.
 - A line in the export's README and `kit.json` saying what made it.
 - A short clip of the tuning screen posted to Godot and Ren'Py communities, to see who wants it.
+- Another use for the app: a tattoo artist draws a design and sees it on every skin tone.
 
 ## Open questions
 

@@ -1355,6 +1355,15 @@ export function App() {
             {tool.use !== "paint" && slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div>
+          <div className="group nowdrawing">
+            <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
+            <canvas ref={grey} className="grey" width={CELL * 2} height={tall(CELL * 2)} />
+            <button className="small" disabled={!target || keeps} aria-pressed={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}>{COPY.levelsOpen}</button>
+            <div className="pair">
+              <button className="small" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}>{COPY.importIt}</button>
+              <button className="small" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}>{COPY.exportIt}</button>
+            </div>
+          </div>
         </aside>
       )}
 
@@ -1472,8 +1481,8 @@ export function App() {
           <BuilderPanel
             doc={doc} part={part} layer={layer} option={option} open={slotOpen} setOpen={setSlotOpen} wornOnly={wornOnly} setWornOnly={setWornOnly} bigTones={bigTones} setBigTones={setBigTones}
             folded={foldedGroups} foldGroup={(name) => setFoldedGroups(flipped(foldedGroups, name))}
-            unseen={unseen} only={only} reference={reference?.partId === part.id ? reference.optionId : undefined} canDraw={!!target} keeps={keeps} levelsOpen={levelsOpen}
-            small={small} thumb={THUMB} card={{ width: CELL, height: tall(CELL) }} greyRef={grey} colours={colourActions} slider={slider}
+            unseen={unseen} only={only} reference={reference?.partId === part.id ? reference.optionId : undefined} canDraw={!!target}
+            small={small} thumb={THUMB} card={{ width: CELL, height: tall(CELL) }} colours={colourActions} slider={slider}
             colourPick={(a, title) => colourPick(a, title, a === "brows" || a === "beard" ? <button className="small" aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}>{COPY.matchHair}</button> : undefined)}
             act={{
               fold: () => setPanelOpen(false), compare: openCompare, layerOrder: () => setOrdering(true), addSlot: () => setAdding(true),
@@ -1481,7 +1490,6 @@ export function App() {
               tap: tapOption, chooseOption, takeOff: () => setCharacter((c) => withPick(c, part.id, null)), newOption: startOption,
               guide: () => option && setReference(reference?.optionId === option.id ? undefined : { partId: part.id, optionId: option.id }),
               rename: () => void renameOption(), clear: () => void clearLayer(), remove: () => void deleteOption(),
-              levels: () => (levelsOpen ? setLevelsOpen(false) : openLevels()), importIt: () => picker.current?.click(), exportIt: () => void saveGrey(),
               strength: (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [part.id]: v } })),
               menu: openCtx,
             }}

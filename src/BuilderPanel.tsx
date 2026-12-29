@@ -26,16 +26,13 @@ export type BuilderActions = {
   rename: () => void;
   clear: () => void;
   remove: () => void;
-  levels: () => void;
-  importIt: () => void;
-  exportIt: () => void;
   strength: (v: number) => void;
   menu: (e: MouseEvent, kind: "option" | "part" | "tone", choose: () => void) => void;
   chooseOption: (o: Option) => void;
 };
 
 /** Draw's right side: the skin tones, then every slot; the one being drawn is open, with its colours and options. */
-export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, bigTones, setBigTones, folded, foldGroup, unseen, only, reference, canDraw, keeps, levelsOpen, small, thumb, card, greyRef, colours, colourPick, slider, act }: {
+export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, bigTones, setBigTones, folded, foldGroup, unseen, only, reference, canDraw, small, thumb, card, colours, colourPick, slider, act }: {
   doc: Doc;
   part: Part;
   layer: Layer;
@@ -58,13 +55,10 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   /** The option used as a guide. */
   reference: string | undefined;
   canDraw: boolean;
-  keeps: boolean;
-  levelsOpen: boolean;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   /** Sizes of the little pictures: an option's square, and a whole character. */
   thumb: number;
   card: { width: number; height: number };
-  greyRef: React.Ref<HTMLCanvasElement>;
   colours: ColourActions;
   colourPick: (axis: string, title?: string, beside?: ReactNode) => ReactNode;
   slider: (name: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => ReactNode;
@@ -104,17 +98,11 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
         ))}
         <button className="option add" onClick={act.newOption}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
       </div>
-      <div className="drawingbar">
-        <canvas ref={greyRef} className="grey" {...card} />
-        <div className="drawingbuttons">
-          <button className="small" disabled={!option} aria-pressed={!!option && reference === option.id} title={option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name))} onClick={act.guide}>{COPY.useAsGuide}</button>
-          <button className="small" disabled={!canDraw || keeps} aria-pressed={levelsOpen} onClick={act.levels}>{COPY.levelsOpen}</button>
-          <button className="small" disabled={!canDraw} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={act.importIt}>{COPY.importIt}</button>
-          <button className="small" disabled={!canDraw} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={act.exportIt}>{COPY.exportIt}</button>
-          <button className="small" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={act.rename}>{COPY.rename}</button>
-          <button className="small" disabled={!canDraw} onClick={act.clear}>{COPY.clearShort}</button>
-          <button className="small" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={act.remove}>{COPY.remove}</button>
-        </div>
+      <div className="drawingbuttons">
+        <button className="small" disabled={!option} aria-pressed={!!option && reference === option.id} title={option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name))} onClick={act.guide}>{COPY.useAsGuide}</button>
+        <button className="small" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={act.rename}>{COPY.rename}</button>
+        <button className="small" disabled={!canDraw} onClick={act.clear}>{COPY.clearShort}</button>
+        <button className="small" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={act.remove}>{COPY.remove}</button>
       </div>
     </div>
   );

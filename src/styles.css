@@ -482,9 +482,11 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .slotbody { display: flex; flex-direction: column; gap: 10px; padding: 8px; }
 .slotbar { display: flex; flex-wrap: wrap; gap: 6px; }
 .slotbody .tiles { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
-.drawingbar { display: flex; gap: 8px; }
-.drawingbar .grey { width: 72px; align-self: flex-start; aspect-ratio: var(--ar, 1); }
-.drawingbuttons { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; }
+/* The grey picture of what is being drawn: as wide as the tools, unless the canvas is tall. */
+.nowdrawing { margin-top: auto; }
+.nowdrawing .grey { width: auto; max-width: 100%; max-height: 300px; aspect-ratio: var(--ar, 1); align-self: center; }
+.nowdrawing .pair .small { padding: 0; }
+.drawingbuttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; }
 .drawingbuttons .small { height: 28px; padding: 0 4px; font-size: 12px; white-space: nowrap; }
 /* On the canvas while slots are hidden: what shows, and the way back. */
 .seen { top: auto; right: auto; bottom: 10px; left: 10px; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid #34343b; border-radius: 8px; }

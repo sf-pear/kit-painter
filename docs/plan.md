@@ -103,7 +103,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 ### Step 2. The builder in the side panel (built, being tried)
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
 - "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
-- The left side keeps only the brush.
+- The left side keeps the brush, and the grey picture of what is being drawn (the owner wants it there, big).
 - The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.
 - One slot is open at a time, the one being drawn. "Show only this" follows it to the next slot. A slot that sinks into the skin, such as tattoos, shows on the bare face and body.
 - The skin tone pictures stay big at the top, so a stroke shows in every tone. An arrow makes them small.

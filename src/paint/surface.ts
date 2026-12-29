@@ -1,3 +1,5 @@
+import { isPlain, levelsTable, type Levels } from "./levels";
+
 /**
  * One painted layer: soft-edged, kept as grey + see-through (the colour comes later, from a ramp).
  * A stroke is a row of round stamps whose size follows the pen's pressure. No screens or React in here.
@@ -32,6 +34,18 @@ function makeTip(shade: number, soft: number): HTMLCanvasElement {
   ctx.fillRect(0, 0, TIP, TIP);
   return c;
 }
+
+/** A copy of a grey picture with every grey swapped for another. */
+export function mapped(picture: HTMLCanvasElement, table: Uint8Array): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = picture.width;
+  c.height = picture.height;
+  const ctx = c.getContext("2d")!, data = picture.getContext("2d")!.getImageData(0, 0, c.width, c.height), d = data.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = table[d[i]!]!;
+  ctx.putImageData(data, 0, 0);
+  return c;
+}
+export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
 
 export class Surface {
   readonly canvas: HTMLCanvasElement;
@@ -153,7 +167,7 @@ export class Surface {
     return x1 < 0 ? undefined : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
   }
 
-  png(): Promise<Blob> {
-    return new Promise((done, fail) => this.canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
-  }
+  png(): Promise<Blob> { return pngOf(this.canvas); }
+  /** The picture with levels put on for good, for a file that goes elsewhere. */
+  baked(levels: Levels | undefined): HTMLCanvasElement { return levels && !isPlain(levels) ? mapped(this.canvas, levelsTable(levels)) : this.canvas; }
 }

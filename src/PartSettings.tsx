@@ -1,15 +1,15 @@
 import type { Dispatch, SetStateAction } from "react";
-import { MATERIALS, OWN_COLOUR, type Material } from "./paint/ramp";
-import { pictureKey, type Doc, type Layer, type Part } from "./kit";
+import { OWN_COLOUR } from "./paint/ramp";
+import { hasOwnColour, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { Fragment } from "react";
-import { LayersIcon } from "./icons";
-import { COPY, MATERIAL_ABOUT, MATERIAL_NAMES } from "./copy";
+import { LayersIcon, SlidersIcon } from "./icons";
+import { COPY, materialAbout, materialName } from "./copy";
 
 /**
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
  * left off, the layers it is drawn on (and how each is coloured), and where those layers sit among all the others.
  */
-export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, close }: {
+export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, openMaterials, close }: {
   doc: Doc;
   part: Part;
   setDoc: Dispatch<SetStateAction<Doc>>;
@@ -19,6 +19,8 @@ export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, cl
   confirm: (text: string) => Promise<boolean>;
   /** Opens the list of what is in front of what. */
   openOrder: () => void;
+  /** Opens the materials, on a layer's. */
+  openMaterials: (id: string) => void;
   close: () => void;
 }) {
   const edit = (change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? change(p) : p)) }));
@@ -76,17 +78,18 @@ export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, cl
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (
           <Fragment key={l.id}>
-          <div className={`layerrow${l.material === "own" ? " coloured" : ""}`}>
+          <div className={`layerrow${hasOwnColour(doc, l) ? " coloured" : ""}`}>
             <input type="text" aria-label={COPY.name} value={l.name} onChange={(e) => editLayer(l.id, { name: e.target.value })} />
-            <select aria-label={COPY.material} title={MATERIAL_ABOUT[l.material]} value={l.material} onChange={(e) => editLayer(l.id, { material: e.target.value as Material })}>
-              {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIAL_NAMES[m]}</option>)}
+            <select aria-label={COPY.material} title={materialAbout(materialOf(doc, l))} value={l.material} onChange={(e) => editLayer(l.id, { material: e.target.value })}>
+              {doc.materials.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
             </select>
-            {l.material === "own" && <input type="color" aria-label={COPY.layerColour} title={COPY.layerColour} value={l.colour ?? OWN_COLOUR} onChange={(e) => editLayer(l.id, { colour: e.target.value })} />}
+            {hasOwnColour(doc, l) && <input type="color" aria-label={COPY.layerColour} title={COPY.layerColour} value={l.colour ?? OWN_COLOUR} onChange={(e) => editLayer(l.id, { colour: e.target.value })} />}
             <button className="small" disabled={part.layers.length < 2} onClick={() => void deleteLayer(l)}>{COPY.remove}</button>
           </div>
           </Fragment>
         ))}
 
+        <button className="small withicon" onClick={() => openMaterials((part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!).material)}><SlidersIcon /><span>{COPY.materialsOpen}</span></button>
         <button className="small withicon" onClick={openOrder}><LayersIcon /><span>{COPY.layerOrderOpen}</span></button>
 
         <button className="small danger" disabled={doc.parts.length < 2} onClick={() => void deletePart()}>{COPY.deleteThisPart(part.name)}</button>

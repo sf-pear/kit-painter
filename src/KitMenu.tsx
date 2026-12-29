@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { KitEntry } from "./kit";
 import { COPY } from "./copy";
 import { ChevronDownIcon, DownloadIcon, TrashIcon } from "./icons";
@@ -11,7 +12,7 @@ export type Space = { used: number; quota: number; kits: Record<string, number> 
  * The kit's name in the header, and under it everything done to kits as a whole: the kits kept in this browser
  * (tap one to open it), a new one, this one's name and canvas size, and files in and out.
  */
-export function KitMenu({ space, downloadKit, kits, currentId, name, open, setOpen, openKit, deleteKit, newKit, rename, size, sizeText, importKit, exportKit, exportGodot }: {
+export function KitMenu({ space, downloadKit, kits, currentId, name, open, setOpen, openKit, deleteKit, newKit, rename, size, sizeText, importKit, importImages, importFolder, exportKit, exports }: {
   /** Absent until it has been measured. */
   space: Space | undefined;
   downloadKit: (kit: KitEntry) => void;
@@ -27,8 +28,11 @@ export function KitMenu({ space, downloadKit, kits, currentId, name, open, setOp
   size: () => void;
   sizeText: string;
   importKit: () => void;
+  importImages: () => void;
+  importFolder: () => void;
   exportKit: () => void;
-  exportGodot: () => void;
+  /** The kit for another program, each by name. */
+  exports: { name: string; about: string; run: () => void }[];
 }) {
   const item = (label: string, act: () => void, about?: string) => (
     <button className="menuitem" role="menuitem" onClick={() => { setOpen(false); act(); }}><span>{label}</span>{about && <span className="status">{about}</span>}</button>
@@ -66,8 +70,12 @@ export function KitMenu({ space, downloadKit, kits, currentId, name, open, setOp
             {item(COPY.canvasSizeMenu, size, sizeText)}
             <hr />
             {item(COPY.openKitMenu, importKit)}
+            {item(COPY.importImagesOpen, importImages)}
+            {item(COPY.importFolderOpen, importFolder)}
+            <hr />
             {item(COPY.saveKit, exportKit)}
-            {item(COPY.exportGodot, exportGodot)}
+            <div className="heading">{COPY.exportFor}</div>
+            {exports.map((x) => <Fragment key={x.name}>{item(x.name, x.run, x.about)}</Fragment>)}
           </div>
         </>
       )}

@@ -228,3 +228,15 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .dockmain { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
 .tabs { flex-wrap: nowrap; }
 .tabs .heading { margin: 0; }
+/* An icon to press with no box round it. */
+.bare { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: #a3a1a8; box-shadow: none; }
+.bare:hover { color: #fff; background: none; }
+/* Scroll bars in the app's own colours. */
+* { scrollbar-width: thin; scrollbar-color: #45454e transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #45454e; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #5a5a65; }
+::-webkit-scrollbar-button { display: none; }
+.cats button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #3a3a42; color: #b9b6c0; font-size: 11px; text-align: center; }

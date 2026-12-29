@@ -622,14 +622,13 @@ export function App() {
           <div className="dock">
             <div className="cats">
               {doc.parts.map((p) => (
-                <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>{p.name}</button>
+                <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}><span>{p.name}</span><span className="count">{p.options.length}</span></button>
               ))}
               <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
             </div>
             <div className="dockmain">
             <div className="tabs">
               <span className="heading">{part.name}</span>
-              <button className="square" title={COPY.partSettings(part.name)} aria-label={COPY.partSettings(part.name)} onClick={() => setSettings(true)}><GearIcon /></button>
               <span className="gap" />
               {part.layers.length > 1 && <span className="status">{COPY.drawingOn}</span>}
               {part.layers.length > 1 && (
@@ -639,6 +638,7 @@ export function App() {
                   ))}
                 </div>
               )}
+              <button className="bare" title={COPY.partSettings(part.name)} aria-label={COPY.partSettings(part.name)} onClick={() => setSettings(true)}><GearIcon /></button>
             </div>
             <div className="options">
               {part.canBeEmpty && !part.many && (
@@ -654,9 +654,9 @@ export function App() {
               <button className="option add" onClick={() => (part.options.some((o) => cropOf(part, o)) ? setStarting(true) : addOption())}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
               <span className="gap" />
               <div className="stackv">
-                <button className="small" disabled={!option} onClick={renameOption}>{COPY.rename}</button>
-                <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
-                <button className="small" disabled={!option || part.options.length < 2} onClick={deleteOption}>{COPY.remove}</button>
+                <button className="small" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={renameOption}>{COPY.rename}</button>
+                <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clearShort}</button>
+                <button className="small" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={deleteOption}>{COPY.remove}</button>
               </div>
             </div>
             </div>

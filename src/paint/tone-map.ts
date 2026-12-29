@@ -1,14 +1,15 @@
 /**
- * Shows a grey painting through a tone's ramp, on the graphics card: the same look-up a Godot shader does in the
- * game, so what is drawn here is what the game shows. One hidden WebGL canvas does every view (the big one and
- * each small preview) and hands the result to that view's own canvas.
+ * Shows grey layers through colour ramps, stacked back to front, on the graphics card: the same look-up a Godot
+ * shader does in the game, so what is drawn here is what the game shows. One hidden WebGL canvas does every view
+ * (the big one and each small preview) and hands the result to that view's own canvas. Each layer is sent to the
+ * card only when it changed, so a kit of many slots costs no more per stroke than one.
  */
 const VERT = `
 attribute vec2 pos;
 varying vec2 uv;
 void main() { uv = pos * 0.5 + 0.5; gl_Position = vec4(pos, 0.0, 1.0); }`;
 
-// The painting arrives premultiplied (so shrinking it for a preview never darkens its edges); grey is read back out.
+// A layer arrives premultiplied (so shrinking it for a preview never darkens its edges); grey is read back out.
 const FRAG = `
 precision mediump float;
 varying vec2 uv;
@@ -22,11 +23,13 @@ void main() {
   gl_FragColor = vec4(c * s.a, s.a);
 }`;
 
+export type MappedLayer = { id: string; ramp: Uint8Array };
 export type ToneMapper = {
-  /** Takes the painting as it is now. Call once per redraw, before `draw`. */
-  setSource: (painting: HTMLCanvasElement) => void;
-  /** Draws the painting through `ramp` (256 RGBA colours) onto `target`, at the target's own size. */
-  draw: (ramp: Uint8Array, target: HTMLCanvasElement) => void;
+  /** Takes a layer as it is now. Call when it changed, before `render`. */
+  setLayer: (id: string, layer: HTMLCanvasElement) => void;
+  dropLayer: (id: string) => void;
+  /** Draws the layers, back to front, each through its ramp (256 RGBA colours), onto `target` at the target's own size. */
+  render: (layers: MappedLayer[], target: HTMLCanvasElement) => void;
 };
 
 export function createToneMapper(size: number): ToneMapper {
@@ -54,8 +57,10 @@ export function createToneMapper(size: number): ToneMapper {
   gl.enableVertexAttribArray(pos);
   gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
 
+  // Smaller copies (mipmaps) of a layer keep the small previews smooth; they need a power-of-two size.
+  const mips = (size & (size - 1)) === 0;
   const texture = (unit: number, filter: number) => {
-    const t = gl.createTexture();
+    const t = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -64,31 +69,46 @@ export function createToneMapper(size: number): ToneMapper {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     return t;
   };
-  // Smaller copies (mipmaps) of the painting keep the small previews smooth; they need a power-of-two size.
-  const mips = (size & (size - 1)) === 0;
-  texture(0, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  // bounded: one per slot of the kit, removed with its slot (dropLayer)
+  const layers = new Map<string, WebGLTexture>();
   texture(1, gl.LINEAR);
   gl.uniform1i(gl.getUniformLocation(program, "src"), 0);
   gl.uniform1i(gl.getUniformLocation(program, "ramp"), 1);
   gl.clearColor(0, 0, 0, 0);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return {
-    setSource(painting) {
+    setLayer(id, layer) {
+      let t = layers.get(id);
+      if (!t) layers.set(id, (t = texture(0, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)));
       gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, painting);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer);
       if (mips) gl.generateMipmap(gl.TEXTURE_2D);
     },
-    draw(ramp, target) {
+    dropLayer(id) {
+      const t = layers.get(id);
+      if (t) gl.deleteTexture(t);
+      layers.delete(id);
+    },
+    render(stack, target) {
       const w = Math.min(size, target.width), h = Math.min(size, target.height);
-      gl.activeTexture(gl.TEXTURE1);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, ramp);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      for (const { id, ramp } of stack) {
+        const t = layers.get(id);
+        if (!t) continue;
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, ramp);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
       const ctx = target.getContext("2d")!;
       ctx.clearRect(0, 0, target.width, target.height);
       // WebGL counts rows from the bottom, so what was just drawn sits in the hidden canvas's bottom-left corner.

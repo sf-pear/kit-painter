@@ -24,6 +24,16 @@ export async function read<T>(key: string): Promise<T | undefined> {
   }
 }
 
+export async function remove(key: string): Promise<void> {
+  const db = await open();
+  await new Promise<void>((done, fail) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(key);
+    tx.oncomplete = () => done();
+    tx.onerror = () => fail(tx.error);
+  });
+}
+
 export async function write(key: string, value: unknown): Promise<void> {
   const db = await open();
   await new Promise<void>((done, fail) => {

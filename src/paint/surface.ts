@@ -1,5 +1,5 @@
 /**
- * The painting itself: one soft-edged layer kept as grey + see-through (the colour comes later, from a tone's ramp).
+ * One painted layer: soft-edged, kept as grey + see-through (the colour comes later, from a ramp).
  * A stroke is a row of round stamps whose size follows the pen's pressure. No screens or React in here.
  */
 export type Brush = {
@@ -15,7 +15,6 @@ export type Brush = {
   shade: number;
 };
 
-const MAX_STEPS = 20;
 const TIP = 128;
 
 function makeTip(shade: number, soft: number): HTMLCanvasElement {
@@ -35,8 +34,6 @@ function makeTip(shade: number, soft: number): HTMLCanvasElement {
 export class Surface {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private past: ImageData[] = [];
-  private future: ImageData[] = [];
   private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number } | undefined;
 
   constructor(readonly w: number, readonly h: number) {
@@ -46,15 +43,9 @@ export class Surface {
     this.ctx = this.canvas.getContext("2d")!;
   }
 
-  get canUndo() { return this.past.length > 0; }
-  get canRedo() { return this.future.length > 0; }
-
-  private snapshot() { return this.ctx.getImageData(0, 0, this.w, this.h); }
-  private remember() {
-    this.past.push(this.snapshot());
-    if (this.past.length > MAX_STEPS) this.past.shift();
-    this.future = [];
-  }
+  /** The layer as it is now, to go back to later (`restore`). */
+  snapshot() { return this.ctx.getImageData(0, 0, this.w, this.h); }
+  restore(data: ImageData) { this.ctx.putImageData(data, 0, 0); }
 
   private stamp(x: number, y: number, p: number) {
     const s = this.stroke!;
@@ -64,7 +55,6 @@ export class Surface {
   }
 
   begin(brush: Brush, x: number, y: number, p: number) {
-    this.remember();
     this.stroke = { brush, tip: makeTip(brush.shade, brush.soft), x, y, p, left: 0 };
     this.ctx.globalCompositeOperation = brush.erase ? "destination-out" : "source-over";
     this.stamp(x, y, p);
@@ -94,28 +84,11 @@ export class Surface {
     this.ctx.globalCompositeOperation = "source-over";
   }
 
-  clear() {
-    this.remember();
-    this.ctx.clearRect(0, 0, this.w, this.h);
-  }
+  clear() { this.ctx.clearRect(0, 0, this.w, this.h); }
 
-  undo() {
-    const step = this.past.pop();
-    if (!step) return;
-    this.future.push(this.snapshot());
-    this.ctx.putImageData(step, 0, 0);
-  }
-
-  redo() {
-    const step = this.future.pop();
-    if (!step) return;
-    this.past.push(this.snapshot());
-    this.ctx.putImageData(step, 0, 0);
-  }
-
-  /** Puts a saved picture back (opening the page again); not an undo step. */
+  /** Puts a saved picture back (opening the page again). */
   load(picture: CanvasImageSource) {
-    this.ctx.clearRect(0, 0, this.w, this.h);
+    this.clear();
     this.ctx.drawImage(picture, 0, 0);
   }
 

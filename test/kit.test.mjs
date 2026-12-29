@@ -111,3 +111,10 @@ test("a kept layer's blend and opacity are shown and stored, and the old tick bo
   assert.deepEqual(shown(with_({ blend: "overlay", opacity: 0.4 })), ["overlay", 0.4]);
   assert.deepEqual(shown(with_({ blend: "nonsense", opacity: 7 })), ["normal", 1]);
 });
+
+test("Show only this: a tattoo keeps the bare face and body under it, a hairstyle shows alone", () => {
+  const doc = kit.newKit(768, 768, kit.USUAL_PARTS.map((u) => u.name));
+  const shown = (name) => doc.parts.filter((p) => kit.shownAlone(doc, doc.parts.find((x) => x.name === name).id).has(p.id)).map((p) => p.name).sort();
+  assert.deepEqual(shown("Tattoos"), ["Body", "Ears", "Face", "Tattoos"]);
+  assert.deepEqual(shown("Hair"), ["Hair"]);
+});

@@ -13,7 +13,7 @@ import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
   FORMAT, START, clipOf, groupsOf, hasOwnColour, materialOf, columnsOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
-  oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
+  oneOf, shownAlone, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
 import { useAsk } from "./Ask";
@@ -206,7 +206,11 @@ export function App() {
   /** Show only this: just the slot being drawn, whichever that is, until it is turned off. */
   const [only, setOnly] = useState(false);
   const chosenId = (doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!).id;
-  const unseen = useMemo<ReadonlySet<string>>(() => (only ? new Set(doc.parts.filter((p) => p.id !== chosenId).map((p) => p.id)) : hidden), [only, hidden, doc.parts, chosenId]);
+  const unseen = useMemo<ReadonlySet<string>>(() => {
+    if (!only) return hidden;
+    const shown = shownAlone(doc, chosenId);
+    return new Set(doc.parts.filter((p) => !shown.has(p.id)).map((p) => p.id));
+  }, [only, hidden, doc, chosenId]);
   const now = useRef({ doc, tool, drawnId, view, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose });
   now.current = { doc, tool, drawnId, view, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose };
 
@@ -216,6 +220,7 @@ export function App() {
   const worn = wornOf(character, part);
   const option = worn.find((o) => o.id === drawnId) ?? pickOf(character, part);
   const target = option ? pictureKey(option, layer) : undefined;
+  const wornSlots = doc.parts.filter((p) => wornOf(character, p).length).length;
   const hiddenWorn = doc.parts.filter((p) => unseen.has(p.id) && wornOf(character, p).length).length;
   const tone = colourOf(doc, character, SKIN);
   const material = materialOf(doc, layer);
@@ -1355,7 +1360,7 @@ export function App() {
 
       <main className="middle">
         <div className="stage" ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
-          <div className="sheet" style={{ ...(mode === "draw" && only && blendOf(material) !== "normal" ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
+          <div className="sheet" style={{ ...(mode === "draw" && only && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
           {mode === "draw" && trace?.visible && trace.placement === "behind" && <TraceStageImage trace={trace} width={W} height={H} />}
           <canvas
             ref={main}

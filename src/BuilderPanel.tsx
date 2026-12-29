@@ -3,7 +3,7 @@ import { groupsOf, oneOf, wornOf, type Doc, type Layer, type Option, type Part }
 import { SKIN, axesOf, colourOf } from "./lists";
 import type { ColourActions } from "./ColourLists";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GridIcon, GuideIcon, LayersIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GridIcon, GuideIcon, LayersIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { useHold } from "./useHold";
 
 export type BuilderActions = {
@@ -18,6 +18,8 @@ export type BuilderActions = {
   hide: (ids: string[]) => void;
   /** Shows only this slot, or all of them again. */
   only: (p: Part) => void;
+  /** What the canvas shows: everything, the chosen slot, or all under its heading. */
+  show: (what: false | "slot" | "group") => void;
   tap: (o: Option) => void;
   takeOff: () => void;
   newOption: () => void;
@@ -31,7 +33,7 @@ export type BuilderActions = {
 };
 
 /** Draw's right side, in three sections: the skin tones, what the chosen slot can wear, and the slots as a list of layers. */
-export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, bigTones, setBigTones, folded, foldGroup, unseen, only, reference, canDraw, small, thumb, card, colours, colourPick, slider, act }: {
+export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, bigTones, setBigTones, folded, foldGroup, unseen, showing, reference, canDraw, small, thumb, card, colours, colourPick, slider, act }: {
   doc: Doc;
   part: Part;
   layer: Layer;
@@ -48,9 +50,10 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   /** The headings folded away. */
   folded: ReadonlySet<string>;
   foldGroup: (name: string) => void;
-  /** The slots and layers that don't show on the canvas just now, and whether that is because only the chosen slot does. */
+  /** The slots and layers that don't show on the canvas just now. */
   unseen: ReadonlySet<string>;
-  only: boolean;
+  /** What the canvas shows, as `act.show` sets it; nothing when slots are hidden one by one. */
+  showing: false | "slot" | "group" | undefined;
   /** The option used as a guide. */
   reference: string | undefined;
   canDraw: boolean;
@@ -190,7 +193,11 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
           })}
         </div>
         <footer className="parttools">
-          <button className="small withicon" aria-pressed={only} disabled={!worn.length} onClick={() => act.only(part)}><OnlyIcon /><span>{COPY.showOnly}</span></button>
+          <div className="pill showing" role="group" aria-label={COPY.showOnCanvas}>
+            <button className="small" aria-pressed={showing === "slot"} disabled={!worn.length} title={COPY.onlyShown(part.name)} onClick={() => act.show("slot")}>{COPY.onlyThis}</button>
+            {part.group?.trim() && <button className="small" aria-pressed={showing === "group"} title={COPY.onlyShown(part.group.trim())} onClick={() => act.show("group")}>{COPY.onlyShown(part.group.trim())}</button>}
+            <button className="small" aria-pressed={showing === false} onClick={() => act.show(false)}>{COPY.showEverything}</button>
+          </div>
           <span className="gap" />
           {tool(COPY.partSettings(part.name), <GearIcon />, act.settings)}
           {tool(COPY.layerOrder, <LayersIcon />, act.layerOrder)}

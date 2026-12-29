@@ -55,8 +55,6 @@ export const GuideIcon = () => icon(<><circle cx="9" cy="9" r="7" /><circle cx="
 export const PlusIcon = () => icon(<><path d="M5 12h14" /><path d="M12 5v14" /></>);
 export const ChevronRightIcon = () => icon(<path d="m9 18 6-6-6-6" />);
 export const FolderIcon = () => icon(<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />);
-/** Show only this: one thing in a frame. */
-export const OnlyIcon = () => icon(<><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><circle cx="12" cy="12" r="3.5" fill="currentColor" /></>);
 /** Change a colour. */
 export const PencilIcon = () => icon(<><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z" /><path d="m15 5 4 4" /></>);
 /** Match hair: joined to another colour. */

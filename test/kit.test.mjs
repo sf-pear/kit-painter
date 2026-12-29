@@ -101,4 +101,7 @@ test("Show only this: a tattoo keeps the bare face and body under it, a hairstyl
   const shown = (name) => doc.parts.filter((p) => kit.shownAlone(doc, doc.parts.find((x) => x.name === name).id).has(p.id)).map((p) => p.name).sort();
   assert.deepEqual(shown("Tattoos"), ["Body", "Ears", "Face", "Tattoos"]);
   assert.deepEqual(shown("Hair"), ["Hair"]);
+  const eyes = doc.parts.filter((p) => p.group === "Eyes").map((p) => p.id);
+  assert.ok(eyes.length > 1);
+  assert.deepEqual([...kit.shownAlone(doc, eyes[0], true)], eyes, "with the rest under its heading");
 });

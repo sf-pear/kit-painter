@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { MATERIALS, type Material } from "./paint/ramp";
 import { USUAL_PARTS, type Doc, type OwnPart } from "./kit";
-import { COPY, MATERIAL_NAMES } from "./copy";
+import { COPY, MATERIAL_ABOUT, MATERIAL_NAMES } from "./copy";
 
 /** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
 export function NewPart({ doc, add, close }: { doc: Doc; add: (name: string, own?: OwnPart) => void; close: () => void }) {
@@ -29,6 +29,7 @@ export function NewPart({ doc, add, close }: { doc: Doc; add: (name: string, own
             {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIAL_NAMES[m]}</option>)}
           </select>
         </label>
+        <p className="about">{MATERIAL_ABOUT[own.material]}</p>
         <label className="check">
           <input type="checkbox" checked={own.many} onChange={(e) => setOwn({ ...own, many: e.target.checked })} />
           {COPY.many}

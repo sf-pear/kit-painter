@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { MATERIALS, OWN_COLOUR, type Material } from "./paint/ramp";
 import { pictureKey, type Doc, type Layer, type Part } from "./kit";
-import { COPY, MATERIAL_NAMES } from "./copy";
+import { Fragment } from "react";
+import { COPY, MATERIAL_ABOUT, MATERIAL_NAMES } from "./copy";
 
 /**
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
@@ -82,7 +83,8 @@ export function PartSettings({ doc, part, setDoc, forget, close }: {
 
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (
-          <div className={`layerrow${l.material === "own" ? " coloured" : ""}`} key={l.id}>
+          <Fragment key={l.id}>
+          <div className={`layerrow${l.material === "own" ? " coloured" : ""}`}>
             <input type="text" aria-label={COPY.name} value={l.name} onChange={(e) => editLayer(l.id, { name: e.target.value })} />
             <select aria-label={COPY.material} value={l.material} onChange={(e) => editLayer(l.id, { material: e.target.value as Material })}>
               {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIAL_NAMES[m]}</option>)}
@@ -90,6 +92,8 @@ export function PartSettings({ doc, part, setDoc, forget, close }: {
             {l.material === "own" && <input type="color" aria-label={COPY.layerColour} title={COPY.layerColour} value={l.colour ?? OWN_COLOUR} onChange={(e) => editLayer(l.id, { colour: e.target.value })} />}
             <button className="small" disabled={part.layers.length < 2} onClick={() => deleteLayer(l)}>{COPY.remove}</button>
           </div>
+          <p className="about">{MATERIAL_ABOUT[l.material]}</p>
+          </Fragment>
         ))}
 
         <div className="heading">{COPY.order}</div>

@@ -14,6 +14,12 @@ export const COPY = {
   soft: "Soft edge",
   strength: "Strength",
   shade: "Shade",
+  nothingToDraw: (part: string) => `Nothing of ${part} is on. Tap one below to draw on it.`,
+  hue: "Hue",
+  saturation: "Rich",
+  lightness: "Light",
+  code: "Code",
+  anotherColour: "Another colour",
   shadeAt: (percent: number) => `${percent}% light`,
   showAs: "Show as",
   inColour: "Colour",
@@ -91,13 +97,25 @@ export const COPY = {
 } as const;
 
 export const MATERIAL_NAMES: Record<Material, string> = {
-  skin: "Skin",
-  shadow: "Shadow on skin",
-  lips: "Lips",
-  hair: "Hair",
-  eyes: "Eye colour",
-  plain: "Not coloured",
-  ink: "Ink on skin",
-  own: "Its own colour",
+  skin: "Skin colour",
+  shadow: "Shading on skin",
+  lips: "Lip colour",
+  hair: "Hair colour",
   brows: "Eyebrow colour",
+  eyes: "Eye colour",
+  own: "A colour you pick",
+  plain: "Always black to white",
+  ink: "Tattoo ink",
+};
+/** What each way of colouring is for, said under the choice. */
+export const MATERIAL_ABOUT: Record<Material, string> = {
+  skin: "Takes the skin tone: a face, ears, a body.",
+  shadow: "Lines and shadows that sit on the skin, in a darker shade of it: a nose, wrinkles, freckles.",
+  lips: "A rosier shade worked out from the skin tone.",
+  hair: "Takes the hair colour: hair, a beard.",
+  brows: "Matches the hair until the eyebrows get a colour of their own.",
+  eyes: "Takes the eye colour: the iris.",
+  own: "One colour for this layer, the same on every character: an earring, a hat, eyeshadow.",
+  plain: "Never changes with skin or hair: eye whites, lashes, teeth.",
+  ink: "Dark ink that lets the skin's shading show through.",
 };

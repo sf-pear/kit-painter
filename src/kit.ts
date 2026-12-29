@@ -71,7 +71,9 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   };
   const isBack = (l: (typeof drawn)[number]) => "back" in l && l.back === true;
   const stack = [...drawn.filter(isBack).map((l) => l.id), ...doc.stack, ...drawn.filter((l) => !isBack(l)).map((l) => l.id)];
-  return { ...doc, parts: [...doc.parts, part], stack, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
+  // Its first option is worn at once, so there is something to draw on.
+  const character = withPicks(doc.character, part, [part.options[0]!.id]);
+  return { ...doc, parts: [...doc.parts, part], stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
 const MATERIAL_LAYER: Record<Material, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", own: "Colour", brows: "Brows" };

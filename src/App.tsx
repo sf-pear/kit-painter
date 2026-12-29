@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, MATERIALS, rampCss, rampGradient, rampOf } from "./paint/ramp";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { GREY, MATERIALS, hexRgb, rampCss, rampGradient, rampOf } from "./paint/ramp";
 import { Painting } from "./paint/painting";
 import type { Brush } from "./paint/surface";
 import { createToneMapper, type Crop } from "./paint/tone-map";
@@ -13,6 +13,7 @@ import { COPY } from "./copy";
 import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
+import { ColourDot } from "./ColourDot";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -77,7 +78,13 @@ export function App() {
   const target = option ? pictureKey(option, layer) : undefined;
   const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
   const colourRamp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, layer.colour);
-  const ramp = greyView ? GREY : colourRamp;
+  // Ink has no colour of its own: its shades are shown as they look on the skin.
+  const inkOnSkin = useMemo(() => {
+    const [r, g, b] = hexRgb(tone.colour), out = new Uint8Array(256 * 4);
+    for (let i = 0; i < 256; i++) out.set([(r * i) / 255, (g * i) / 255, (b * i) / 255, 255], i * 4);
+    return out;
+  }, [tone.colour]);
+  const ramp = greyView ? GREY : layer.material === "ink" ? inkOnSkin : colourRamp;
   const columns = columnsOf(doc);
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
@@ -139,7 +146,7 @@ export function App() {
       }
       for (const o of p.options) {
         const thumb = smalls.current.get(`option:${o.id}`);
-        if (thumb) mapper.render(stackOf(d, wearingOnly(c, p, o.id), skinOf(d, c), p), thumb, cropOf(p, o));
+        if (thumb) mapper.render(stackOf(d, wearingOnly(c, p, o.id), skinOf(d, c)), thumb, cropOf(p, o));
       }
     });
   }, [mapper, painting, cropOf]);
@@ -407,7 +414,7 @@ export function App() {
       {colours.map((c) => (
         <button key={c} className="swatch" style={{ background: c }} aria-pressed={c.toLowerCase() === value.toLowerCase()} aria-label={c} onClick={() => set(c)} />
       ))}
-      <input type="color" value={value} onChange={(e) => set(e.target.value)} />
+      <ColourDot className="own" label={COPY.anotherColour} value={value} onChange={set} />
     </div>
   );
   const toneSwatches = (
@@ -489,6 +496,7 @@ export function App() {
             onPointerCancel={up}
             onContextMenu={(e) => e.preventDefault()}
           />
+          {mode === "draw" && !target && <div className="hint">{COPY.nothingToDraw(part.name)}</div>}
         </div>
 
         {mode === "draw" && (
@@ -540,7 +548,7 @@ export function App() {
                 <button className="option" aria-pressed={t.id === tone.id} onClick={() => setCharacter((c) => ({ ...c, toneId: t.id }))}>
                   <canvas width={CELL} height={CELL} ref={small(`tone:${t.id}`)} /><span>{t.name}</span>
                 </button>
-                <input type="color" className="dot" aria-label={COPY.toneColour(t.name)} title={COPY.toneColour(t.name)} value={t.colour} onChange={(e) => recolour(t.id, e.target.value)} />
+                <ColourDot label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} />
               </div>
             ))}
             <button className="option add" onClick={addTone}><span className="empty">+</span><span>{COPY.addTone}</span></button>

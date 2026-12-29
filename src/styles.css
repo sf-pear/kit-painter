@@ -390,16 +390,15 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .pickrow .bare { width: 24px; height: 24px; font-size: 14px; }
 .pickrow .star { opacity: 0; }
 .pickrow:hover .star, .pickrow .star:focus-visible, .pickrow .star.on { opacity: 1; }
-.pickrow .star.on { color: #f5c451; }
 .picksep { padding: 4px 8px 2px; }
 @media (hover: none) { .pickrow .star { opacity: 1; } }
 /* The picker's head: what is chosen, and Save as preset beside it once the lines have been moved. */
 .pickhead { display: flex; gap: 6px; }
 .pickhead .pickbutton { flex: 1; min-width: 0; }
-/* The star is only a star: an outline, filled in gold when it is your default. Never a boxed button. */
+/* The star is only a star: an outline, filled in with the same colour when it is your default. Never a boxed button. */
 .pickrow .star, .pickrow .star[aria-pressed="true"], .pickrow .star:active { border: 0; background: none; box-shadow: none; color: #8a8890; }
 .pickrow .star:hover { color: #e8e6e3; }
-.pickrow .star.on, .pickrow .star.on:hover { color: #f5c451; }
+.pickrow .star.on, .pickrow .star.on:hover { color: #e8e6e3; }
 /* Shade swatches follow the material's own steps; the ones with a job (line, base, highlight) are marked with a dot. */
 .shades .swatch { position: relative; }
 .shades .swatch.named::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: #8a8890; }

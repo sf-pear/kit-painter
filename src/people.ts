@@ -17,12 +17,14 @@ export function castOf(doc: Doc): Cast {
 
 const shuffled = <T,>(all: readonly T[]): T[] => all.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
 const isBeard = (doc: Doc, p: Part) => p.layers.some((l) => axisOf(doc, l) === "beard");
-/** Someone new: any option of each slot, but seldom a beard or something worn several at once, so what is drawn stays in sight. */
+/** Someone new: any option of each slot, but seldom a beard, a bald head or something worn several at once, so what is drawn stays in sight. */
 export function someone(doc: Doc): Character {
   const c = randomCharacter(doc), picks = { ...c.picks };
   for (const p of doc.parts) {
     if (p.many) picks[p.id] = Math.random() < 0.2 ? shuffled(p.options).slice(0, 1).map((o) => o.id) : [];
     else if (p.canBeEmpty && isBeard(doc, p) && Math.random() < 0.6) picks[p.id] = null;
+    // Bald now and then, not one in five.
+    else if (picks[p.id] === null && p.layers.some((l) => axisOf(doc, l) === "hair") && Math.random() < 0.6) picks[p.id] = shuffled(p.options)[0]!.id;
   }
   return { ...c, picks };
 }
@@ -50,6 +52,28 @@ export function rolled(doc: Doc): Cast {
   return { on, people: all };
 }
 
+/**
+ * People for the comparison, row by row: a different one in every picture. Each choice goes to what its column has
+ * least of and its neighbour hasn't, so neither a row nor a column repeats someone while the kit has enough to choose from.
+ */
+export function crowd(doc: Doc, columns: number, rows = PEOPLE): Character[] {
+  const all = Array.from({ length: columns * rows }, () => someone(doc));
+  const spread = (ids: string[], has: (c: Character) => string | null | undefined, give: (c: Character, id: string) => Character) => {
+    for (let i = 0; i < all.length; i++) {
+      if (has(all[i]!) === null) continue;
+      const above: Character[] = [], beside = i % columns ? has(all[i - 1]!) : undefined;
+      for (let j = i - columns; j >= 0; j -= columns) above.push(all[j]!);
+      const cost = (id: string) => above.filter((c) => has(c) === id).length + (id === beside ? 1.5 : 0) + Math.random() * 0.4;
+      all[i] = give(all[i]!, ids.map((id) => [cost(id), id] as const).sort((a, b) => a[0] - b[0])[0]![1]);
+    }
+  };
+  for (const p of doc.parts) if (!p.many) spread(p.options.map((o) => o.id), (c) => pickOf(c, p)?.id ?? null, (c, id) => withPick(c, p.id, id));
+  spread(doc.tones.map((t) => t.id), (c) => c.toneId, (c, toneId) => ({ ...c, toneId }));
+  spread(listFor(doc, "hair").colours.map((x) => x.id), (c) => c.hair, (c, hair) => ({ ...c, hair }));
+  spread(listFor(doc, "eyes").colours.map((x) => x.id), (c) => c.eyes, (c, eyes) => ({ ...c, eyes }));
+  return all;
+}
+
 /** A person wearing the option being drawn, as strongly as the canvas shows it. */
 export function wearing(doc: Doc, c: Character, part: Part, option: Option | undefined): Character {
   const fade = doc.character.fades?.[part.id];
@@ -65,6 +89,11 @@ export function withPerson(doc: Doc, i: number, part: Part, option: Option | und
   const { people } = castOf(doc), next = people[i];
   if (!next) return doc;
   return { ...doc, cast: { people, on: i }, character: as ?? wearing(doc, next.character, part, option) };
+}
+/** Someone from the comparison on the canvas, in the place of a person who isn't pinned; who was there goes back to theirs. */
+export function withGuest(doc: Doc, part: Part, guest: Character): Doc {
+  const { people, on } = castOf(doc), free = people.findIndex((p, i) => i !== on && !p.kept);
+  return free < 0 ? { ...doc, character: guest } : withPerson(doc, free, part, undefined, guest);
 }
 export const withKept = (doc: Doc, i: number): Doc => {
   const cast = castOf(doc);

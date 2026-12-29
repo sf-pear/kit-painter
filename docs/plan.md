@@ -113,7 +113,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Four people under the canvas, one per skin tone at first, as different as the kit allows. All wear the option being drawn and follow every stroke. They took the place of the skin tone cards; skin is an ordinary colour choice of the slots painted in it.
 - The character on the canvas is one of the four. A tap puts another there, and what is changed on the canvas stays with that person.
 - Random rolls the others, not the pinned ones nor the one on the canvas. The dice on the canvas changes that one around the slot being drawn.
-- Compare has a different person on each row and the options across. A beard is left off while faces are looked at.
+- Compare has the options across, each on four people of its own: no two pictures show the same person. A beard is left off while faces are looked at.
 - One switch under the canvas: whole character, all under the slot's heading (Only Eyes), or only the slot (S). The base (face, body, ears) always stays under it. Beside it Colour or Grey (C).
 - The people are kept with the kit (`cast`).
 - Still to do: presets picked from there; measured on the iPad.

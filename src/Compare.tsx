@@ -20,19 +20,19 @@ export function clampView(v: View): View {
 export const cropOfView = (v: View): Crop => [v.x - 0.5 / v.z, v.y - 0.5 / v.z, 1 / v.z, 1 / v.z];
 
 /**
- * The comparison, in a window of its own: what Compare says (a part's options, hair or eye colours) across, and a
- * different test character on every row. All the pictures share one view: zooming or dragging one moves them all.
+ * The comparison, in a window of its own: what Compare says (a part's options, hair or eye colours) across, each
+ * on people of its own: no two pictures show the same person. All the pictures share one view: zooming or dragging one moves them all.
  */
-export function Compare({ doc, columns, people, view, setView, setCompare, wear, roll, small, ratio, focus, close }: {
+export function Compare({ doc, columns, guests, view, setView, setCompare, wear, roll, small, ratio, focus, close }: {
   doc: Doc;
   columns: Column[];
-  /** How many test characters there are: a row each. */
-  people: number;
+  /** Who is shown, row by row. */
+  guests: Character[];
   view: View;
   setView: Dispatch<SetStateAction<View>>;
   setCompare: (compare: string) => void;
-  /** Puts a picture's person and combination on the canvas. */
-  wear: (person: number, column: Column) => void;
+  /** Puts a picture's person on the canvas. */
+  wear: (c: Character) => void;
   /** Other people. */
   roll: () => void;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
@@ -83,9 +83,8 @@ export function Compare({ doc, columns, people, view, setView, setCompare, wear,
     if (d?.pointer !== e.pointerId) return;
     drag.current = null;
     if (d.moved || !d.cell) return;
-    const [key, person] = d.cell.split("|");
-    const column = columns.find((c) => c.key === key);
-    if (column && person) wear(Number(person), column);
+    const i = Number(d.cell), guest = guests[i], column = columns[i % columns.length];
+    if (guest && column) wear(column.of(guest));
   };
 
   return (
@@ -105,17 +104,15 @@ export function Compare({ doc, columns, people, view, setView, setCompare, wear,
           <span className="num">{Math.round(view.z * 100)}%</span>
           <button className="small" onClick={close}>{COPY.done}</button>
         </div>
-        <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${(columns.length * ratio) / people})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${(columns.length * ratio) / Math.ceil(guests.length / columns.length)})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {columns.map((c) => (
             <div key={c.key} className="colname">{c.colour && <i style={{ background: c.colour }} />}<span>{c.name}</span></div>
           ))}
-          {Array.from({ length: people }, (_, i) =>
-            columns.map((c) => (
-              <button key={`${c.key}:${i}`} className="cell" data-cell={`${c.key}|${i}`} aria-label={`${c.name || c.key} · ${COPY.person(i + 1)}`}>
-                <canvas width={320} height={Math.max(1, Math.round(320 / ratio))} ref={small(`cell:${c.key}:${i}`)} />
-              </button>
-            )),
-          )}
+          {guests.map((_, i) => (
+            <button key={i} className="cell" data-cell={i} aria-label={`${columns[i % columns.length]?.name ?? ""} · ${COPY.person(i + 1)}`}>
+              <canvas width={320} height={Math.max(1, Math.round(320 / ratio))} ref={small(`cell:${i}`)} />
+            </button>
+          ))}
         </div>
       </div>
     </div>

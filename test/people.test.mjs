@@ -55,3 +55,18 @@ test("a beard is left off a face being looked at; the people are kept with the k
   assert.deepEqual(JSON.parse(JSON.stringify(back.cast)), JSON.parse(JSON.stringify(d.cast)));
   assert.equal(kit.readDoc({ ...d, cast: { people: "no", on: 9 } }).cast, undefined);
 });
+test("the comparison never shows the same person twice: tones and hair differ along rows and down columns", () => {
+  for (const columns of [1, 3, 8]) for (let n = 0; n < 10; n++) {
+    const all = people.crowd(doc, columns);
+    assert.equal(all.length, columns * 4);
+    assert.equal(new Set(all.map((c) => JSON.stringify([c.picks, c.toneId, c.hair, c.eyes]))).size, all.length);
+    for (let i = 0; i < all.length; i++) if (i % columns) assert.notEqual(all[i].toneId, all[i - 1].toneId);
+    for (let x = 0; x < columns; x++) assert.ok(new Set([0, 1, 2, 3].map((r) => all[r * columns + x].toneId)).size >= 3);
+  }
+});
+test("someone from the comparison takes the place of a person who isn't pinned", () => {
+  const d = people.withKept(withCast(), 1), guest = { ...people.someone(doc), name: "Guest" }, next = people.withGuest(d, slot("Hair"), guest);
+  assert.equal(next.character.name, "Guest");
+  assert.equal(next.cast.on, 2);
+  assert.deepEqual(people.castOf(next).people[0].character, d.character);
+});

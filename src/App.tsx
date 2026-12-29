@@ -8,7 +8,7 @@ import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
 import { Beside } from "./Beside";
 import { People } from "./People";
-import { around, castOf, rolled, uncovered, wearing, withKept, withPerson } from "./people";
+import { around, castOf, crowd, rolled, uncovered, wearing, withGuest, withKept, withPerson } from "./people";
 import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
@@ -101,6 +101,8 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
   const [comparing, setComparing] = useState(false);
+  /** Who the comparison shows, row by row. */
+  const [guests, setGuests] = useState<Character[]>([]);
   /** The New kit window: `first` when nothing has been made here yet. */
   const [creating, setCreating] = useState<"first" | "new">();
   const [sizing, setSizing] = useState(false);
@@ -216,8 +218,8 @@ export function App() {
     const shown = shownAlone(doc, chosenId, only === "group");
     return new Set(doc.parts.filter((p) => !shown.has(p.id)).map((p) => p.id));
   }, [only, hidden, doc, chosenId]);
-  const now = useRef({ doc, tool, drawnId, view, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose, comparing, closeView: WHOLE });
-  now.current = { ...now.current, doc, tool, drawnId, view, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose, comparing };
+  const now = useRef({ doc, tool, drawnId, view, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, doc, tool, drawnId, view, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose, comparing, guests };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
@@ -337,12 +339,11 @@ export function App() {
       const crop = cropOfView(now.current.view);
       if (now.current.comparing) {
         const compared = d.parts.find((x) => x.id === d.compare);
-        for (const column of columnsOf(d)) {
-          cast.people.forEach((one, i) => {
-            const cell = smalls.current.get(`cell:${column.key}:${i}`), as = column.of(compared ? uncovered(d, one.character, compared) : one.character);
-            if (cell) mapper.render(stackOf(d, as, skinOf(d, as)), cell, crop);
-          });
-        }
+        const across = columnsOf(d);
+        now.current.guests.forEach((one, i) => {
+          const column = across[i % across.length]!, cell = smalls.current.get(`cell:${i}`), as = column.of(compared ? uncovered(d, one, compared) : one);
+          if (cell) mapper.render(stackOf(d, as, skinOf(d, as)), cell, crop);
+        });
       }
       // The Materials window's characters.
       if (now.current.tuning) {
@@ -404,7 +405,14 @@ export function App() {
     return viewOf(d, (p, l) => (axis ? axisOf(d, l) === axis : p.id === compare));
   };
   /** Compares what is being drawn. */
-  const openCompare = () => { const compare = doc.partId; setDoc((d) => ({ ...d, compare })); setView(focusOn(doc, compare)); setComparing(true); };
+  const openCompare = () => { compareBy(doc.partId); setComparing(true); };
+  /** What is compared, on new people, close enough to see it and wide enough to see who wears it. */
+  const compareBy = (compare: string) => {
+    const next = { ...doc, compare }, v = focusOn(next, compare);
+    setDoc((d) => ({ ...d, compare }));
+    setGuests(crowd(next, columnsOf(next).length));
+    setView(clampView({ ...v, z: Math.max(1, v.z * 0.45) }));
+  };
   /** The test characters' pictures, close to what is being drawn: worked out between strokes, so they stay still during one. */
   const [closeUp, setCloseUp] = useState(true);
   const closeView = useMemo(() => {
@@ -414,7 +422,7 @@ export function App() {
     // `edits` stands for the pictures' own pixels.
   }, [closeUp, ready, viewOf, doc.parts, doc.partId, edits]);
   now.current.closeView = closeView;
-  useEffect(show, [show, closeView, comparing]);
+  useEffect(show, [show, closeView, comparing, guests]);
   // A kit that has none yet gets its test characters.
   useEffect(() => { if (ready && !doc.cast) setDoc((d) => (d.cast ? d : { ...d, cast: rolled(d) })); }, [ready, doc.cast]);
 
@@ -1601,10 +1609,10 @@ export function App() {
           columns={columns}
           view={view}
           setView={setView}
-          setCompare={(compare) => { setDoc({ ...doc, compare }); setView(focusOn(doc, compare)); }}
-          people={castOf(doc).people.length}
-          wear={(i, column) => setDoc((d) => withPerson(d, i, part, option, column.of(castOf(d).people[i]!.character)))}
-          roll={() => setDoc((d) => ({ ...d, cast: rolled(d) }))}
+          setCompare={compareBy}
+          guests={guests}
+          wear={(c) => { setDoc((d) => withGuest(d, part, c)); setComparing(false); }}
+          roll={() => setGuests(crowd(doc, columns.length))}
           small={small}
           ratio={W / H}
           focus={() => setView(focusOn(doc, doc.compare))}

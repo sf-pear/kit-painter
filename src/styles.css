@@ -500,3 +500,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 }
 /* Beside the open panel on a small iPad, the zoom bar keeps clear of the buttons in the corner. */
 @media (min-width: 901px) and (max-width: 1100px) { .zoombar.onstage input[type="range"] { width: 56px; } }
+/* A panel beside the button that opened it. */
+.beside { position: fixed; z-index: 3; display: flex; flex-direction: column; gap: 8px; width: 320px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: 12px; border: 1px solid #3d3d45; border-radius: 10px; background: #232328; box-shadow: 0 8px 30px #000a; }
+.small.withicon { gap: 6px; }
+.small.withicon svg { flex: none; width: 15px; height: 15px; }

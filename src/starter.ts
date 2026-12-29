@@ -4,5 +4,5 @@ import { readKitFile, type KitFile } from "./kit";
 export const readStarterKit = async (): Promise<KitFile | undefined> => {
   const file = await fetch("./kits/starter.kit.json").catch(() => undefined);
   const kit = file?.ok ? readKitFile(await file.text()) : undefined;
-  return kit === "newer" ? undefined : kit;
+  return kit === "other" ? undefined : kit;
 };

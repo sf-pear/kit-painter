@@ -3,7 +3,7 @@ import { groupsOf, oneOf, wornOf, type Character, type Doc, type Layer, type Opt
 import { SKIN, axesOf, colourOf } from "./lists";
 import type { ColourActions } from "./ColourLists";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronUpIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, GearIcon, GridIcon, LayersIcon } from "./icons";
+import { ChevronDownIcon, ChevronUpIcon, EraserIcon, GuideIcon, PlusIcon, RenameIcon, TrashIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, GearIcon, GridIcon, LayersIcon } from "./icons";
 import { useHold } from "./useHold";
 
 export type BuilderActions = {
@@ -82,7 +82,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
             {part.layers.map((l) => <button key={l.id} className="small" aria-pressed={l.id === layer.id} onClick={() => act.chooseLayer(l)}>{l.name}</button>)}
           </div>
         )}
-        <button className="small" aria-pressed={only} disabled={!worn.length} onClick={() => act.only(part)}>{COPY.showOnly}</button>
+        <button className="small withicon" aria-pressed={only} disabled={!worn.length} onClick={() => act.only(part)}><EyeIcon /><span>{COPY.showOnly}</span></button>
       </div>
       {axesOf(doc, part).filter((a) => a !== SKIN).map((a) => colourPick(a))}
       {part.fades && slider(COPY.partStrength, Math.round((c.fades?.[part.id] ?? 1) * 100), 0, 100, (v) => act.strength(v / 100), `${Math.round((c.fades?.[part.id] ?? 1) * 100)}%`)}
@@ -99,10 +99,10 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
         <button className="option add" onClick={act.newOption}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
       </div>
       <div className="drawingbuttons">
-        <button className="small" disabled={!option} aria-pressed={!!option && reference === option.id} title={option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name))} onClick={act.guide}>{COPY.useAsGuide}</button>
-        <button className="small" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={act.rename}>{COPY.rename}</button>
-        <button className="small" disabled={!canDraw} onClick={act.clear}>{COPY.clearShort}</button>
-        <button className="small" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={act.remove}>{COPY.remove}</button>
+        <button className="small withicon" disabled={!option} aria-pressed={!!option && reference === option.id} title={option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name))} onClick={act.guide}><GuideIcon /><span>{COPY.useAsGuide}</span></button>
+        <button className="small withicon" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={act.rename}><RenameIcon /><span>{COPY.rename}</span></button>
+        <button className="small withicon" disabled={!canDraw} onClick={act.clear}><EraserIcon /><span>{COPY.clearShort}</span></button>
+        <button className="small withicon" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={act.remove}><TrashIcon /><span>{COPY.remove}</span></button>
       </div>
     </div>
   );
@@ -168,7 +168,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
             </div>
           );
         })}
-        <button className="small add" onClick={act.addSlot}>{COPY.addPart}</button>
+        <button className="small withicon add" onClick={act.addSlot}><PlusIcon /><span>{COPY.addPart}</span></button>
       </div>
     </aside>
   );

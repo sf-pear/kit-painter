@@ -54,7 +54,7 @@ On `main`: materials as data, the Materials window, Levels per drawing, bulk ima
 The aim: draw a slot once, see it on many characters while you draw, and let a game make endless characters that all look right.
 
 **True for every step**
-- Kits you have open and look the same as before. New things start at "as it was drawn".
+- No support for older kits while nobody uses the app: only the current starter has to work. New things start at "as it was drawn".
 - A step is done when its Godot export matches the app. The other exports either show it or say what they leave out.
 - Rules live in the kit's data, never in a screen, so Pixel Forge and a game can follow the same ones. New panels are files of their own.
 - What the kit stores is written down in `docs/kit-format.md`. Each app keeps fields it does not understand.
@@ -77,7 +77,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Draw's right panel shows the list for what is being painted. Skin is always one tap away.
 - Eyebrows and beard use the hair list, and match the hair until changed.
 - Build, Random and Compare use the lists. Exports carry the listed colours and nothing else, and PNG and Ren'Py say how many pictures they will make.
-- New kits start with three per list. Older kits keep the colours they were offered and the ones their characters wear; opening the same file twice gives the same ids.
+- New kits and the starter have four colours per list, skin tones too: a simple palette to start from.
 
 ### Keep colours layers (small, built, being tried)
 - A layer's settings and the import table offer Greyscale or Keep colours. The app, Godot and every other export show a Keep colours layer as it is.

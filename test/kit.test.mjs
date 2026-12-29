@@ -59,30 +59,16 @@ test("the starter kit is whole: every option has its drawings, every cut its ope
   assert.deepEqual(Object.keys(file.pictures).filter((k) => !kit.pictureKeys(file.doc).includes(k)), []);
   for (const p of file.doc.parts) for (const l of p.layers) if (["Eyeball", "Iris", "Pupil", "Eye shine"].includes(p.name)) assert.ok(kit.openingOf(file.doc, l));
 });
-test("file names find the eye's parts, in new kits and in ones from before", () => {
+test("file names find the eye's parts, whatever they are called", () => {
   const now = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
   const files = ["iris_blue.png", "pupil_slit.png", "sclera_red.png", "lid_hooded_mask.png", "lid_hooded_lids.png"];
   assert.deepEqual(names.guessAll(now, files).map((g) => g.part), ["Iris", "Pupil", "Eyeball", "Eyelids", "Eyelids"]);
   assert.equal(names.guessAll(now, files)[3].layer, "Opening");
-  const before = again({ ...now, parts: [{ id: "a", name: "Eyeball", layers: [{ id: "w", name: "Whites", material: "plain" }, { id: "i", name: "Iris", material: "eyes" }], options: [{ id: "o", name: "Eyeball 1" }] }] });
-  assert.deepEqual(names.guessAll(before, files.slice(0, 2)).map((g) => [g.part, g.layer]), [["Eyeball", "Iris"], ["Eyeball", "Iris"]]);
 });
 
-test("image names find the eyes of new and older kits", () => {
-  const files = ["iris.png", "pupil.png", "sclera.png"];
-  const guess = (doc) => names.guessAll(doc, files).map((g) => g.part + (g.layer ? "/" + g.layer : ""));
-  const now = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
-  const eyeball = now.parts.find((p) => p.name === "Eyeball");
-  assert.ok(guess(now)[0].startsWith("Iris") && guess(now)[1].startsWith("Pupil") && guess(now)[2].startsWith("Eyeball"));
-  const whites = { ...now, parts: now.parts.map((p) => (p === eyeball ? { ...p, name: "Eye whites" } : p)) };
-  assert.ok(guess(whites)[2].startsWith("Eye whites"));
-  const one = { ...now, parts: [{ ...eyeball, layers: [{ ...eyeball.layers[0], name: "Whites" }, { ...eyeball.layers[0], id: "i", name: "Iris" }] }] };
-  assert.deepEqual(guess(one), ["Eyeball/Iris", "Eyeball/Iris", "Eyeball/Whites"]);
-});
-test("a kit from a newer app is refused, and what this one doesn't know is kept", () => {
-  const doc = kit.newKit(768, 768, ["Face"]), file = (more) => JSON.stringify({ kit: kit.FORMAT, size: 768, doc, pictures: {}, ...more });
-  assert.equal(kit.readKitFile(file({ kit: kit.FORMAT + 1 })), "newer");
-  assert.equal(kit.readKitFile(file({ doc: { ...doc, format: kit.FORMAT + 1 } })), "newer");
+test("a kit of another format is refused, and what this one doesn't know is kept", () => {
+  const doc = kit.newKit(768, 768, ["Face"]), file = (more) => JSON.stringify({ kit: kit.FORMAT, doc, pictures: {}, ...more });
+  for (const format of [kit.FORMAT + 1, kit.FORMAT - 1, undefined]) assert.equal(kit.readKitFile(file({ doc: { ...doc, format } })), "other");
   assert.equal(kit.readKitFile("{}"), undefined);
   assert.equal(kit.readDoc({ ...doc, format: kit.FORMAT + 1 }), undefined);
   const more = again({ ...doc, rules: [1], character: { ...doc.character, sliders: { a: 2 } }, materials: doc.materials.map((m) => ({ ...m, glow: 1 })), parts: doc.parts.map((p) => ({ ...p, odds: "rare" })) });
@@ -102,12 +88,10 @@ test("a layer that keeps its colours has no colour choice or material, and goes 
   assert.deepEqual(kit.withKeep(kept, { [top.id]: false }).parts[1].layers[0], { ...top, keep: undefined });
 });
 
-test("a kept layer's blend and opacity are shown and stored, and the old tick box is Multiply", () => {
+test("a kept layer's blend and opacity are shown and stored", () => {
   const doc = kit.withKeep(kit.newKit(64, 64, ["Tops"]), {}), top = doc.parts[0].layers[0];
-  const with_ = (more) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, format: 4, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, ...more }] }] })));
+  const with_ = (more) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, ...more }] }] })));
   const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
-  assert.deepEqual(shown(with_({ darkens: true })), ["multiply", 1]);
-  assert.ok(!("darkens" in with_({ darkens: true }).parts[0].layers[0]));
   assert.deepEqual(shown(with_({ blend: "overlay", opacity: 0.4 })), ["overlay", 0.4]);
   assert.deepEqual(shown(with_({ blend: "nonsense", opacity: 7 })), ["normal", 1]);
 });

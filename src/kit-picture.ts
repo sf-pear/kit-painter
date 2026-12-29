@@ -12,7 +12,7 @@ let mapper: ToneMapper | undefined;
 export async function kitPicture(id: string, open?: Doc): Promise<string | undefined> {
   try {
     const doc = open ?? await readKept(id);
-    if (!doc || doc === "newer") return undefined;
+    if (!doc) return undefined;
     const k = SIDE / Math.max(doc.width, doc.height);
     const w = Math.max(1, Math.round(doc.width * k)), h = Math.max(1, Math.round(doc.height * k));
     const layers = new Map<string, HTMLCanvasElement>();

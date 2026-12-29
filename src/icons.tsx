@@ -43,3 +43,13 @@ export const StarIcon = ({ on = false }: { on?: boolean }) => (
   <svg viewBox="0 0 24 24" width="16" height="16" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
 );
 export const RulerIcon = () => icon(<><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" /></>);
+/** Into the app, and out of it. */
+export const ImportIcon = () => icon(<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /><path d="M12 15V3" /></>);
+export const ExportIcon = () => icon(<><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m17 8-5-5-5 5" /><path d="M12 3v12" /></>);
+/** Levels: how much there is of each grey. */
+export const LevelsIcon = () => icon(<><path d="M3 21h18" /><path d="M6 17v-3" /><path d="M10 17V8" /><path d="M14 17V4" /><path d="M18 17v-6" /></>);
+/** Rename: a text cursor in a box. */
+export const RenameIcon = () => icon(<><path d="M12 4a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3" /><path d="M6 4a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3" /><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7" /><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1" /></>);
+/** Use as guide: one over another, seen through. */
+export const GuideIcon = () => icon(<><circle cx="9" cy="9" r="7" /><circle cx="15" cy="15" r="7" /></>);
+export const PlusIcon = () => icon(<><path d="M5 12h14" /><path d="M12 5v14" /></>);

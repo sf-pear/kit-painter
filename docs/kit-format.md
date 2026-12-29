@@ -5,11 +5,11 @@ For anyone who reads or writes a kit: this app, Pixel Forge, a game. Every step 
 **Rules**
 - An id never changes and is never shown. A name is for people. Everything points at other things by id.
 - A field an app doesn't know is kept as it is and written back.
-- `format` goes up when an older app would lose or misread something. An app refuses a kit with a higher number than its own.
+- `format` is now 5. It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted. The starter kit is then made again.
 
 ## The kit file (`.kit.json`)
 
-`{ kit, size, doc, pictures }`: `kit` is the format, `doc` is the kit, `pictures` holds each drawing as a PNG, grey unless its layer has `keep`, by `<option id>:<layer id>`. `size` is from before canvases had two sides; only `doc` says the size.
+`{ kit, doc, pictures }`: `kit` is the format, `doc` is the kit, `pictures` holds each drawing as a PNG, grey unless its layer has `keep`, by `<option id>:<layer id>`.
 
 ## The kit (`doc`)
 
@@ -34,14 +34,9 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 
 A character: `picks` (by slot: an option's id, `null` for left off, a list where several can be worn), `toneId`, `hair`, `eyes`, `brows?`, `beard?` (absent: as the hair), `colours?` (by layer, absent: the list's first colour), `fades?` (strength by slot, 0 to 1). Every colour is the id of one in its list: `toneId` in `tones`, `hair`, `brows` and `beard` in the hair list, `eyes` in the eyes list. An id that is no longer there shows the list's first colour.
 
-## Formats
+## In the browser
 
-- **2**: characters and layers kept the colours themselves (`"hair": "#9e4324"`, and `colour` on a layer), and there were no lists.
-- **3**: colour lists. A kit of format 2 gets them when it is opened: the colours that were offered, then the ones its layers and characters have. Their ids are the list's id and the colour, `hair-9e4324`, so the same file always gives the same ids. A colour added in the app gets a random id.
-- **4**: `keep` and `darkens` on layers. Nothing changes in a kit of format 3.
-- **5**: `blend` and `opacity` on layers, in place of `darkens`, which becomes `blend: "multiply"`.
-
-In the browser, kits are, from format 3 on, kept under `doc:<id>`; `kit:<id>` is what an older app kept, read once and left alone.
+A kit is kept under `doc:<id>`, its drawings under `picture:<id>:<option id>:<layer id>`.
 
 ## The game file (`kit.json` in the Godot export)
 

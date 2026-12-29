@@ -34,6 +34,17 @@ export async function remove(key: string): Promise<void> {
   });
 }
 
+/** Removes everything whose key starts like this. */
+export async function removeAll(start: string): Promise<void> {
+  const db = await open();
+  await new Promise<void>((done, fail) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(IDBKeyRange.bound(start, `${start}\uffff`));
+    tx.oncomplete = () => done();
+    tx.onerror = () => fail(tx.error);
+  });
+}
+
 export async function write(key: string, value: unknown): Promise<void> {
   const db = await open();
   await new Promise<void>((done, fail) => {

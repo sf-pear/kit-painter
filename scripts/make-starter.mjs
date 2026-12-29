@@ -6,7 +6,7 @@
  * (starter/build.py), then the clean eyeball (starter/globe.py).
  */
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -258,5 +258,8 @@ for (const step of ["build", "globe"]) execFileSync("python3", [fileURLToPath(ne
 // `out`: somewhere else than the app's own, to look at first.
 const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/starter.kit.json", import.meta.url));
 mkdirSync(join(out, ".."), { recursive: true });
-copyFileSync(join(work, "3.json"), out);
+// The colour lists, materials and who the character is: kept beside the steps, as the app stores them.
+const { layerLists, ...own } = JSON.parse(readFileSync(new URL("starter/kit.json", import.meta.url), "utf8")), made = JSON.parse(readFileSync(join(work, "3.json"), "utf8"));
+for (const l of made.doc.parts.flatMap((p) => p.layers)) { delete l.colour; if (layerLists[l.id]) l.list = layerLists[l.id]; }
+writeFileSync(out, JSON.stringify({ kit: own.format, doc: { ...made.doc, ...own }, pictures: made.pictures }));
 console.log(out);

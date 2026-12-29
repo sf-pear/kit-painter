@@ -11,24 +11,22 @@ export type ColourList = { id: string; name: string; colours: Colour[] };
 export const SKIN = "skin";
 
 const HEX = /^#[0-9a-f]{6}$/i;
-/** A colour's id when it comes from its list and the colour itself: the same file opened twice gives the same ids. */
+/** The id of a colour a new kit starts with. */
 const idFor = (list: string, hex: string) => `${list}-${hex.slice(1).toLowerCase()}`;
 type Named = readonly (readonly [name: string, hex: string])[];
-const CLOTHES: Named = [["Cream", "#e8e4dc"], ["Charcoal", "#2b2b33"], ["Red", "#a83840"], ["Orange", "#c9803a"], ["Gold", "#b9a063"], ["Green", "#3d6952"], ["Blue", "#35507f"], ["Purple", "#6d3b69"]];
-/** The lists by id. `offered`: the colours kits had before they had lists. `start`: the three a new kit has. */
-const LISTS: Record<string, { name: string; offered: Named; start: readonly string[] }> = {
-  hair: { name: "Hair", offered: [["Black", "#242026"], ["Brown", "#4a3022"], ["Auburn", "#9e4324"], ["Blonde", "#c99b52"], ["Silver", "#c9c7cf"], ["Blue", "#2e3d66"], ["Green", "#3d6952"], ["Purple", "#6d3b69"]], start: ["Brown", "Black", "Blonde"] },
-  eyes: { name: "Eyes", offered: [["Amber", "#c4822e"], ["Green", "#3c8c5c"], ["Blue", "#4b7cb5"], ["Brown", "#7a5332"], ["Violet", "#8e55b5"], ["Red", "#a83840"]], start: ["Green", "Blue", "Brown"] },
-  eyeball: { name: "Eyeball", offered: [["Natural", "#ece6e0"], ["Bloodshot", "#e0b4ae"], ["Amber", "#e0c581"], ["Black", "#2c2634"]], start: ["Natural", "Bloodshot", "Black"] },
-  pupil: { name: "Pupil", offered: [["Dark", "#120e12"], ["Crimson", "#7c1a20"], ["Golden", "#c9962e"], ["Violet", "#5f3a94"], ["Pale", "#d8d4d0"]], start: ["Dark", "Crimson", "Golden"] },
-  clothes: { name: "Clothes", offered: CLOTHES, start: ["Blue", "Red", "Cream"] },
-  accessories: { name: "Accessories", offered: CLOTHES, start: ["Gold", "Red", "Charcoal"] },
-  makeup: { name: "Makeup", offered: CLOTHES, start: ["Red", "Purple", "Gold"] },
+/** The lists by id, with the four colours a new kit has in each. */
+const LISTS: Record<string, { name: string; start: Named }> = {
+  hair: { name: "Hair", start: [["Brown", "#4a3022"], ["Black", "#242026"], ["Auburn", "#9e4324"], ["Blonde", "#c99b52"]] },
+  eyes: { name: "Eyes", start: [["Green", "#3c8c5c"], ["Blue", "#4b7cb5"], ["Brown", "#7a5332"], ["Amber", "#c4822e"]] },
+  eyeball: { name: "Eyeball", start: [["Natural", "#ece6e0"], ["Bloodshot", "#e0b4ae"], ["Amber", "#e0c581"], ["Black", "#2c2634"]] },
+  pupil: { name: "Pupil", start: [["Dark", "#120e12"], ["Crimson", "#7c1a20"], ["Golden", "#c9962e"], ["Pale", "#d8d4d0"]] },
+  clothes: { name: "Clothes", start: [["Blue", "#35507f"], ["Red", "#a83840"], ["Cream", "#e8e4dc"], ["Charcoal", "#2b2b33"]] },
+  accessories: { name: "Accessories", start: [["Gold", "#b9a063"], ["Copper", "#c9803a"], ["Red", "#a83840"], ["Charcoal", "#2b2b33"]] },
+  makeup: { name: "Makeup", start: [["Red", "#a83840"], ["Purple", "#6d3b69"], ["Gold", "#b9a063"], ["Copper", "#c9803a"]] },
 };
 /** Every kit has these; makeup comes with its slot. */
 const ALWAYS = ["hair", "eyes", "eyeball", "pupil", "clothes", "accessories"];
-const listFrom = (id: string, colours: Named): ColourList => ({ id, name: LISTS[id]!.name, colours: colours.map(([name, colour]) => ({ id: idFor(id, colour), name, colour })) });
-const startList = (id: string) => listFrom(id, LISTS[id]!.start.map((n) => LISTS[id]!.offered.find(([name]) => name === n)!));
+const startList = (id: string): ColourList => ({ id, name: LISTS[id]!.name, colours: LISTS[id]!.start.map(([name, colour]) => ({ id: idFor(id, colour), name, colour })) });
 export const startLists = (): ColourList[] => ALWAYS.map(startList);
 /** The lists with one a new slot brings, if it isn't there. */
 export const withList = (lists: ColourList[], id: string | undefined): ColourList[] => (!id || !LISTS[id] || lists.some((l) => l.id === id) ? lists : [...lists, startList(id)]);
@@ -155,38 +153,6 @@ export function readLists(v: unknown): ColourList[] {
   });
   const once = read.filter((l, i) => read.findIndex((x) => x.id === l.id) === i);
   return [...once, ...startLists().filter((l) => !once.some((x) => x.id === l.id))];
-}
-/** A character, a layer and a slot as they were stored before there were lists: with colours, not ids. */
-type OldLayer = Layer & { colour?: string };
-/**
- * A kit from before it had lists. Each list gets the colours it was offered, then the ones its layers and characters
- * have; characters get the ids of the colours they wear, so everything looks as it did.
- * `usual`: the list a new slot of that name uses.
- */
-export function listsFromBefore<T extends { parts: Part[]; character: Character; saved: (Character & { id: string; name: string })[]; materials: Material[] }>(doc: T, usual: (part: Part) => string | undefined): T & { lists: ColourList[] } {
-  const parts = doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => { const list = materialOf(doc, l).source === "own" && usualList(materialOf(doc, l)) === "clothes" ? usual(p) : undefined; return list ? { ...l, list } : l; }) }));
-  const own = parts.flatMap((p) => p.layers.filter((l) => materialOf(doc, l).source === "own").map((l) => ({ layer: l as OldLayer, list: l.list ?? usualList(materialOf(doc, l)) })));
-  const lists = new Map([...ALWAYS, ...(own.some((o) => o.list === "makeup") ? ["makeup"] : [])].map((id) => [id, listFrom(id, LISTS[id]!.offered)]));
-  /** The id of a colour in a list, put in it when it isn't there. */
-  const put = (listId: string, hex: string | undefined): string => {
-    const { colours } = lists.get(listId)!;
-    if (typeof hex !== "string" || !HEX.test(hex)) return colours[0]!.id;
-    const id = idFor(listId, hex);
-    if (!colours.some((c) => c.id === id)) colours.push({ id, name: `Colour ${colours.length + 1}`, colour: hex.toLowerCase() });
-    return id;
-  };
-  for (const { layer, list } of own) if (layer.colour) put(list, layer.colour);
-  const read = <C extends Character>(c: C): C => ({
-    ...c,
-    hair: put("hair", c.hair || "#4a3022"),
-    eyes: put("eyes", c.eyes || "#3c8c5c"),
-    brows: c.brows && put("hair", c.brows),
-    beard: c.beard && put("hair", c.beard),
-    // The colour the layer had for everyone is each character's own now.
-    colours: Object.fromEntries(own.map(({ layer, list }) => [layer.id, put(list, c.colours?.[layer.id] ?? layer.colour ?? "#b9a063")])),
-  });
-  const character = read(doc.character), saved = doc.saved.map(read);
-  return { ...doc, character, saved, lists: [...lists.values()], parts: parts.map((p) => ({ ...p, layers: p.layers.map((l) => { const { colour: _was, ...rest } = l as OldLayer; return materialOf(doc, l).source === "own" ? rest : l; }) })) };
 }
 /** A name no colour of the list has. */
 export function newColourName(colours: readonly Colour[], name: (n: number) => string): string {

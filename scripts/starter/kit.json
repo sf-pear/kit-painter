@@ -1,0 +1,1353 @@
+{
+ "format": 5,
+ "lists": [
+  {
+   "id": "hair",
+   "name": "Hair",
+   "colours": [
+    {
+     "id": "hair-4a3022",
+     "name": "Brown",
+     "colour": "#4a3022"
+    },
+    {
+     "id": "hair-242026",
+     "name": "Black",
+     "colour": "#242026"
+    },
+    {
+     "id": "hair-9e4324",
+     "name": "Auburn",
+     "colour": "#9e4324"
+    },
+    {
+     "id": "hair-c99b52",
+     "name": "Blonde",
+     "colour": "#c99b52"
+    }
+   ]
+  },
+  {
+   "id": "eyes",
+   "name": "Eyes",
+   "colours": [
+    {
+     "id": "eyes-3c8c5c",
+     "name": "Green",
+     "colour": "#3c8c5c"
+    },
+    {
+     "id": "eyes-4b7cb5",
+     "name": "Blue",
+     "colour": "#4b7cb5"
+    },
+    {
+     "id": "eyes-7a5332",
+     "name": "Brown",
+     "colour": "#7a5332"
+    },
+    {
+     "id": "eyes-c4822e",
+     "name": "Amber",
+     "colour": "#c4822e"
+    }
+   ]
+  },
+  {
+   "id": "eyeball",
+   "name": "Eyeball",
+   "colours": [
+    {
+     "id": "eyeball-ece6e0",
+     "name": "Natural",
+     "colour": "#ece6e0"
+    },
+    {
+     "id": "eyeball-e0b4ae",
+     "name": "Bloodshot",
+     "colour": "#e0b4ae"
+    },
+    {
+     "id": "eyeball-e0c581",
+     "name": "Amber",
+     "colour": "#e0c581"
+    },
+    {
+     "id": "eyeball-2c2634",
+     "name": "Black",
+     "colour": "#2c2634"
+    }
+   ]
+  },
+  {
+   "id": "pupil",
+   "name": "Pupil",
+   "colours": [
+    {
+     "id": "pupil-120e12",
+     "name": "Dark",
+     "colour": "#120e12"
+    },
+    {
+     "id": "pupil-7c1a20",
+     "name": "Crimson",
+     "colour": "#7c1a20"
+    },
+    {
+     "id": "pupil-c9962e",
+     "name": "Golden",
+     "colour": "#c9962e"
+    },
+    {
+     "id": "pupil-d8d4d0",
+     "name": "Pale",
+     "colour": "#d8d4d0"
+    }
+   ]
+  },
+  {
+   "id": "clothes",
+   "name": "Clothes",
+   "colours": [
+    {
+     "id": "clothes-35507f",
+     "name": "Blue",
+     "colour": "#35507f"
+    },
+    {
+     "id": "clothes-a83840",
+     "name": "Red",
+     "colour": "#a83840"
+    },
+    {
+     "id": "clothes-e8e4dc",
+     "name": "Cream",
+     "colour": "#e8e4dc"
+    },
+    {
+     "id": "clothes-2b2b33",
+     "name": "Charcoal",
+     "colour": "#2b2b33"
+    }
+   ]
+  },
+  {
+   "id": "accessories",
+   "name": "Accessories",
+   "colours": [
+    {
+     "id": "accessories-b9a063",
+     "name": "Gold",
+     "colour": "#b9a063"
+    },
+    {
+     "id": "accessories-c9803a",
+     "name": "Copper",
+     "colour": "#c9803a"
+    },
+    {
+     "id": "accessories-a83840",
+     "name": "Red",
+     "colour": "#a83840"
+    },
+    {
+     "id": "accessories-2b2b33",
+     "name": "Charcoal",
+     "colour": "#2b2b33"
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "id": "skin",
+   "source": "skin",
+   "base": 0.86,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.2,
+     "white": 0,
+     "chroma": 0.9,
+     "hue": -28,
+     "limit": 1.3
+    },
+    {
+     "at": 0.32,
+     "light": 0.35,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -22,
+     "limit": 1.3
+    },
+    {
+     "at": 0.55,
+     "light": 0.58,
+     "white": 0,
+     "chroma": 1.2,
+     "hue": -14,
+     "limit": 1.3
+    },
+    {
+     "at": 0.7,
+     "light": 0.79,
+     "white": 0,
+     "chroma": 1.18,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.79,
+     "light": 0.9,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -4,
+     "limit": 1.3
+    },
+    {
+     "at": 0.86,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.94,
+     "light": 1.06,
+     "white": 0.16,
+     "chroma": 0.9,
+     "hue": 8,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 1.06,
+     "white": 0.16,
+     "chroma": 0.9,
+     "hue": 8,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.32,
+     "name": "line"
+    },
+    {
+     "at": 0.44
+    },
+    {
+     "at": 0.55,
+     "name": "deepShadow"
+    },
+    {
+     "at": 0.63
+    },
+    {
+     "at": 0.7,
+     "name": "shadow"
+    },
+    {
+     "at": 0.79,
+     "name": "softShadow"
+    },
+    {
+     "at": 0.86,
+     "name": "base"
+    },
+    {
+     "at": 0.9
+    },
+    {
+     "at": 0.94,
+     "name": "highlight"
+    }
+   ]
+  },
+  {
+   "id": "shadow",
+   "source": "skin",
+   "base": 0.84,
+   "opacity": 0.88,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.35,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -22,
+     "limit": 1.3
+    },
+    {
+     "at": 0.42,
+     "light": 0.65,
+     "white": 0,
+     "chroma": 1.2,
+     "hue": -12,
+     "limit": 1.3
+    },
+    {
+     "at": 0.84,
+     "light": 0.84,
+     "white": 0,
+     "chroma": 1.14,
+     "hue": -6,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 0.84,
+     "white": 0,
+     "chroma": 1.14,
+     "hue": -6,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "line"
+    },
+    {
+     "at": 0.21
+    },
+    {
+     "at": 0.42,
+     "name": "shadow"
+    },
+    {
+     "at": 0.56
+    },
+    {
+     "at": 0.7
+    },
+    {
+     "at": 0.84,
+     "name": "softShadow"
+    }
+   ]
+  },
+  {
+   "id": "lips",
+   "source": "skin",
+   "base": 0.68,
+   "opacity": 0.94,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.356,
+     "white": 0.039,
+     "chroma": 0.981,
+     "hue": -14,
+     "limit": 1.3
+    },
+    {
+     "at": 0.35,
+     "light": 0.599,
+     "white": 0.007,
+     "chroma": 1.162,
+     "hue": -20,
+     "limit": 1.3
+    },
+    {
+     "at": 0.68,
+     "light": 0.826,
+     "white": 0,
+     "chroma": 1.194,
+     "hue": -16.3,
+     "limit": 1.3
+    },
+    {
+     "at": 0.92,
+     "light": 0.91,
+     "white": 0.003,
+     "chroma": 1.082,
+     "hue": -10,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 0.91,
+     "white": 0.003,
+     "chroma": 1.082,
+     "hue": -10,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.08,
+     "name": "line"
+    },
+    {
+     "at": 0.35,
+     "name": "shadow"
+    },
+    {
+     "at": 0.52
+    },
+    {
+     "at": 0.68,
+     "name": "base"
+    },
+    {
+     "at": 0.8
+    },
+    {
+     "at": 0.92,
+     "name": "gloss"
+    }
+   ]
+  },
+  {
+   "id": "hair",
+   "source": "hair",
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.24,
+     "white": 0,
+     "chroma": 0.9,
+     "hue": -16,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.56,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.76,
+     "light": 1.15,
+     "white": 0.1,
+     "chroma": 1,
+     "hue": 6,
+     "limit": 1.5
+    },
+    {
+     "at": 0.94,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    }
+   ],
+   "base": 0.54,
+   "opacity": 1,
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.39
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.65
+    },
+    {
+     "at": 0.76,
+     "name": "light"
+    },
+    {
+     "at": 0.85
+    },
+    {
+     "at": 0.94,
+     "name": "shine"
+    }
+   ]
+  },
+  {
+   "id": "brows",
+   "source": "brows",
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.24,
+     "white": 0,
+     "chroma": 0.9,
+     "hue": -16,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.56,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.76,
+     "light": 1.15,
+     "white": 0.1,
+     "chroma": 1,
+     "hue": 6,
+     "limit": 1.5
+    },
+    {
+     "at": 0.94,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    }
+   ],
+   "base": 0.54,
+   "opacity": 1,
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.39
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.65
+    },
+    {
+     "at": 0.76,
+     "name": "light"
+    },
+    {
+     "at": 0.85
+    },
+    {
+     "at": 0.94,
+     "name": "shine"
+    }
+   ]
+  },
+  {
+   "id": "beard",
+   "source": "beard",
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.24,
+     "white": 0,
+     "chroma": 0.9,
+     "hue": -16,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.56,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.76,
+     "light": 1.15,
+     "white": 0.1,
+     "chroma": 1,
+     "hue": 6,
+     "limit": 1.5
+    },
+    {
+     "at": 0.94,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    }
+   ],
+   "base": 0.54,
+   "opacity": 1,
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.39
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.65
+    },
+    {
+     "at": 0.76,
+     "name": "light"
+    },
+    {
+     "at": 0.85
+    },
+    {
+     "at": 0.94,
+     "name": "shine"
+    }
+   ]
+  },
+  {
+   "id": "eyes",
+   "source": "eyes",
+   "base": 0.62,
+   "opacity": 0.92,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.388,
+     "white": 0.064,
+     "chroma": 0.93,
+     "hue": -6.4,
+     "limit": 1.3
+    },
+    {
+     "at": 0.35,
+     "light": 0.388,
+     "white": 0.064,
+     "chroma": 0.93,
+     "hue": -6.4,
+     "limit": 1.3
+    },
+    {
+     "at": 0.62,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.88,
+     "light": 0.967,
+     "white": 0.508,
+     "chroma": 0.449,
+     "hue": 7,
+     "limit": 1.5
+    },
+    {
+     "at": 1,
+     "fixed": "#ffffff"
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.2,
+     "name": "darkest"
+    },
+    {
+     "at": 0.48
+    },
+    {
+     "at": 0.62,
+     "name": "base"
+    },
+    {
+     "at": 0.75
+    },
+    {
+     "at": 0.88,
+     "name": "light"
+    },
+    {
+     "at": 1,
+     "name": "catchlight"
+    }
+   ]
+  },
+  {
+   "id": "whites",
+   "source": "own",
+   "base": 0.9,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.3,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -6,
+     "limit": 1.3
+    },
+    {
+     "at": 0.4,
+     "light": 0.62,
+     "white": 0,
+     "chroma": 1.2,
+     "hue": -6,
+     "limit": 1.3
+    },
+    {
+     "at": 0.72,
+     "light": 0.84,
+     "white": 0,
+     "chroma": 1.15,
+     "hue": -4,
+     "limit": 1.3
+    },
+    {
+     "at": 0.9,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 1.04,
+     "white": 0.12,
+     "chroma": 0.9,
+     "hue": 0,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.2,
+     "name": "darkest"
+    },
+    {
+     "at": 0.4,
+     "name": "deepShadow"
+    },
+    {
+     "at": 0.6,
+     "name": "shadow"
+    },
+    {
+     "at": 0.76,
+     "name": "softShadow"
+    },
+    {
+     "at": 0.9,
+     "name": "base"
+    },
+    {
+     "at": 1,
+     "name": "highlight"
+    }
+   ]
+  },
+  {
+   "id": "pupil",
+   "source": "own",
+   "base": 0.3,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.4,
+     "white": 0,
+     "chroma": 0.9,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.3,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.65,
+     "light": 1.2,
+     "white": 0.12,
+     "chroma": 1.1,
+     "hue": 4,
+     "limit": 1.5
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.4,
+     "chroma": 0.8,
+     "hue": 8,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.05,
+     "name": "darkest"
+    },
+    {
+     "at": 0.3,
+     "name": "base"
+    },
+    {
+     "at": 0.48
+    },
+    {
+     "at": 0.65,
+     "name": "light"
+    },
+    {
+     "at": 0.85,
+     "name": "shine"
+    },
+    {
+     "at": 1,
+     "name": "highlight"
+    }
+   ]
+  },
+  {
+   "id": "own",
+   "source": "own",
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.24,
+     "white": 0,
+     "chroma": 0.9,
+     "hue": -16,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.56,
+     "white": 0,
+     "chroma": 1.1,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.76,
+     "light": 1.15,
+     "white": 0.1,
+     "chroma": 1,
+     "hue": 6,
+     "limit": 1.5
+    },
+    {
+     "at": 0.94,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.3,
+     "chroma": 0.75,
+     "hue": 10,
+     "limit": 1.25
+    }
+   ],
+   "base": 0.54,
+   "opacity": 1,
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.39
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.65
+    },
+    {
+     "at": 0.76,
+     "name": "light"
+    },
+    {
+     "at": 0.85
+    },
+    {
+     "at": 0.94,
+     "name": "shine"
+    }
+   ]
+  },
+  {
+   "id": "fabric",
+   "source": "own",
+   "base": 0.54,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.3,
+     "white": 0,
+     "chroma": 1,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.64,
+     "white": 0,
+     "chroma": 1.05,
+     "hue": -5,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.76,
+     "light": 1.05,
+     "white": 0.04,
+     "chroma": 0.97,
+     "hue": 2,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 1.09,
+     "white": 0.09,
+     "chroma": 0.92,
+     "hue": 4,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.39
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.65
+    },
+    {
+     "at": 0.76,
+     "name": "light"
+    },
+    {
+     "at": 1,
+     "name": "highlight"
+    }
+   ]
+  },
+  {
+   "id": "leather",
+   "source": "own",
+   "base": 0.54,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.16,
+     "white": 0,
+     "chroma": 0.8,
+     "hue": -10,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.46,
+     "white": 0,
+     "chroma": 1.08,
+     "hue": -8,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.76,
+     "light": 1.1,
+     "white": 0.05,
+     "chroma": 1,
+     "hue": 4,
+     "limit": 1.3
+    },
+    {
+     "at": 0.88,
+     "light": 1.2,
+     "white": 0.18,
+     "chroma": 0.85,
+     "hue": 6,
+     "limit": 1.3
+    },
+    {
+     "at": 0.96,
+     "light": 1.3,
+     "white": 0.4,
+     "chroma": 0.55,
+     "hue": 8,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.4,
+     "chroma": 0.55,
+     "hue": 8,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.39
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.65
+    },
+    {
+     "at": 0.76,
+     "name": "light"
+    },
+    {
+     "at": 0.88,
+     "name": "highlight"
+    },
+    {
+     "at": 0.96,
+     "name": "shine"
+    }
+   ]
+  },
+  {
+   "id": "metal",
+   "source": "own",
+   "base": 0.54,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "light": 0.1,
+     "white": 0,
+     "chroma": 0.7,
+     "hue": -6,
+     "limit": 1.3
+    },
+    {
+     "at": 0.24,
+     "light": 0.4,
+     "white": 0,
+     "chroma": 0.85,
+     "hue": -6,
+     "limit": 1.3
+    },
+    {
+     "at": 0.4,
+     "light": 0.7,
+     "white": 0,
+     "chroma": 0.95,
+     "hue": -3,
+     "limit": 1.3
+    },
+    {
+     "at": 0.54,
+     "light": 1,
+     "white": 0,
+     "chroma": 1,
+     "hue": 0,
+     "limit": 1.3
+    },
+    {
+     "at": 0.7,
+     "light": 1.15,
+     "white": 0.15,
+     "chroma": 0.9,
+     "hue": 3,
+     "limit": 1.3
+    },
+    {
+     "at": 0.84,
+     "light": 1.25,
+     "white": 0.5,
+     "chroma": 0.6,
+     "hue": 5,
+     "limit": 1.3
+    },
+    {
+     "at": 0.94,
+     "light": 1.3,
+     "white": 0.85,
+     "chroma": 0.25,
+     "hue": 6,
+     "limit": 1.3
+    },
+    {
+     "at": 1,
+     "light": 1.3,
+     "white": 0.85,
+     "chroma": 0.25,
+     "hue": 6,
+     "limit": 1.3
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.04,
+     "name": "darkest"
+    },
+    {
+     "at": 0.24,
+     "name": "shadow"
+    },
+    {
+     "at": 0.4,
+     "name": "softShadow"
+    },
+    {
+     "at": 0.54,
+     "name": "base"
+    },
+    {
+     "at": 0.7,
+     "name": "light"
+    },
+    {
+     "at": 0.84,
+     "name": "highlight"
+    },
+    {
+     "at": 0.94,
+     "name": "shine"
+    }
+   ]
+  },
+  {
+   "id": "plain",
+   "source": "none",
+   "base": 0.84,
+   "opacity": 1,
+   "steps": [
+    {
+     "at": 0,
+     "fixed": "#0f0d0f"
+    },
+    {
+     "at": 0.35,
+     "fixed": "#292426"
+    },
+    {
+     "at": 0.6,
+     "fixed": "#6b6361"
+    },
+    {
+     "at": 0.84,
+     "fixed": "#d6cfc9"
+    },
+    {
+     "at": 0.96,
+     "fixed": "#ede6e0"
+    },
+    {
+     "at": 1,
+     "fixed": "#faf7f2"
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.02,
+     "name": "line"
+    },
+    {
+     "at": 0.35,
+     "name": "shadow"
+    },
+    {
+     "at": 0.6
+    },
+    {
+     "at": 0.72
+    },
+    {
+     "at": 0.84,
+     "name": "base"
+    },
+    {
+     "at": 0.96,
+     "name": "light"
+    },
+    {
+     "at": 1,
+     "name": "white"
+    }
+   ]
+  },
+  {
+   "id": "ink",
+   "source": "none",
+   "base": 0.2,
+   "opacity": 0.78,
+   "multiply": true,
+   "steps": [
+    {
+     "at": 0,
+     "fixed": "#000000"
+    },
+    {
+     "at": 1,
+     "fixed": "#ffffff"
+    }
+   ],
+   "shades": [
+    {
+     "at": 0.05,
+     "name": "darkest"
+    },
+    {
+     "at": 0.2,
+     "name": "base"
+    },
+    {
+     "at": 0.4
+    },
+    {
+     "at": 0.6
+    },
+    {
+     "at": 0.8,
+     "name": "light"
+    }
+   ]
+  }
+ ],
+ "character": {
+  "picks": {
+   "hair": "hair-wavy",
+   "beard": null,
+   "tattoos": [],
+   "accessories": [],
+   "lashes": null,
+   "age": [],
+   "freckles": []
+  },
+  "hair": "hair-9e4324",
+  "eyes": "eyes-3c8c5c",
+  "colours": {
+   "whites-white": "eyeball-ece6e0",
+   "pupils-pupil": "pupil-120e12",
+   "accessories-colour": "accessories-c9803a"
+  },
+  "toneId": "medium"
+ },
+ "layerLists": {
+  "accessories-colour": "accessories"
+ }
+}

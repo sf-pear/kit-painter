@@ -6,6 +6,7 @@ import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
+import { Beside } from "./Beside";
 import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
@@ -13,7 +14,7 @@ import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
   FORMAT, START, clipOf, groupsOf, hasOwnColour, materialOf, columnsOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
-  oneOf, shownAlone, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
+  oneOf, shownAlone, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
 import { useAsk } from "./Ask";
@@ -39,7 +40,7 @@ import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withoutColour } from "./lists";
 import { Materials, startLineup, type Shown } from "./Materials";
-import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { ExportIcon, ImportIcon, LevelsIcon, SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 const CELL = 192;
@@ -127,7 +128,8 @@ export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideMove, setGuideMove] = useState(false);
   const closeGuide = () => setGuideOpen(false);
-  /** The levels of the drawing being worked on, in the same corner as the guide's panel. */
+  /** The levels of the drawing being worked on, beside their button. */
+  const levelsButton = useRef<HTMLButtonElement>(null);
   const [levelsOpen, setLevelsOpen] = useState(false);
   const openLevels = () => { setGuideOpen(false); setLevelsOpen(true); };
   /** A photo or sketch to draw over, and whether it is being dragged into place. */
@@ -425,11 +427,10 @@ export function App() {
     setReference(undefined);
   }, [painting, mapper]);
 
-  /** Shows a kit kept in this browser. False: it is from a newer app, and nothing was opened. */
+  /** Shows a kit kept in this browser. False: it can't be opened, and nothing was. */
   const loadKit = useCallback(async (id: string): Promise<boolean> => {
-    const found = await readKept(id);
-    if (found === "newer") return false;
-    const d = found ?? START;
+    const d = await readKept(id);
+    if (!d) return false;
     kitId.current = id;
     void write("current", id);
     startOver(d.width, d.height);
@@ -456,28 +457,13 @@ export function App() {
   useEffect(() => {
     void (async () => {
       let list = (await read<KitEntry[]>("kits")) ?? [];
-      // From before several kits were kept: the one kit there was becomes the first of them.
-      const old = list.length ? undefined : readDoc(await read<unknown>("kit"));
-      if (old) {
-        const id = crypto.randomUUID();
-        for (const key of pictureKeys(old)) {
-          const picture = await read<Blob>(`picture:${key}`);
-          if (picture) await write(`picture:${id}:${key}`, picture);
-        }
-        await keep(id, old);
-        list = [{ id, name: old.name, width: old.width, height: old.height }];
-        await write("kits", list);
-        await write("current", id);
-        for (const key of pictureKeys(old)) void remove(`picture:${key}`);
-        void remove("kit");
-      }
       let current = await read<string>("current");
       // ?kit=<address>: a kit file from the web (how an example is linked to), kept beside the kits already here.
       const linked = new URLSearchParams(location.search).get("kit");
       if (linked) {
         history.replaceState(null, "", location.pathname);
         const kit = readKitFile(await fetch(linked).then((r) => r.text()).catch(() => ""));
-        if (kit === "newer") void ask.tell(COPY.newerKit);
+        if (kit === "other") void ask.tell(COPY.otherKit);
         else if (kit) {
           if (!kit.doc.name) kit.doc.name = nameFromFile(linked);
           const entry = await keepKitFile(kit);
@@ -485,17 +471,17 @@ export function App() {
           current = entry.id;
         }
       }
-      // Nothing made here yet: the ready-made faces, kept as a kit like any other.
-      const starter = list.length ? undefined : await readStarterKit();
-      if (starter) {
-        const entry = await keepKitFile(starter);
-        list = [entry];
-        current = entry.id;
-      }
-      setKits(list);
       const first = list.find((k) => k.id === current);
       let open = false;
-      for (const k of [...(first ? [first] : []), ...list.filter((k) => k !== first)]) if ((open = await loadKit(k.id))) break; else if (k === first) void ask.tell(COPY.newerKit);
+      for (const k of [...(first ? [first] : []), ...list.filter((k) => k !== first)]) if ((open = await loadKit(k.id))) break;
+      // Nothing here that opens: the ready-made faces, kept as a kit like any other.
+      const starter = open ? undefined : await readStarterKit();
+      if (starter) {
+        const entry = await keepKitFile(starter);
+        list = [...list, entry];
+        open = await loadKit(entry.id);
+      }
+      setKits(list);
       if (!open) {
         // The ready-made faces couldn't be fetched: the welcome asks what to start, and nothing is kept until it is answered.
         kitId.current = crypto.randomUUID();
@@ -526,7 +512,7 @@ export function App() {
     setReady(false);
     await flush();
     const from = kitId.current;
-    if (await loadKit(id)) pictured.current.delete(from); else await ask.tell(COPY.newerKit);
+    if (await loadKit(id)) pictured.current.delete(from); else await ask.tell(COPY.otherKit);
     setReady(true);
   };
   /** A new, empty kit, beside the others. */
@@ -544,11 +530,8 @@ export function App() {
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
   };
   const deleteKit = async (kit: KitEntry) => {
-    const gone = await readKept(kit.id);
-    if (gone === "newer") { await ask.tell(COPY.newerKit); return; }
     if (kits.length < 2 || !(await ask.confirm(COPY.deleteKit(kit.name || COPY.unnamedKit), COPY.remove))) return;
     if (kit.id === kitId.current) await switchKit(kits.find((k) => k.id !== kit.id)!.id);
-    for (const key of gone ? pictureKeys(gone) : []) void remove(`picture:${kit.id}:${key}`);
     void dropKept(kit.id);
     setKits((list) => list.filter((k) => k.id !== kit.id));
   };
@@ -556,22 +539,20 @@ export function App() {
   const downloadKit = async (kit: KitEntry) => {
     if (kit.id === kitId.current) await flush();
     const d = kit.id === kitId.current ? now.current.doc : await readKept(kit.id);
-    if (d === "newer") { await ask.tell(COPY.newerKit); return; }
-    if (!d) return;
+    if (!d) { await ask.tell(COPY.otherKit); return; }
     const pictures: Record<string, string> = {};
     for (const key of pictureKeys(d)) {
       const picture = await read<Blob>(`picture:${kit.id}:${key}`);
       if (picture) pictures[key] = await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(String(r.result)); r.readAsDataURL(picture); });
     }
-    download(new Blob([JSON.stringify({ kit: FORMAT, size: d.width, doc: d, pictures } satisfies KitFile)], { type: "application/json" }), `${fileName(d.name || COPY.unnamedKit)}.kit.json`);
+    download(new Blob([JSON.stringify({ kit: FORMAT, doc: d, pictures } satisfies KitFile)], { type: "application/json" }), `${fileName(d.name || COPY.unnamedKit)}.kit.json`);
   };
   /** A second one of a kit, kept right after it: to try things on, with the first left as it is. */
   const duplicateKit = async (kit: KitEntry) => {
     const open = kit.id === kitId.current;
     if (open) await flush();
     const d = open ? now.current.doc : await readKept(kit.id);
-    if (d === "newer") { await ask.tell(COPY.newerKit); return; }
-    if (!d) return;
+    if (!d) { await ask.tell(COPY.otherKit); return; }
     const id = crypto.randomUUID(), name = COPY.kitCopy(d.name || COPY.unnamedKit);
     for (const key of pictureKeys(d)) {
       const picture = await read<Blob>(`picture:${kit.id}:${key}`);
@@ -602,7 +583,7 @@ export function App() {
       for (const k of kits) {
         const d = await readKept(k.id);
         let bytes = 0;
-        for (const key of d && d !== "newer" ? pictureKeys(d) : []) bytes += (await read<Blob>(`picture:${k.id}:${key}`))?.size ?? 0;
+        for (const key of d ? pictureKeys(d) : []) bytes += (await read<Blob>(`picture:${k.id}:${key}`))?.size ?? 0;
         sizes[k.id] = bytes;
       }
       if (live) setRoom({ used: usage, quota, kits: sizes });
@@ -614,8 +595,7 @@ export function App() {
     if (!name) return;
     if (kit.id === kitId.current) { setDoc((d) => ({ ...d, name })); return; }
     const d = await readKept(kit.id);
-    if (d === "newer") { await ask.tell(COPY.newerKit); return; }
-    if (!d) return;
+    if (!d) { await ask.tell(COPY.otherKit); return; }
     await keep(kit.id, { ...d, name });
     setKits((list) => list.map((k) => (k.id === kit.id ? { ...k, name } : k)));
   };
@@ -946,7 +926,7 @@ export function App() {
         { name: COPY.renameShort, disabled: !option, pick: () => void renameOption() },
         { name: COPY.duplicate, disabled: !option, pick: () => option && addOption(option) },
         "-",
-        { name: COPY.levelsOpen, disabled: !target || keeps, pick: openLevels },
+        { name: COPY.levels, disabled: !target || keeps, pick: openLevels },
         { name: COPY.clearLayerShort, disabled: !target, pick: () => void clearLayer() },
         { name: COPY.remove, danger: true, disabled: !option || part.options.length < 2, pick: () => void deleteOption() },
       ];
@@ -982,7 +962,7 @@ export function App() {
       { name: COPY.fitShort, hint: "0", pick: () => setZoom(NO_ZOOM) },
       "-",
       { name: COPY.importShort, disabled: !target, pick: () => picker.current?.click() },
-      { name: COPY.levelsOpen, disabled: !target || keeps, pick: openLevels },
+      { name: COPY.levels, disabled: !target || keeps, pick: openLevels },
       { name: COPY.clearLayerShort, danger: true, disabled: !target, pick: () => void clearLayer() },
     ];
   };
@@ -1214,11 +1194,11 @@ export function App() {
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
-  const saveKit = () => download(new Blob([JSON.stringify({ kit: FORMAT, size: doc.width, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), `${fileName(doc.name || COPY.unnamedKit)}.kit.json`);
+  const saveKit = () => download(new Blob([JSON.stringify({ kit: FORMAT, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), `${fileName(doc.name || COPY.unnamedKit)}.kit.json`);
   const openKitFile = async (file: File | undefined) => {
     if (!file) return;
     const kit = readKitFile(await file.text());
-    if (kit === "newer") { await ask.tell(COPY.newerKit); return; }
+    if (kit === "other") { await ask.tell(COPY.otherKit); return; }
     if (!kit) { await ask.tell(COPY.notAKit); return; }
     if (!kit.doc.name) kit.doc.name = nameFromFile(file.name);
     await addKit(kit);
@@ -1292,12 +1272,12 @@ export function App() {
         <span className="credit">
           {COPY.madeBy} <a href="https://github.com/sf-pear" target="_blank" rel="noreferrer">Sabrina Pereira</a> {COPY.at} <a href="https://tinydevhouse.com" target="_blank" rel="noreferrer">Tiny Dev House</a>
         </span>
-        <HeaderMenu label={COPY.importKitArt} title={COPY.importInto} open={menu === "import"} setOpen={(open) => setMenu(open ? "import" : undefined)}>
+        <HeaderMenu icon={<ImportIcon />} label={COPY.importKitArt} title={COPY.importInto} open={menu === "import"} setOpen={(open) => setMenu(open ? "import" : undefined)}>
           <div className="heading">{COPY.importInto}</div>
           <MenuItem label={COPY.importImagesOpen} close={closeMenu} act={() => imagesPicker.current?.click()} />
           <MenuItem label={COPY.importFolderOpen} close={closeMenu} act={() => folderPicker.current?.click()} />
         </HeaderMenu>
-        <HeaderMenu label={COPY.exportKit} title={COPY.exportFor} disabled={exporting} open={menu === "export"} setOpen={(open) => setMenu(open ? "export" : undefined)}>
+        <HeaderMenu icon={<ExportIcon />} label={COPY.exportKit} title={COPY.exportFor} disabled={exporting} open={menu === "export"} setOpen={(open) => setMenu(open ? "export" : undefined)}>
           <div className="heading">{COPY.exportFor}</div>
           {(["godot", "renpy", "picrew", "psd", "png"] as const).map((to) => <MenuItem key={to} label={COPY.exports[to]} about={COPY.exportsAbout[to]} close={closeMenu} act={() => void exportTo(to)} />)}
           <hr />
@@ -1358,10 +1338,10 @@ export function App() {
           <div className="group nowdrawing">
             <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
             <canvas ref={grey} className="grey" width={CELL * 2} height={tall(CELL * 2)} />
-            <button className="small" disabled={!target || keeps} aria-pressed={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}>{COPY.levelsOpen}</button>
+            <button ref={levelsButton} className="small withicon" disabled={!target || keeps} aria-pressed={levelsOpen} aria-expanded={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}><LevelsIcon /><span>{COPY.levels}</span></button>
             <div className="pair">
-              <button className="small" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}>{COPY.importIt}</button>
-              <button className="small" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}>{COPY.exportIt}</button>
+              <button className="small withicon" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}><ImportIcon /><span>{COPY.importIt}</span></button>
+              <button className="small withicon" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}><ExportIcon /><span>{COPY.exportIt}</span></button>
             </div>
           </div>
         </aside>
@@ -1397,13 +1377,6 @@ export function App() {
           {mode === "draw" && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
           </div>
           {mode === "draw" && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => { setLevelsOpen(false); setGuideOpen(!guideOpen); }}><RulerIcon /></button>}
-          {mode === "draw" && levelsOpen && !keeps && target && greys && (
-            <div className="guidepanel">
-              <div className="heading"><span>{COPY.levels}</span><button className="small" onClick={() => setLevelsOpen(false)}>{COPY.done}</button></div>
-              <span className="status">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</span>
-              <LevelsPanel levels={levels} greys={greys} base={material.base} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
-            </div>
-          )}
           {mode === "draw" && guideOpen && (
             <div className="guidepanel">
               <div className="heading"><span>{COPY.guide}</span><button className="small" onClick={closeGuide}>{COPY.done}</button></div>
@@ -1514,8 +1487,8 @@ export function App() {
       ) : (
         <aside className="side">
           <div className="pair">
-            <button onClick={() => setDoc({ ...doc, character: randomCharacter(doc) })}>{COPY.random}</button>
-            <button onClick={savePicture}>{COPY.savePicture}</button>
+            <button className="withicon" onClick={() => setDoc({ ...doc, character: randomCharacter(doc) })}><DiceIcon /><span>{COPY.random}</span></button>
+            <button className="withicon" onClick={savePicture}><ExportIcon /><span>{COPY.savePicture}</span></button>
           </div>
           <label className="row two">
             <span>{COPY.name}</span>
@@ -1606,6 +1579,12 @@ export function App() {
       {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} readyMade={() => void openStarter()} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
       {adding && <NewPart doc={doc} add={addPart} close={() => setAdding(false)} />}
+      {mode === "draw" && levelsOpen && !keeps && target && greys && (
+        <Beside button={levelsButton} label={COPY.levels}>
+          <div className="heading"><span>{COPY.levels}</span><button className="small" onClick={() => setLevelsOpen(false)}>{COPY.done}</button></div>
+          <LevelsPanel levels={levels} greys={greys} base={material.base} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
+        </Beside>
+      )}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
       {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={changeColours} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={changeColours} close={() => setDeleting(undefined)} />}

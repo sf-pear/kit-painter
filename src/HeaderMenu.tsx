@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "rea
 import { ChevronDownIcon } from "./icons";
 
 /** A button in the header and the menu it opens, kept whole inside the window. */
-export function HeaderMenu({ label, title, className = "", disabled, open, setOpen, children }: {
+export function HeaderMenu({ icon, label, title, className = "", disabled, open, setOpen, children }: {
+  icon?: ReactNode;
   label: string;
   title: string;
   className?: string;
@@ -35,7 +36,7 @@ export function HeaderMenu({ label, title, className = "", disabled, open, setOp
   return (
     <div className="menuwrap" ref={wrap} onKeyDown={arrows}>
       <button className={`small withicon menubutton ${className}`} aria-haspopup="menu" aria-expanded={open} title={title} disabled={disabled} onClick={() => setOpen(!open)}>
-        <span>{label}</span><ChevronDownIcon />
+        {icon}<span>{label}</span><ChevronDownIcon />
       </button>
       {open && (
         <>

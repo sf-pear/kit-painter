@@ -27,13 +27,6 @@ const ALSO: readonly { part: string; layer?: string; words: readonly string[] }[
   { part: "Hair", words: ["hairstyle", "bang", "fringe"] },
   { part: "Accessories", words: ["accessory", "glasses", "hat", "earring", "necklace"] },
 ];
-/** The same for the eyes of older kits: one eyeball with the iris in it, or a slot called Eye whites. */
-const BEFORE: typeof ALSO = [
-  { part: "Eyeball", layer: "Iris", words: ["iris", "pupil"] },
-  { part: "Eyeball", layer: "Whites", words: ["sclera", "eye white", "white"] },
-  { part: "Eyes", words: ["eye", "eyelid", "lid"] },
-  { part: "Eye whites", words: ["sclera", "white", "eyeball"] },
-];
 /** Words for these mean the same thing whatever folder they are in. */
 const SURE = new Set(["iris", "pupil", "sclera", "lash", "eyelash", "brow", "eyebrow"]);
 const LAYER_ALSO: Record<string, string> = { behind: "back", rear: "back", backhair: "back", fronthair: "front", mask: "opening" };
@@ -56,7 +49,6 @@ function findPart(doc: Doc, words: string[]): Found | undefined {
   const w = words.map((x) => single(x.toLowerCase()));
   const known: { name: string; part: string; layer?: string | undefined; sure?: boolean }[] = [
     ...doc.parts.map((p) => ({ name: singles(p.name).join(" "), part: p.name })),
-    ...BEFORE.filter((b) => doc.parts.some((p) => p.name === b.part && (!b.layer || p.layers.some((l) => l.name === b.layer)))).flatMap((a) => a.words.map((x) => ({ name: singles(x).join(" "), part: a.part, layer: a.layer, sure: SURE.has(x) }))),
     ...USUAL_PARTS.map((u) => ({ name: singles(u.name).join(" "), part: u.name })),
     ...ALSO.flatMap((a) => a.words.map((x) => ({ name: singles(x).join(" "), part: a.part, layer: a.layer, sure: SURE.has(x) }))),
   ];

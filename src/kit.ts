@@ -3,7 +3,7 @@ import { isBlend, type Blend } from "./paint/blend";
 import type { MappedLayer } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
-import { axesOf, clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, listsFromBefore, materialOf, readLists, startLists, withColour, withList, type ColourList } from "./lists";
+import { axesOf, clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, materialOf, readLists, startLists, withColour, withList, type ColourList } from "./lists";
 
 export { hasOwnColour, materialOf } from "./lists";
 
@@ -27,13 +27,10 @@ export const compareColour = (axis: string): Compare => `colour:${axis}`;
 export const comparedAxis = (doc: Doc): string | undefined => { const axis = doc.compare.startsWith("colour:") ? doc.compare.slice(7) : undefined; return axis && axesOf(doc).includes(axis) ? axis : undefined; };
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
-/**
- * The number of what a kit stores (docs/kit-format.md). It goes up when an older app would lose or misread something:
- * that app then says it can't open the kit, instead of keeping only what it knows.
- */
+/** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
 export const FORMAT = 5;
-/** Whether a kit, or a kit file, was made by a newer app than this one. */
-export const isNewer = (v: unknown): boolean => isObj(v) && [v["format"], v["kit"], isObj(v["doc"]) ? v["doc"]["format"] : 0].some((n) => typeof n === "number" && n > FORMAT);
+/** Whether something is a kit, of another format than this app's. */
+export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v["parts"]) && v["format"] !== FORMAT;
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "name", "colours", "toneId", "id"];
@@ -99,10 +96,8 @@ export const USUAL_PARTS: readonly { name: string; /** One of its options, in wo
 ];
 /** The usual part one is, by its name. */
 const usualPart = (part: Part) => USUAL_PARTS.find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase());
-/** What the options of parts no longer offered are called: kits from before still have them. */
-const WERE_USUAL: Record<string, string> = { eyes: "eye shape" };
 /** What one option of a part is called: "face shape", "tattoo"; a part of your own, its name. */
-export const oneOf = (part: Part): string => WERE_USUAL[part.name.trim().toLowerCase()] ?? usualPart(part)?.one ?? part.name.trim().toLowerCase();
+export const oneOf = (part: Part): string => usualPart(part)?.one ?? part.name.trim().toLowerCase();
 
 /** A part of your own: its name and the three things asked about it. */
 export type OwnPart = { name: string; material: string; many: boolean; canBeEmpty: boolean };
@@ -159,6 +154,7 @@ export const START: Doc = {
   tones: [
     { id: "pale", name: "Pale", colour: "#f4d8c8" },
     { id: "medium", name: "Medium", colour: "#c89068" },
+    { id: "brown", name: "Brown", colour: "#8a5a3c" },
     { id: "deep", name: "Deep", colour: "#45271b" },
   ],
   lists: startLists(),
@@ -182,16 +178,15 @@ export function newKit(width: number, height: number, names: readonly string[], 
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
-/** Saved or opened data as a kit, or nothing when it isn't one. */
-/** A layer's blend and opacity, if they make sense. Format 4 had only `darkens`, which is Multiply. */
-function readBlend(l: Layer & { darkens?: unknown }): Layer {
-  if (l.darkens === undefined && l.blend === undefined && l.opacity === undefined) return l;
-  const { darkens, blend, opacity, ...rest } = l, mix = isBlend(blend) ? blend : darkens === true ? "multiply" : "normal";
+/** A layer's blend and opacity, if they make sense. */
+function readBlend(l: Layer): Layer {
+  if (l.blend === undefined && l.opacity === undefined) return l;
+  const { blend, opacity, ...rest } = l, mix = isBlend(blend) ? blend : "normal";
   return { ...rest, ...(mix !== "normal" ? { blend: mix } : {}), ...(typeof opacity === "number" && opacity >= 0 && opacity < 1 ? { opacity } : {}) };
 }
+/** Saved or opened data as a kit, or nothing when it isn't one. */
 export function readDoc(v: unknown): Doc | undefined {
-  if (!isObj(v) || isNewer(v) || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
-  // A kit from before materials were kept in it gets the ones every kit starts with.
+  if (!isObj(v) || v["format"] !== FORMAT || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
   const materials = readMaterials(v["materials"]);
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
@@ -218,13 +213,14 @@ export function readDoc(v: unknown): Doc | undefined {
     colours: isObj(x.colours) ? (x.colours as Record<string, string>) : undefined,
     toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
   });
-  const kit: Omit<Doc, "lists"> = {
+  return {
     ...others(v, DOC_FIELDS),
     format: FORMAT,
     name: typeof v["name"] === "string" ? v["name"].trim() : "",
     width: sideOf(v["width"]),
     height: sideOf(v["height"]),
     tones,
+    lists: readLists(v["lists"]),
     materials,
     parts,
     stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],
@@ -237,7 +233,6 @@ export function readDoc(v: unknown): Doc | undefined {
     guide: readGuide(v["guide"]),
     saved: (Array.isArray(v["saved"]) ? (v["saved"] as Saved[]) : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ ...character(s), id: s.id, name: String(s.name) })),
   };
-  return Array.isArray(v["lists"]) ? { ...kit, lists: readLists(v["lists"]) } : listsFromBefore(kit, (p) => usualPart(p)?.layers.find((l) => l.list)?.list);
 }
 
 /** The picture an option has on a layer is kept under this name (on the device, in a kit file, on the graphics card). */
@@ -345,16 +340,15 @@ export function randomCharacter(doc: Doc): Character {
 }
 
 /** A kit as one file: everything about it and every grey picture, to keep, move to another device or share. */
-export type KitFile = { kit: typeof FORMAT; size: number; doc: Doc; pictures: Record<string, string> };
-/** `"newer"`: it is a kit, from a newer app than this one. */
-export function readKitFile(text: string): KitFile | "newer" | undefined {
+export type KitFile = { kit: typeof FORMAT; doc: Doc; pictures: Record<string, string> };
+/** `"other"`: it is a kit, of another format than this app's. */
+export function readKitFile(text: string): KitFile | "other" | undefined {
   try {
     const v: unknown = JSON.parse(text);
-    if (isNewer(v)) return "newer";
-    if (!isObj(v) || typeof v["kit"] !== "number" || v["kit"] < 2 || !isObj(v["pictures"])) return undefined;
-    // A kit from before canvases had two sides says its one size beside the doc.
-    const doc = readDoc(isObj(v["doc"]) ? { width: v["size"], height: v["size"], ...v["doc"] } : undefined);
-    return doc ? { kit: FORMAT, size: Number(v["size"]) || 0, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
+    if (!isObj(v) || !isObj(v["pictures"])) return undefined;
+    if (otherFormat(v["doc"])) return "other";
+    const doc = readDoc(v["doc"]);
+    return doc ? { kit: FORMAT, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
   } catch {
     return undefined;
   }

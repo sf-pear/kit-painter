@@ -13,55 +13,39 @@ before(async () => {
 after(() => server.close());
 const copy = (v) => JSON.parse(JSON.stringify(v));
 
-/** A kit as it was stored before there were lists. */
-const old = () => {
-  const layers = [["skin", "skin"], ["hair", "hair"], ["brows", "brows"], ["beard", "beard"], ["iris", "eyes"], ["white", "whites", "#ece6e0"], ["coat", "fabric", "#123456"], ["trim", "own"], ["ring", "metal", "#c9803a"], ["blush", "own", "#A83840"]];
-  const slot = (id, name, ids) => ({ id, name, layers: layers.filter(([l]) => ids.includes(l)).map(([l, material, colour]) => ({ id: l, name: l, material, ...(colour ? { colour } : {}) })), options: [{ id: `${id}1`, name: "1" }] });
+/** A kit with every kind of colour choice, and a preset. */
+const made = () => {
+  const layers = [["skin", "skin"], ["hair", "hair"], ["brows", "brows"], ["beard", "beard"], ["iris", "eyes"], ["white", "whites"], ["coat", "fabric"], ["trim", "own"], ["ring", "metal", "accessories"], ["blush", "own", "makeup"]];
+  const slot = (id, name, ids) => ({ id, name, layers: layers.filter(([l]) => ids.includes(l)).map(([l, material, list]) => ({ id: l, name: l, material, ...(list ? { list } : {}) })), options: [{ id: `${id}1`, name: "1" }] });
   const parts = [slot("body", "Body", ["skin", "hair", "brows", "beard", "iris", "white"]), slot("coat", "Coat", ["coat", "trim"]), slot("acc", "Accessories", ["ring"]), slot("make", "Makeup", ["blush"])];
-  return {
-    name: "Old", width: 64, height: 64, tones: [{ id: "a", name: "A", colour: "#c89068" }, { id: "b", name: "B", colour: "#45271b" }], parts, stack: layers.map(([l]) => l), partId: "coat", layerId: "coat", compare: "colour:hair",
-    character: { picks: {}, toneId: "b", hair: "#9E4324", eyes: "#010203", colours: { trim: "#00ff00" } },
-    saved: [{ id: "s", name: "Sam", picks: {}, toneId: "a", hair: "#242026", eyes: "#3c8c5c", brows: "#abcdef", colours: { coat: "#654321" } }],
-  };
+  return kit.readDoc({
+    format: kit.FORMAT, name: "Made", width: 64, height: 64, tones: [{ id: "a", name: "A", colour: "#c89068" }, { id: "b", name: "B", colour: "#45271b" }], lists: lists.withList(lists.startLists(), "makeup").map((l) => (l.id === "clothes" ? { ...l, colours: [...l.colours, { id: "clothes-123456", name: "Night", colour: "#123456" }, { id: "clothes-654321", name: "Bark", colour: "#654321" }] } : l)), parts, stack: layers.map(([l]) => l), partId: "coat", layerId: "coat", compare: "colour:hair",
+    character: { picks: {}, toneId: "b", hair: "hair-9e4324", eyes: "eyes-4b7cb5", colours: { coat: "clothes-123456", trim: "clothes-a83840" } },
+    saved: [{ id: "s", name: "Sam", picks: {}, toneId: "a", hair: "hair-242026", eyes: "eyes-3c8c5c", brows: "hair-4a3022", colours: { coat: "clothes-654321", trim: "clothes-35507f" } }],
+  });
 };
-/** The ramps each layer was shown through before, from the colours as they were stored. */
-const before2 = (d, c) => d.parts.flatMap((p) => p.layers.map((l) => [l.id, [...ramp.rampOf(ramp.readMaterials().find((m) => m.id === l.material), { skin: d.tones.find((t) => t.id === c.toneId).colour, hair: c.hair, eyes: c.eyes, brows: c.brows, beard: c.beard }, c.colours?.[l.id] ?? l.colour)]]));
-
-test("a kit from before lists looks the same, and gets the same ids every time", () => {
-  const was = old(), doc = kit.readDoc(copy(was));
-  assert.deepEqual(kit.readDoc(copy(was)), doc);
-  for (const [a, b] of [[was.character, doc.character], [was.saved[0], doc.saved[0]]]) {
-    const now = Object.fromEntries(doc.parts.flatMap((p) => p.layers.map((l) => [l.id, [...lists.layerRamp(doc, b, l)]])));
-    for (const [id, r] of before2(was, a)) assert.deepEqual(now[id], r, id);
-  }
-  const names = (axis) => lists.listFor(doc, axis).colours.map((c) => c.colour);
-  assert.ok(names("hair").includes("#abcdef") && names("hair").length === 9);
-  assert.ok(names("coat").includes("#123456") && names("coat").includes("#654321") && names("coat").includes("#00ff00"));
-  assert.deepEqual([lists.listFor(doc, "ring").id, lists.listFor(doc, "blush").id, lists.listFor(doc, "white").id], ["accessories", "makeup", "eyeball"]);
-  assert.equal(doc.character.brows, undefined);
-  assert.ok(!JSON.stringify(doc.parts).includes("#"), "no colours left on the layers");
-  assert.deepEqual(kit.readDoc(copy(doc)), kit.readDoc(copy(kit.readDoc(copy(doc)))), "opening it again changes nothing");
-});
-test("the starter kit and a kit file still open", () => {
+test("the starter kit and a kit file open", () => {
   const file = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8"));
   assert.equal(lists.colourOf(file.doc, file.doc.character, "hair").name, "Auburn");
   assert.equal(kit.readKitFile(JSON.stringify(file)).doc.character.hair, file.doc.character.hair);
 });
-test("a new kit has three colours in every list", () => {
+test("a new kit and the starter have four colours in every list", () => {
   const doc = kit.newKit(64, 64, ["Face", "Tops", "Makeup", "Accessories"]);
-  for (const l of [{ colours: doc.tones }, ...doc.lists]) assert.equal(l.colours.length, 3);
+  for (const l of [{ colours: doc.tones }, ...doc.lists]) assert.equal(l.colours.length, 4);
   assert.ok(doc.lists.some((l) => l.id === "makeup") && !kit.newKit(64, 64, ["Face"]).lists.some((l) => l.id === "makeup"));
-  assert.equal(new Set(doc.lists.flatMap((l) => l.colours.map((c) => c.id))).size, doc.lists.length * 3);
+  assert.equal(new Set(doc.lists.flatMap((l) => l.colours.map((c) => c.id))).size, doc.lists.length * 4);
+  const starter = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
+  assert.deepEqual([starter.tones, ...starter.lists.map((l) => l.colours)].map((l) => l.length), Array(7).fill(4));
 });
 test("changing a colour changes everyone who wears it", () => {
-  const doc = lists.editColour(kit.readDoc(old()), "hair", "hair-9e4324", { colour: "#ff0000" });
+  const doc = lists.editColour(made(), "hair", "hair-9e4324", { colour: "#ff0000" });
   assert.equal(lists.colourOf(doc, doc.character, "hair").colour, "#ff0000");
   assert.equal(lists.colourOf(doc, doc.character, "brows").colour, "#ff0000");
 });
 test("deleting a worn colour moves its wearers, and a list's last colour stays", () => {
-  const doc = kit.readDoc(old());
+  const doc = made();
   assert.equal(lists.wearersOf(doc, "clothes", "clothes-123456"), 1);
-  assert.equal(lists.wearersOf(doc, "clothes", "clothes-b9a063"), 1, "the trim nobody gave a colour");
+  assert.equal(lists.wearersOf(doc, "clothes", "clothes-35507f"), 1, "the preset's trim");
   const next = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
   assert.equal(next.character.hair, "hair-c99b52");
   assert.equal(next.character.brows, undefined, "still matching the hair");
@@ -72,7 +56,7 @@ test("deleting a worn colour moves its wearers, and a list's last colour stays",
   assert.equal(lists.colourOf(few, few.character, "hair").id, few.lists[0].colours[0].id);
 });
 test("a layer's own list looks the same, and is then its own", () => {
-  const doc = kit.readDoc(old()), coat = doc.parts[1].layers[0];
+  const doc = made(), coat = doc.parts[1].layers[0];
   const next = lists.withOwnList(doc, coat, "mine", "Coat");
   assert.equal(lists.colourOf(next, next.character, "coat").colour, "#123456");
   assert.equal(lists.colourOf(next, next.saved[0], "coat").colour, "#654321");
@@ -81,7 +65,7 @@ test("a layer's own list looks the same, and is then its own", () => {
   assert.deepEqual(red.lists.find((l) => l.id === "clothes"), doc.lists.find((l) => l.id === "clothes"));
 });
 test("undo takes back the change to a list and nothing done since", () => {
-  const doc = kit.readDoc(old()), gone = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
+  const doc = made(), gone = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
   const since = kit.newPart({ ...gone, name: "Renamed", character: { ...gone.character, eyes: "eyes-4b7cb5" } }, "Tops");
   const back = lists.steppedBack(since, gone, doc);
   assert.deepEqual(back.lists.find((l) => l.id === "hair"), doc.lists.find((l) => l.id === "hair"));

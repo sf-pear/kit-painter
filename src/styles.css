@@ -443,58 +443,72 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .buildgroup > button { display: flex; align-items: center; justify-content: space-between; }
 /* A choice of colour: its list, and the one worn by name. */
 .colourpick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.colourpick .heading > :nth-last-child(2):not(:first-child) { margin-left: auto; margin-right: 6px; }
-.colourname { height: 24px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.colourpick .heading { justify-content: flex-start; gap: 4px; }
+.colourpick .heading .colourname { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; letter-spacing: 0; text-transform: none; color: #dcdae0; }
+.colourpick .heading .bare { flex: none; width: 32px; height: 32px; }
+.colourpick .heading .bare[aria-pressed="true"] { color: #fff; background: #44444e; border-radius: 6px; }
 .strip .rule { width: 26px; height: 1px; flex: none; background: #3d3d45; }
 
-/* ----- Draw's right panel: skin tones, then every slot, the one being drawn open ----- */
+/* ----- Draw's right panel: sections, each with a bar on top; the slots as a list of layers ----- */
 .app.draw { grid-template-columns: 224px minmax(0, 1fr) 340px; }
-.builder { overflow: hidden; gap: 8px; }
-.builder > * { flex: none; }
-.builder .heading { gap: 6px; }
-.builder .heading .small { height: 26px; }
-.builder .tonecards { grid-template-columns: repeat(5, 1fr); gap: 6px; max-height: 32%; overflow-y: auto; }
+.builder { overflow: hidden; gap: 0; padding: 0; }
+.panelpart { display: flex; flex: none; flex-direction: column; min-height: 0; border-bottom: 4px solid #17171a; }
+.partbar { display: flex; flex: none; align-items: center; gap: 2px; height: 34px; padding: 0 8px 0 10px; background: #2d2d34; border-bottom: 1px solid #17171a; }
+.barname { display: flex; flex: 1; align-items: center; gap: 6px; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font-weight: 600; text-align: left; }
+.barname svg { flex: none; width: 14px; height: 14px; color: #a3a1a8; }
+.barname:active:not(:disabled) { transform: none; background: none; }
+.barabout { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a3a1a8; font-size: 12px; }
+.partbar .small { height: 24px; font-size: 12px; }
+.builder .bare { flex: none; width: 32px; height: 32px; }
+.builder .bare:disabled { opacity: 0.25; }
+.builder .bare[aria-pressed="true"] { color: #fff; background: #44444e; border-radius: 6px; }
+.partbody { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 12px; overflow-y: auto; }
+.partbody .tiles { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
+.parttools { display: flex; flex: none; align-items: center; gap: 2px; height: 38px; padding: 0 8px; background: #28282e; border-top: 1px solid #17171a; }
+.builder .tonecards { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; max-height: 176px; padding: 10px 12px; overflow: hidden auto; }
+.builder .tonecards.big { grid-template-columns: 1fr 1fr; max-height: 380px; }
 .builder .tonecards .option { min-width: 0; padding: 3px; }
-.builder .tonecards.big { grid-template-columns: 1fr 1fr; max-height: 50%; }
-.builder .tonecards { overflow-x: hidden; }
-.builder .heading .plus { font-size: 18px; }
 .builder .tonecard { min-width: 0; }
-.builder .tonecard .dot { top: 5px; right: 5px; width: 20px; height: 20px; }
+.builder .tonecard .dot { top: 5px; right: 5px; width: 20px; height: 20px; overflow: visible; }
 /* The ball is small on a small card: the room round it takes the tap too. */
-.builder .tonecard .dot { overflow: visible; }
 .builder .tonecard .dot::after { content: ""; position: absolute; inset: -8px; }
-.builder > .slots { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
-.slots > *, .slotgroup > * { flex: none; }
-.slots > .add { margin-top: 6px; border-style: dashed; background: none; }
-.slotgroup { display: flex; flex-direction: column; gap: 2px; }
-.groupname { display: flex; align-items: center; justify-content: space-between; border-color: transparent; background: none; color: #a3a1a8; }
-.slotgroup .slot { margin-left: 8px; }
-.slotrow { display: flex; align-items: center; gap: 2px; }
-.slotname { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 32px; border-color: transparent; background: none; }
-.slotname .kind { flex: none; }
-.slotname .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #8a8890; }
-.slotname[aria-current] { background: #2e2e35; }
-.slotrow .bare { flex: none; width: 32px; height: 32px; }
-.slotrow .bare[aria-pressed="true"] { color: #e7a35c; background: none; }
-.slotrow .bare:disabled { opacity: 0.25; }
-.eye { touch-action: manipulation; }
-.slot.open { padding-bottom: 8px; border-radius: 8px; background: #27272d; }
-.slotbody { display: flex; flex-direction: column; gap: 10px; padding: 8px; }
-.slotbar { display: flex; flex-wrap: wrap; gap: 6px; }
-.slotbody .tiles { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
+.wears { flex: 0 1 auto; max-height: 48%; }
+.slotspart { flex: 1 1 0; min-height: 180px; border-bottom: 0; }
+.layerlist { flex: 1; min-height: 0; overflow-y: auto; background: #1f1f24; }
+/* One line of the list: its eye in a column of its own, a small picture, its name. */
+.layerline { display: flex; align-items: stretch; height: 40px; border-bottom: 1px solid #17171a; background: #26262c; }
+.layerline > .eye, .noeye { flex: none; width: 34px; height: 100%; border-right: 1px solid #17171a; border-radius: 0; }
+.builder .layerline > .eye { width: 34px; height: 100%; touch-action: manipulation; }
+.builder .layerline > .eye[aria-pressed="true"] { background: none; border-radius: 0; color: #e7a35c; }
+.linename { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 100%; padding: 0 10px 0 8px; border: 0; border-radius: 0; background: none; text-align: left; }
+.linename:active:not(:disabled) { transform: none; background: none; }
+.linename > svg { flex: none; width: 16px; height: 16px; color: #a3a1a8; }
+.folder .linename { gap: 6px; font-weight: 600; }
+.mini { flex: none; width: 32px; height: 32px; border: 1px solid #17171a; border-radius: 2px; background: #6d6d72; }
+.names { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.25; }
+.names > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.names .worn { font-size: 11px; color: #96949c; }
+.layerline.in1 .linename { padding-left: 24px; }
+.layerline.sub { height: 36px; }
+.layerline.sub .linename { padding-left: 32px; }
+.layerline.sub.in1 .linename { padding-left: 48px; }
+.layerline.sub .mini { width: 28px; height: 28px; }
+.layerline.off .linename { opacity: 0.45; }
+.layerline.open { background: #303038; }
+.layerline.on { background: #4a5672; }
+.layerline.on .worn { color: #c9d0e0; }
 /* The grey picture of what is being drawn: as wide as the tools, unless the canvas is tall. */
 .nowdrawing { margin-top: auto; }
 .nowdrawing .grey { width: auto; max-width: 100%; max-height: 300px; aspect-ratio: var(--ar, 1); align-self: center; }
 .nowdrawing .pair .small { padding: 0; }
-.drawingbuttons { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; }
-.drawingbuttons .small { height: 28px; padding: 0 4px; font-size: 12px; white-space: nowrap; }
 /* On the canvas while slots are hidden: what shows, and the way back. */
 .seen { top: auto; right: auto; bottom: 10px; left: 10px; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid #34343b; border-radius: 8px; }
 /* Narrow and upright screens keep the panel along the bottom, scrolling as one. */
 @media (max-width: 900px) {
   .app.draw, .app.draw.narrow { grid-template-columns: minmax(0, 1fr); }
   .builder { overflow-y: auto; }
-  .builder > .slots { flex: none; overflow: visible; margin-right: 0; padding-right: 0; }
+  .wears, .slotspart { flex: none; max-height: none; }
+  .layerlist, .partbody { overflow: visible; }
   .builder .tonecards { max-height: none; }
   .side.strip { flex-direction: row; padding: 8px 10px; overflow-x: auto; }
 }

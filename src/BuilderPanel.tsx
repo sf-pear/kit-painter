@@ -1,9 +1,9 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
-import { groupsOf, oneOf, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { groupsOf, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { SKIN, axesOf, colourOf } from "./lists";
 import type { ColourActions } from "./ColourLists";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronUpIcon, EraserIcon, GuideIcon, PlusIcon, RenameIcon, TrashIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, GearIcon, GridIcon, LayersIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GridIcon, GuideIcon, LayersIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { useHold } from "./useHold";
 
 export type BuilderActions = {
@@ -11,12 +11,11 @@ export type BuilderActions = {
   compare: () => void;
   layerOrder: () => void;
   addSlot: () => void;
-  /** Goes to a slot, to draw on it. */
-  choose: (p: Part) => void;
-  chooseLayer: (l: Layer) => void;
+  /** Goes to a slot, to draw on it; on one of its layers, or the front one. */
+  choose: (p: Part, l?: Layer) => void;
   settings: () => void;
-  /** Hides a slot while drawing, or shows it again. */
-  hide: (id: string) => void;
+  /** Hides slots or layers while drawing, by id, or shows them again when they all are hidden. */
+  hide: (ids: string[]) => void;
   /** Shows only this slot, or all of them again. */
   only: (p: Part) => void;
   tap: (o: Option) => void;
@@ -31,14 +30,14 @@ export type BuilderActions = {
   chooseOption: (o: Option) => void;
 };
 
-/** Draw's right side: the skin tones, then every slot; the one being drawn is open, with its colours and options. */
+/** Draw's right side, in three sections: the skin tones, what the chosen slot can wear, and the slots as a list of layers. */
 export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, bigTones, setBigTones, folded, foldGroup, unseen, only, reference, canDraw, small, thumb, card, colours, colourPick, slider, act }: {
   doc: Doc;
   part: Part;
   layer: Layer;
   /** The option being drawn. */
   option: Option | undefined;
-  /** Whether the chosen slot is open. */
+  /** Whether the chosen slot's options are shown. */
   open: boolean;
   setOpen: (open: boolean) => void;
   wornOnly: boolean;
@@ -49,7 +48,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   /** The headings folded away. */
   folded: ReadonlySet<string>;
   foldGroup: (name: string) => void;
-  /** The slots that don't show on the canvas just now, and whether that is because only the chosen one does. */
+  /** The slots and layers that don't show on the canvas just now, and whether that is because only the chosen slot does. */
   unseen: ReadonlySet<string>;
   only: boolean;
   /** The option used as a guide. */
@@ -64,112 +63,140 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   slider: (name: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => ReactNode;
   act: BuilderActions;
 }) {
-  const c: Character = doc.character, worn = wornOf(c, part), skin = colourOf(doc, c, SKIN).id;
-  const hold = useHold((id) => { const p = doc.parts.find((x) => x.id === id); if (p) act.only(p); });
+  const c = doc.character, worn = wornOf(c, part), skin = colourOf(doc, c, SKIN).id;
+  const hold = useHold((id) => { const p = doc.parts.find((x) => x.id === id || x.layers.some((l) => l.id === id)); if (p) act.only(p); });
 
-  // Opening a slot closes the one before it, which moves the list: the one opened stays in sight, its row first.
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-    box.current?.firstElementChild?.scrollIntoView({ block: "nearest" });
-  }, [part.id, open]);
+  // The row being drawn on stays in sight.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { void row.current?.scrollIntoView({ block: "nearest" }); }, [part.id, layer.id, open, bigTones]);
 
-  const body = () => (
-    <div className="slotbody">
-      <div className="slotbar">
-        {part.layers.length > 1 && (
-          <div className="pill" role="group" aria-label={COPY.drawingOn}>
-            {part.layers.map((l) => <button key={l.id} className="small" aria-pressed={l.id === layer.id} onClick={() => act.chooseLayer(l)}>{l.name}</button>)}
-          </div>
-        )}
-        <button className="small withicon" aria-pressed={only} disabled={!worn.length} onClick={() => act.only(part)}><EyeIcon /><span>{COPY.showOnly}</span></button>
-      </div>
-      {axesOf(doc, part).filter((a) => a !== SKIN).map((a) => colourPick(a))}
-      {part.fades && slider(COPY.partStrength, Math.round((c.fades?.[part.id] ?? 1) * 100), 0, 100, (v) => act.strength(v / 100), `${Math.round((c.fades?.[part.id] ?? 1) * 100)}%`)}
-      <div className="tiles">
-        {part.canBeEmpty && !part.many && (
-          <button className="option" aria-pressed={!option} onClick={act.takeOff}><span className="empty" /><span>{COPY.none}</span></button>
-        )}
-        {part.options.map((o) => (
-          <button key={o.id} className={`option${o.id === option?.id ? " drawing" : ""}`} title={o.name} aria-pressed={worn.some((w) => w.id === o.id)} onClick={() => act.tap(o)} onContextMenu={(e) => act.menu(e, "option", () => act.chooseOption(o))}>
-            <canvas width={thumb} height={thumb} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
-            {reference === o.id && <span className="reftag">{COPY.reference}</span>}
-          </button>
-        ))}
-        <button className="option add" onClick={act.newOption}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
-      </div>
-      <div className="drawingbuttons">
-        <button className="small withicon" disabled={!option} aria-pressed={!!option && reference === option.id} title={option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name))} onClick={act.guide}><GuideIcon /><span>{COPY.useAsGuide}</span></button>
-        <button className="small withicon" disabled={!option} title={option && COPY.renameIt(option.name)} onClick={act.rename}><RenameIcon /><span>{COPY.rename}</span></button>
-        <button className="small withicon" disabled={!canDraw} onClick={act.clear}><EraserIcon /><span>{COPY.clearShort}</span></button>
-        <button className="small withicon" disabled={!option || part.options.length < 2} title={option && COPY.deleteIt(option.name)} onClick={act.remove}><TrashIcon /><span>{COPY.remove}</span></button>
-      </div>
-    </div>
+  const tool = (name: string, icon: ReactNode, run: () => void, more: { disabled?: boolean; on?: boolean; about?: string | undefined } = {}) => (
+    <button className="bare" title={more.about ?? name} aria-label={name} disabled={more.disabled} aria-pressed={more.on} onClick={run}>{icon}</button>
+  );
+  /** An eye: hides what `ids` name. `p`: the slot that Alt-click or a hold shows alone. */
+  const eye = (name: string, ids: string[], off: boolean, disabled: boolean, p?: Part) => (
+    <button
+      className="bare eye" disabled={disabled} aria-pressed={off} title={`${off ? COPY.showPart(name) : COPY.hidePart(name)}${p ? `\n${COPY.showOnlyHow}` : ""}`} aria-label={off ? COPY.showPart(name) : COPY.hidePart(name)}
+      {...(p ? hold.bind(p.id) : {})} onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => { if (hold.swallow()) return; if (e.altKey && p) act.only(p); else act.hide(ids); }}
+    >{off ? <EyeOffIcon /> : <EyeIcon />}</button>
   );
 
-  const slot = (p: Part) => {
-    const on = wornOf(c, p), chosen = p.id === part.id, opened = chosen && open, off = unseen.has(p.id);
+  const slot = (p: Part, inGroup = false) => {
+    const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1;
+    const deep = inGroup ? " in1" : "";
     return (
-      <div className={`slot${opened ? " open" : ""}`} key={p.id} ref={chosen ? box : undefined}>
-        <div className="slotrow">
-          <button className="small slotname" aria-expanded={opened} aria-current={chosen || undefined} onClick={() => { if (chosen) setOpen(!open); else act.choose(p); }} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p))}>
-            <span className="kind">{p.name}</span><span className="on">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span>
+      <div className="slot" key={p.id}>
+        <div className={`layerline${deep}${chosen ? (many ? " open" : " on") : ""}${off || !on.length ? " off" : ""}`} ref={chosen && !many ? row : undefined}>
+          {eye(p.name, [p.id], off, !on.length, p)}
+          <button className="linename" aria-current={(chosen && !many) || undefined} onClick={() => act.choose(p)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p))}>
+            <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
+            <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
           </button>
-          {opened && <button className="bare" title={COPY.partSettings(p.name)} aria-label={COPY.partSettings(p.name)} onClick={act.settings}><GearIcon /></button>}
-          <button
-            className="bare eye" disabled={!on.length} aria-pressed={off} title={`${off ? COPY.showPart(p.name) : COPY.hidePart(p.name)}\n${COPY.showOnlyHow}`} aria-label={off ? COPY.showPart(p.name) : COPY.hidePart(p.name)}
-            {...hold.bind(p.id)} onContextMenu={(e) => e.preventDefault()}
-            onClick={(e) => { if (hold.swallow()) return; if (e.altKey) act.only(p); else act.hide(p.id); }}
-          >{off ? <EyeOffIcon /> : <EyeIcon />}</button>
         </div>
-        {opened && body()}
+        {/* Front first, as they lie. */}
+        {many && [...p.layers].reverse().map((l) => {
+          const here = chosen && l.id === layer.id, gone = off || unseen.has(l.id);
+          return (
+            <div key={l.id} className={`layerline sub${deep}${here ? " on" : ""}${gone || !on.length ? " off" : ""}`} ref={here ? row : undefined}>
+              {l.mask ? <span className="noeye" /> : eye(`${p.name} ${l.name}`, [l.id], gone, off || !on.length)}
+              <button className="linename" aria-current={here || undefined} onClick={() => act.choose(p, l)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p, l))}>
+                <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} /><span className="names"><span>{l.name}</span></span>
+              </button>
+            </div>
+          );
+        })}
       </div>
     );
   };
 
   return (
     <aside className="side builder">
-      <div className="heading">
-        <span>{COPY.tones}</span>
-        <button className="bare" title={bigTones ? COPY.smallTones : COPY.bigTones} aria-label={bigTones ? COPY.smallTones : COPY.bigTones} aria-expanded={bigTones} onClick={() => setBigTones(!bigTones)}>{bigTones ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>
-        <span className="gap" />
-        <button className="bare plus" title={COPY.addTone} aria-label={COPY.addTone} onClick={(e) => colours.add(SKIN, e.currentTarget.getBoundingClientRect())}>+</button>
-        <button className="bare" title={COPY.openCompare} aria-label={COPY.openCompare} onClick={act.compare}><GridIcon /></button>
-        <button className="bare" title={COPY.foldPanel} aria-label={COPY.foldPanel} aria-expanded onClick={act.fold}><FoldAwayIcon /></button>
-      </div>
-      <div className={bigTones ? "tonecards big" : "tonecards"}>
-        {doc.tones.map((t) => (
-          <div className="tonecard" key={t.id}>
-            <button className="option" aria-pressed={t.id === skin} onClick={() => colours.pick(SKIN, t.id)} onContextMenu={(e) => act.menu(e, "tone", () => colours.pick(SKIN, t.id))}>
-              <canvas {...card} ref={small(`tone:${t.id}`)} /><span>{t.name}</span>
-            </button>
-            <button className="dot" style={{ background: t.colour }} title={COPY.editColour(t.name)} aria-label={COPY.editColour(t.name)} onClick={(e) => colours.edit(SKIN, t.id, e.currentTarget.getBoundingClientRect())} />
-          </div>
-        ))}
-      </div>
-      <div className="heading">
-        <span>{COPY.slots}</span>
-        <span className="gap" />
-        <button className="small" aria-pressed={wornOnly} onClick={() => setWornOnly(!wornOnly)}>{COPY.wornOnly}</button>
-        <button className="bare" title={COPY.layerOrder} aria-label={COPY.layerOrder} onClick={act.layerOrder}><LayersIcon /></button>
-      </div>
-      <div className="slots">
-        {groupsOf(doc.parts).map((g) => {
-          // The slot being drawn stays listed, worn or not.
-          const listed = g.parts.filter((p) => !wornOnly || p.id === part.id || wornOf(c, p).length);
-          if (!listed.length) return null;
-          const name = g.name;
-          if (name === undefined) return listed.map(slot);
-          const shown = !folded.has(name);
-          return (
-            <div className="slotgroup" role="group" aria-label={name} key={`group:${name}`}>
-              <button className="small groupname" aria-expanded={shown} onClick={() => foldGroup(name)}><span>{name}</span>{shown ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>
-              {shown && listed.map(slot)}
+      <section className="panelpart">
+        <header className="partbar">
+          <button className="barname" aria-expanded={bigTones} title={bigTones ? COPY.smallTones : COPY.bigTones} onClick={() => setBigTones(!bigTones)}>{bigTones ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{COPY.tones}</span></button>
+          <button className="bare" title={COPY.addTone} aria-label={COPY.addTone} onClick={(e) => colours.add(SKIN, e.currentTarget.getBoundingClientRect())}><PlusIcon /></button>
+          {tool(COPY.openCompare, <GridIcon />, act.compare)}
+          {tool(COPY.foldPanel, <FoldAwayIcon />, act.fold)}
+        </header>
+        <div className={bigTones ? "tonecards big" : "tonecards"}>
+          {doc.tones.map((t) => (
+            <div className="tonecard" key={t.id}>
+              <button className="option" aria-pressed={t.id === skin} onClick={() => colours.pick(SKIN, t.id)} onContextMenu={(e) => act.menu(e, "tone", () => colours.pick(SKIN, t.id))}>
+                <canvas {...card} ref={small(`tone:${t.id}`)} /><span>{t.name}</span>
+              </button>
+              <button className="dot" style={{ background: t.colour }} title={COPY.editColour(t.name)} aria-label={COPY.editColour(t.name)} onClick={(e) => colours.edit(SKIN, t.id, e.currentTarget.getBoundingClientRect())} />
             </div>
-          );
-        })}
-        <button className="small withicon add" onClick={act.addSlot}><PlusIcon /><span>{COPY.addPart}</span></button>
-      </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="panelpart wears">
+        <header className="partbar">
+          <button className="barname" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{part.name}</span></button>
+          <span className="barabout">{option?.name ?? COPY.none}</span>
+        </header>
+        {open && (
+          <>
+            <div className="partbody">
+              {axesOf(doc, part).filter((a) => a !== SKIN).map((a) => colourPick(a))}
+              {part.fades && slider(COPY.partStrength, Math.round((c.fades?.[part.id] ?? 1) * 100), 0, 100, (v) => act.strength(v / 100), `${Math.round((c.fades?.[part.id] ?? 1) * 100)}%`)}
+              <div className="tiles">
+                {part.canBeEmpty && !part.many && (
+                  <button className="option" aria-pressed={!option} onClick={act.takeOff}><span className="empty" /><span>{COPY.none}</span></button>
+                )}
+                {part.options.map((o) => (
+                  <button key={o.id} title={o.name} className={`option${o.id === option?.id ? " drawing" : ""}`} aria-pressed={worn.some((w) => w.id === o.id)} onClick={() => act.tap(o)} onContextMenu={(e) => act.menu(e, "option", () => act.chooseOption(o))}>
+                    <canvas width={thumb} height={thumb} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
+                    {reference === o.id && <span className="reftag">{COPY.reference}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <footer className="parttools">
+              {tool(COPY.useAsGuide, <GuideIcon />, act.guide, { disabled: !option, on: !!option && reference === option.id, about: option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name)) })}
+              {tool(COPY.rename, <RenameIcon />, act.rename, { disabled: !option, about: option && COPY.renameIt(option.name) })}
+              {tool(COPY.clearLayerShort, <EraserIcon />, act.clear, { disabled: !canDraw })}
+              <span className="gap" />
+              {tool(COPY.newOne(oneOf(part)), <PlusIcon />, act.newOption)}
+              {tool(COPY.remove, <TrashIcon />, act.remove, { disabled: !option || part.options.length < 2, about: option && COPY.deleteIt(option.name) })}
+            </footer>
+          </>
+        )}
+      </section>
+
+      <section className="panelpart slotspart">
+        <header className="partbar">
+          <span className="barname">{COPY.slots}</span>
+          <button className="small" aria-pressed={wornOnly} onClick={() => setWornOnly(!wornOnly)}>{COPY.wornOnly}</button>
+        </header>
+        <div className="layerlist">
+          {groupsOf(doc.parts).map((g) => {
+            // The slot being drawn stays listed, worn or not.
+            const listed = g.parts.filter((p) => !wornOnly || p.id === part.id || wornOf(c, p).length);
+            if (!listed.length) return null;
+            const name = g.name;
+            if (name === undefined) return listed.map((p) => slot(p));
+            const shown = !folded.has(name), ids = g.parts.filter((p) => wornOf(c, p).length).map((p) => p.id), off = ids.length > 0 && ids.every((id) => unseen.has(id));
+            return (
+              <div role="group" aria-label={name} key={`group:${name}`}>
+                <div className={`layerline folder${off ? " off" : ""}${!shown && g.parts.includes(part) ? " open" : ""}`}>
+                  {eye(name, ids, off, !ids.length)}
+                  <button className="linename" aria-expanded={shown} onClick={() => foldGroup(name)}>{shown ? <ChevronDownIcon /> : <ChevronRightIcon />}<FolderIcon /><span className="names"><span>{name}</span></span></button>
+                </div>
+                {shown && listed.map((p) => slot(p, true))}
+              </div>
+            );
+          })}
+        </div>
+        <footer className="parttools">
+          <button className="small withicon" aria-pressed={only} disabled={!worn.length} onClick={() => act.only(part)}><OnlyIcon /><span>{COPY.showOnly}</span></button>
+          <span className="gap" />
+          {tool(COPY.partSettings(part.name), <GearIcon />, act.settings)}
+          {tool(COPY.layerOrder, <LayersIcon />, act.layerOrder)}
+          {tool(COPY.addPart, <PlusIcon />, act.addSlot)}
+        </footer>
+      </section>
     </aside>
   );
 }

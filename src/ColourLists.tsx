@@ -3,6 +3,7 @@ import { ColourPanel } from "./ColourDot";
 import { colourOf, editColour, listFor, wearersOf, withoutColour, type ColourList } from "./lists";
 import type { Character, Doc } from "./kit";
 import { COPY } from "./copy";
+import { PencilIcon } from "./icons";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
 export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel: what is changed meanwhile is one undo step a kind. */ visit: string };
@@ -14,7 +15,7 @@ export type ColourActions = {
   edit: (listId: string, colourId: string, by: DOMRect) => void;
 };
 
-/** One choice of colour: its list as swatches, the one worn by name. The name, or a right-click, opens the colour. */
+/** One choice of colour: its list as swatches, the one worn by name. The pencil, or a right-click, opens the colour. */
 export function ColourPick({ doc, character, axis, title, actions, children }: {
   doc: Doc;
   character: Character;
@@ -29,8 +30,9 @@ export function ColourPick({ doc, character, axis, title, actions, children }: {
     <div className="colourpick" role="group" aria-label={title}>
       <div className="heading">
         <span>{title}</span>
+        <span className="colourname">{on.name || COPY.unnamedColour}</span>
         {children}
-        <button className="small colourname" title={COPY.editColour(on.name)} onClick={(e) => actions.edit(list.id, on.id, e.currentTarget.getBoundingClientRect())}>{on.name || COPY.unnamedColour}…</button>
+        <button className="bare" title={COPY.changeColour} aria-label={`${COPY.changeColour}: ${on.name || COPY.unnamedColour}`} onClick={(e) => actions.edit(list.id, on.id, e.currentTarget.getBoundingClientRect())}><PencilIcon /></button>
       </div>
       <div className="swatches">
         {list.colours.map((c) => (

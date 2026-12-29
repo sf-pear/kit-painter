@@ -40,7 +40,7 @@ import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withoutColour } from "./lists";
 import { Materials, startLineup, type Shown } from "./Materials";
-import { ExportIcon, ImportIcon, LevelsIcon, SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { ExportIcon, ImportIcon, LevelsIcon, LinkIcon, SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 const CELL = 192;
@@ -183,7 +183,7 @@ export function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   const [slotOpen, setSlotOpen] = useState(true);
   const [wornOnly, setWornOnly] = useState(false);
-  const [bigTones, setBigTones] = useState(true);
+  const [bigTones, setBigTones] = useState(false);
   /** The headings of slots folded away, in Draw and in Build. */
   const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(new Set());
   /** Asking what a new option starts from. */
@@ -224,6 +224,8 @@ export function App() {
   const target = option ? pictureKey(option, layer) : undefined;
   const wornSlots = doc.parts.filter((p) => wornOf(character, p).length).length;
   const hiddenWorn = doc.parts.filter((p) => unseen.has(p.id) && wornOf(character, p).length).length;
+  /** Layers hidden by themselves, their slot not. */
+  const hiddenLayers = doc.parts.filter((p) => !unseen.has(p.id) && wornOf(character, p).length).flatMap((p) => p.layers.filter((l) => unseen.has(l.id))).length;
   const tone = colourOf(doc, character, SKIN);
   const material = materialOf(doc, layer);
   /** Its pictures keep their own colours: no shades or levels, and the brushes, which are grey, leave it alone. */
@@ -305,7 +307,7 @@ export function App() {
         // While an opening or something it cuts is drawn, what it cuts off stays faintly there.
         const cutting = now.current.mode !== "draw" || !drawnKey ? undefined : l.mask ? drawnKey : l.clip && clipOf(d, c, l);
         const away = now.current.mode === "draw" ? now.current.hidden : new Set<string>();
-        const seen = stackOf(d, c, skinOf(d, c)).filter((x) => !d.parts.some((q) => away.has(q.id) && q.layers.some((y) => x.id.endsWith(`:${y.id}`))));
+        const seen = stackOf(d, c, skinOf(d, c)).filter((x) => !d.parts.some((q) => q.layers.some((y) => (away.has(q.id) || away.has(y.id)) && x.id.endsWith(`:${y.id}`))));
         // Ink and blends need something under them. With what was there hidden, they are shown as they are, or nothing would be.
         const ground = away.size ? seen.findIndex((x) => (x.blend ?? "normal") === "normal") : 0;
         mapper.render(
@@ -346,13 +348,22 @@ export function App() {
           if (tile) mapper.render(stackOf(d, wearingOnly(c, bp, o.id), skinOf(d, c)), tile, cropOf(bp, o) ?? wholeCrop());
         }
       }
+      // The list of slots: each one's own drawing, and each of its layers'. A stroke changes only the slot it is on.
+      for (const sp of d.parts) {
+        if (job && sp !== p) continue;
+        const wears = pickOf(c, sp), crop = wears && cropOf(sp, wears);
+        const alone = (l?: Layer) => (l?.mask ? greyOf(d, wears, l) : stackOf(d, c, skinOf(d, c), sp).filter((x) => !l || x.id.endsWith(`:${l.id}`))).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }));
+        const mini = smalls.current.get(`slot:${sp.id}`);
+        if (mini) mapper.render(alone(), mini, crop);
+        for (const l of sp.layers) { const own = smalls.current.get(`layer:${l.id}`); if (own) mapper.render(alone(l), own, crop); }
+      }
       for (const o of p.options) {
         const thumb = smalls.current.get(`option:${o.id}`);
         if (thumb) mapper.render(stackOf(d, wearingOnly(c, p, o.id), skinOf(d, c)), thumb, cropOf(p, o) ?? wholeCrop());
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash, unseen, reference, tuning, lineup, tuneClose, panelOpen, slotOpen]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash, unseen, reference, tuning, lineup, tuneClose, panelOpen, slotOpen, wornOnly, foldedGroups]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -935,7 +946,7 @@ export function App() {
       { name: COPY.newOne(oneOf(part)), pick: startOption },
       "-",
       { name: COPY.showOnly, on: only, disabled: !worn.length, pick: () => showOnly(part) },
-      { name: unseen.has(part.id) ? COPY.showShort : COPY.hideShort, disabled: !worn.length, pick: () => hidePart(part.id) },
+      { name: unseen.has(part.id) ? COPY.showShort : COPY.hideShort, disabled: !worn.length, pick: () => hideParts([part.id]) },
       "-",
       { name: COPY.settingsShort, pick: () => setSettings(true) },
       { name: COPY.materialsOpen, disabled: keeps, pick: () => openMaterials(layer.material) },
@@ -1018,22 +1029,25 @@ export function App() {
 
   // ----- the character, parts and options -----
   const setCharacter = (change: (c: Character) => Character) => setDoc((d) => ({ ...d, character: change(d.character) }));
-  const choosePart = (p: Part) => {
-    const next = p.layers[p.layers.length - 1]!;
+  const choosePart = (p: Part, l?: Layer) => {
+    const next = l ?? p.layers[p.layers.length - 1]!;
     setDoc((d) => ({ ...d, partId: p.id, layerId: next.id }));
-    setSlotOpen(true);
     shadeFor(next);
     flashLayer();
   };
   /** An eye tapped. While only one slot shows, the tap adds to or takes from what shows, and that is kept. */
-  const hidePart = (id: string) => { setHidden(flipped(unseen, id)); setOnly(false); };
+  const hideParts = (ids: string[]) => {
+    const next = new Set(unseen), all = ids.every((id) => next.has(id));
+    for (const id of ids) if (all) next.delete(id); else next.add(id);
+    setHidden(next);
+    setOnly(false);
+  };
   const showOnly = (p: Part) => {
     if (only && p.id === part.id) { setOnly(false); return; }
     if (p.id !== part.id) choosePart(p);
     setHidden(new Set());
     setOnly(true);
   };
-  const chooseLayer = (l: Layer) => { setDoc((d) => ({ ...d, layerId: l.id })); shadeFor(l); flashLayer(); };
   const addPart = (name: string, own?: OwnPart) => { setAdding(false); setDoc((d) => newPart(d, name, own)); };
   /** A tap on an option's tile: wears it; of a part worn several at once, a tap on the one being drawn takes it off. */
   const tapOption = (o: Option) => {
@@ -1439,9 +1453,9 @@ export function App() {
             </div>
           )}
           {mode === "draw" && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <button className="small" onClick={() => setGuideMove(false)}>{COPY.done}</button></div>}
-          {mode === "draw" && (only || hiddenWorn > 0) && (
+          {mode === "draw" && (only || hiddenWorn + hiddenLayers > 0) && (
             <div className="seen onstage">
-              <span>{only ? COPY.onlyShown(part.name) : COPY.someHidden(hiddenWorn)}</span>
+              <span>{only ? COPY.onlyShown(part.name) : COPY.someHidden(hiddenWorn + hiddenLayers)}</span>
               <button className="small" onClick={() => { setOnly(false); setHidden(new Set()); }}>{COPY.showAll}</button>
             </div>
           )}
@@ -1456,10 +1470,10 @@ export function App() {
             folded={foldedGroups} foldGroup={(name) => setFoldedGroups(flipped(foldedGroups, name))}
             unseen={unseen} only={only} reference={reference?.partId === part.id ? reference.optionId : undefined} canDraw={!!target}
             small={small} thumb={THUMB} card={{ width: CELL, height: tall(CELL) }} colours={colourActions} slider={slider}
-            colourPick={(a, title) => colourPick(a, title, a === "brows" || a === "beard" ? <button className="small" aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}>{COPY.matchHair}</button> : undefined)}
+            colourPick={(a, title) => colourPick(a, title, a === "brows" || a === "beard" ? <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button> : undefined)}
             act={{
               fold: () => setPanelOpen(false), compare: openCompare, layerOrder: () => setOrdering(true), addSlot: () => setAdding(true),
-              choose: choosePart, chooseLayer, settings: () => setSettings(true), hide: hidePart, only: showOnly,
+              choose: choosePart, settings: () => setSettings(true), hide: hideParts, only: showOnly,
               tap: tapOption, chooseOption, takeOff: () => setCharacter((c) => withPick(c, part.id, null)), newOption: startOption,
               guide: () => option && setReference(reference?.optionId === option.id ? undefined : { partId: part.id, optionId: option.id }),
               rename: () => void renameOption(), clear: () => void clearLayer(), remove: () => void deleteOption(),
@@ -1497,7 +1511,7 @@ export function App() {
           {colourPick(SKIN)}
           {colourPick("hair")}
           {colourPick("eyes")}
-          {(["brows", "beard"] as const).filter((a) => axesOf(doc).includes(a)).map((a) => colourPick(a, undefined, <button className="small" aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}>{COPY.matchHair}</button>))}
+          {(["brows", "beard"] as const).filter((a) => axesOf(doc).includes(a)).map((a) => colourPick(a, undefined, <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button>))}
 
           {groupsOf(doc.parts).map((g) => {
             const list = g.parts.map((p) => (

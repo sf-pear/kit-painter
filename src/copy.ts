@@ -178,6 +178,7 @@ export const COPY = {
   random: "Random",
   savePicture: "Save picture",
   matchHair: "Match hair",
+  changeColour: "Change colour",
   partStrength: "Strength",
   fades: "Strength slider in Build",
   group: "Group",

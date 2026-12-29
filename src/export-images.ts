@@ -70,6 +70,18 @@ export async function exportRenpy(doc: Doc, painting: Painting) {
     }));
   });
   const groupNames = fileNames(groups.map((g) => g.name), "");
+  /** What each option of a group is called in each colour, kept apart: "1" in "very light" and "1 very" in "light" aren't one. */
+  const attributes = groups.map((g) => {
+    const used = new Set<string>(), leader = g.layers.find((l) => axisOf(doc, l) !== undefined), options = shortOptions(g.part);
+    const shades = leader ? shadesOf(doc, leader).map((s) => s.name) : [undefined];
+    return options.map((o) => new Map(shades.map((s) => {
+      const plain = s === undefined ? o : `${o}_${s}`;
+      let one = plain;
+      for (let n = 2; used.has(one); n++) one = `${plain}_${n}`;
+      used.add(one);
+      return [s, one];
+    })));
+  });
   const lines: string[] = [], all: string[] = [];
   for (const { part, layer } of stacked(doc)) {
     const at = groups.findIndex((g) => g.part.id === part.id && g.layers.some((l) => l.id === layer.id)), g = groups[at]!, group = groupNames[at]!;
@@ -85,7 +97,7 @@ export async function exportRenpy(doc: Doc, painting: Painting) {
       if (!key) continue;
       if (oneLook) files[`images/${tag}/${base}_${options[i]}.png`] = await png(doc, painting, key, layer, "");
       for (const s of shades) {
-        const attribute = [options[i]!, ...(s ? [s.name] : [])].join("_"), image = `${base}_${oneLook ? options[i] : attribute}`;
+        const attribute = attributes[at]![i]!.get(s?.name)!, image = `${base}_${oneLook ? options[i] : attribute}`;
         if (!oneLook) files[`images/${tag}/${image}.png`] = await png(doc, painting, key, layer, s?.colour ?? "");
         found.push({ attribute, image, worn: worn.some((w) => w.id === o.id) && (!s || s.name === now?.name) });
       }

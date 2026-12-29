@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { DEFAULT_MATERIALS, OWN_COLOUR, isFixed, rampOf, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
-import { EYE_COLOURS, HAIR_COLOURS, materialOf, pickOf, pictureKey, wornOf, type Doc } from "./kit";
+import { EYE_COLOURS, HAIR_COLOURS, materialOf, pickOf, pictureKey, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
 
@@ -37,6 +37,7 @@ const README = `Kit Painter export
 
 parts/<part>/<option>-<layer>.png   every drawing, grey + see-through, all the same size: stack them at 0,0
 ramps/<material>-<colour>.png   256x1 colour ramps
+Where two names would come out the same, the later one has a number added: kit.json has every name as it is here.
 kit.json   every layer back to front (its part, how it is coloured), the parts' options, the skin tones, the characters
 kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
 
@@ -44,7 +45,7 @@ In Godot: one Sprite2D (or TextureRect) per layer in kit.json's "stack", in that
 the option picked for its part. Give it a ShaderMaterial with kit_ramp.gdshader, or kit_ink.gdshader where the
 layer says "multiply": true. Set "opacity" to the layer's opacity and "ramp" to its material's ramp. Which one
 follows the layer's "source":
-  skin          ramps/<material>-<skin tone>.png
+  skin          ramps/<material>-<skin tone>.png   (the tone's "ramps" in kit.json)
   hair, eyes    ramps/<material>-<that colour>.png
   brows         ramps/<material>-<the character's "brows" colour>.png
   own           the ramp named in the stack; a character that wears it in another colour says so under "colours":
@@ -70,13 +71,35 @@ function rampPng(ramp: Uint8Array): Promise<Blob> {
   return new Promise((done, fail) => c.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
 }
 
-/** What each material is called in file names: the ones every kit starts with keep their short names. */
-function materialFiles(materials: readonly Material[]): (m: Material) => string {
-  const names = new Map<string, string>();
+/** The first of `name`, `name-2`, `name-3`… that `free` takes. */
+function numbered(name: string, free: (name: string) => boolean, by = "-"): string {
+  let one = name;
+  for (let n = 2; !free(one); n++) one = `${name}${by}${n}`;
+  return one;
+}
+/** A name for each thing, none twice. */
+function unique<T extends { id: string }>(list: readonly T[], name: (x: T) => string, by?: string): (x: { id: string }) => string {
+  const names = new Map<string, string>(), used = new Set<string>();
+  for (const x of list) {
+    const one = numbered(name(x), (n) => !used.has(n), by);
+    used.add(one);
+    names.set(x.id, one);
+  }
+  return (x) => names.get(x.id)!;
+}
+
+/**
+ * What each material is called in file names: the ones every kit starts with keep their short names. `endings`: what
+ * its ramps' names end with, so that "Skin" in "Pale" and a material called "Skin pale" stay apart too.
+ */
+function materialFiles(materials: readonly Material[], endings: (m: Material) => string[]): (m: Material) => string {
+  const names = new Map<string, string>(), used = new Set<string>(), files = new Set<string>();
   for (const m of [...materials].sort((a, b) => Number(isDefault(b)) - Number(isDefault(a)))) {
     const plain = isDefault(m) ? m.id : safe(materialName(m));
-    let name = plain;
-    for (let n = 2; [...names.values()].includes(name); n++) name = `${plain}-${n}`;
+    const ends = [...new Set(endings(m))];
+    const name = numbered(plain, (n) => !used.has(n) && !ends.some((e) => files.has(n + e)));
+    used.add(name);
+    for (const e of ends) files.add(name + e);
     names.set(m.id, name);
   }
   return (m) => names.get(m.id) ?? m.id;
@@ -102,28 +125,44 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     "kit_ramp.gdshader": strToU8(SHADER),
     "kit_ink.gdshader": strToU8(INK_SHADER),
   };
-  const file = (o: { name: string }, l: { name: string }, p: { layers: unknown[] }) => (p.layers.length > 1 ? `${safe(o.name)}-${safe(l.name)}.png` : `${safe(o.name)}.png`);
+  const folder = unique(doc.parts, (p) => safe(p.name));
+  // Kept by drawing. The whole name is compared: "A b" on "C" and "A" on "B c" are both a-b-c.
+  const file = new Map<string, string>();
+  for (const p of doc.parts) {
+    const used = new Set<string>();
+    for (const o of p.options) for (const l of p.layers) {
+      const name = numbered(p.layers.length > 1 ? `${safe(o.name)}-${safe(l.name)}` : safe(o.name), (n) => !used.has(n));
+      used.add(name);
+      file.set(pictureKey(o, l), `${name}.png`);
+    }
+  }
   for (const p of doc.parts) {
     for (const o of p.options) {
       for (const l of p.layers) {
         const key = pictureKey(o, l);
-        if (painting.has(key)) files[`parts/${safe(p.name)}/${file(o, l, p)}`] = await bytes(await pngOf(painting.layer(key).baked(doc.levels?.[key])));
+        if (painting.has(key)) files[`parts/${folder(p)}/${file.get(key)!}`] = await bytes(await pngOf(painting.layer(key).baked(doc.levels?.[key])));
       }
     }
   }
   const characters = [{ ...doc.character, name: "Current" }, ...doc.saved];
   const layers = doc.parts.flatMap((p) => p.layers);
   const used = doc.materials.filter((m) => layers.some((l) => l.material === m.id));
-  const nameOf = materialFiles(used);
-  const ramp = async (m: Material, colour: string, name = colour) => {
-    files[`ramps/${nameOf(m)}${name ? `-${safe(name)}` : ""}.png`] = await bytes(await rampPng(rampOf(m, { skin: colour, hair: colour, eyes: colour, brows: colour }, colour)));
+  const toneFile = unique(doc.tones, (t) => safe(t.name));
+  const nameOf = materialFiles(used, (m) => (m.source === "skin" ? doc.tones.map((t) => `-${toneFile(t)}`) : m.source === "none" ? [""] : coloursFor(doc, m).map((c) => `-${safe(c)}`)));
+  const ramp = async (m: Material, colour: string, name = safe(colour)) => {
+    files[`ramps/${nameOf(m)}${name ? `-${name}` : ""}.png`] = await bytes(await rampPng(rampOf(m, { skin: colour, hair: colour, eyes: colour, brows: colour }, colour)));
   };
   for (const m of used) {
-    if (m.source === "skin") for (const t of doc.tones) await ramp(m, t.colour, t.name);
-    else if (m.source === "none") await ramp(m, "");
+    if (m.source === "skin") for (const t of doc.tones) await ramp(m, t.colour, toneFile(t));
+    else if (m.source === "none") await ramp(m, "", "");
     else for (const colour of coloursFor(doc, m)) await ramp(m, colour);
   }
 
+  // kit.json finds things by name, so there too no name is given twice.
+  const partName = unique(doc.parts, (p) => p.name, " "), toneName = unique(doc.tones, (t) => t.name, " ");
+  const layerNames = new Map(doc.parts.map((p) => [p.id, unique(p.layers, (l) => l.name, " ")])), optionNames = new Map(doc.parts.map((p) => [p.id, unique(p.options, (o) => o.name, " ")]));
+  const layerName = (p: Part, l: Layer) => layerNames.get(p.id)!(l), optionName = (p: Part, o: Option) => optionNames.get(p.id)!(o);
+  const worn = (c: Character, p: Part) => { const o = pickOf(c, p); return o ? optionName(p, o) : null; };
   const kit = {
     size: painting.w,
     width: painting.w,
@@ -133,26 +172,26 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       const l = p?.layers.find((x) => x.id === id);
       if (!p || !l) return [];
       const m = materialOf(doc, l), own = l.colour ?? OWN_COLOUR;
-      return [{ part: p.name, layer: l.name, material: nameOf(m), source: m.source, ...(m.source === "own" ? { colour: own, ramp: `${nameOf(m)}-${safe(own)}.png` } : m.source === "none" ? { ramp: `${nameOf(m)}.png` } : {}), opacity: m.opacity, multiply: !!m.multiply }];
+      return [{ part: partName(p), layer: layerName(p, l), material: nameOf(m), source: m.source, ...(m.source === "own" ? { colour: own, ramp: `${nameOf(m)}-${safe(own)}.png` } : m.source === "none" ? { ramp: `${nameOf(m)}.png` } : {}), opacity: m.opacity, multiply: !!m.multiply }];
     }),
     materials: used.map((m) => ({ name: nameOf(m), title: materialName(m), source: m.source, base: m.base, opacity: m.opacity, multiply: !!m.multiply, steps: m.steps.map((x) => (isFixed(x) ? { at: x.at, colour: x.fixed } : x)) })),
     parts: doc.parts.map((p) => ({
-      name: p.name,
-      folder: safe(p.name),
+      name: partName(p),
+      folder: folder(p),
       canBeEmpty: !!p.canBeEmpty || !!p.many,
       many: !!p.many,
-      options: p.options.map((o) => ({ name: o.name, files: Object.fromEntries(p.layers.map((l) => [l.name, file(o, l, p)])) })),
+      options: p.options.map((o) => ({ name: optionName(p, o), files: Object.fromEntries(p.layers.map((l) => [layerName(p, l), file.get(pictureKey(o, l))!])) })),
     })),
-    tones: doc.tones.map((t) => ({ name: t.name, colour: t.colour, ramps: safe(t.name) })),
+    tones: doc.tones.map((t) => ({ name: toneName(t), colour: t.colour, ramps: toneFile(t) })),
     characters: characters.map((c) => ({
       name: c.name,
-      skin: doc.tones.find((t) => t.id === c.toneId)?.name ?? doc.tones[0]!.name,
+      skin: toneName(doc.tones.find((t) => t.id === c.toneId) ?? doc.tones[0]!),
       hair: c.hair,
       eyes: c.eyes,
       brows: c.brows ?? c.hair,
       // "<part>/<layer>": the colour this character wears it in, where it isn't the kit's.
-      colours: Object.fromEntries(doc.parts.flatMap((p) => p.layers.filter((l) => c.colours?.[l.id]).map((l) => [`${p.name}/${l.name}`, c.colours![l.id]!]))),
-      picks: Object.fromEntries(doc.parts.map((p) => [p.name, p.many ? wornOf(c, p).map((o) => o.name) : pickOf(c, p)?.name ?? null])),
+      colours: Object.fromEntries(doc.parts.flatMap((p) => p.layers.filter((l) => c.colours?.[l.id]).map((l) => [`${partName(p)}/${layerName(p, l)}`, c.colours![l.id]!]))),
+      picks: Object.fromEntries(doc.parts.map((p) => [partName(p), p.many ? wornOf(c, p).map((o) => optionName(p, o)) : worn(c, p)])),
     })),
   };
   files["kit.json"] = strToU8(JSON.stringify(kit, null, 2));

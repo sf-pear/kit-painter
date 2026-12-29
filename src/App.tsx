@@ -194,7 +194,7 @@ export function App() {
   /** Asking what a new option starts from. */
   const [starting, setStarting] = useState(false);
   /** The canvas as the plain grey that is really painted, instead of through the colour ramps. */
-  const [greyView, setGreyView] = useState(false);
+  const [greyView, setGreyView] = useState(true);
   /** The picture just chosen to draw on: for a moment everything else on the canvas is faint, so it shows. */
   const [flash, setFlash] = useState(false);
   const flashTimer = useRef(0);
@@ -210,7 +210,7 @@ export function App() {
   /** Categories hidden from the drawing canvas while you work: only a view, the character still wears them. */
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   /** Show only this: just the slot being drawn, or all under its heading (the eyes), whichever that is, until it is turned off. */
-  const [only, setOnly] = useState<false | "slot" | "group">(false);
+  const [only, setOnly] = useState<false | "slot" | "group">("slot");
   /** Which of the two the S key goes back to. */
   const lastOnly = useRef<"slot" | "group">("slot");
   const chosenId = (doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!).id;
@@ -323,7 +323,7 @@ export function App() {
             ...(x.clip && uncut.has(x.clip) ? { clip: undefined } : {}),
             ...(ground < 0 || i < ground ? { blend: "normal" as const } : {}),
             ...(cutting && x.clip === cutting && (l.mask || x.id === drawnKey) ? { rest: 0.25 } : {}),
-            ...(now.current.greyView ? { ramp: greyRamp(d, x.id) } : {}),
+            ...(now.current.greyView && now.current.mode === "draw" ? { ramp: greyRamp(d, x.id) } : {}),
             ...(now.current.flash && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
           })), ...faint],
           main.current,
@@ -445,7 +445,7 @@ export function App() {
     stale.current.clear();
     setSteps({ undo: false, redo: false });
     setHidden(new Set());
-    setOnly(false);
+    setOnly("slot");
     setComparing(false);
     setGuests([]);
     setDrawnId(undefined);

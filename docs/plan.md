@@ -114,7 +114,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - The character on the canvas is one of the four. A tap puts another there, and what is changed on the canvas stays with that person.
 - Random rolls the others, not the pinned ones nor the one on the canvas. The dice on the canvas changes that one around the slot being drawn.
 - Compare (P) opens where the canvas is: the one option being drawn on nine people, no two alike, with both sidebars still there. Another option tapped on the right shows on all nine. The same people stay until Random. A beard is left off while faces are looked at.
-- One switch under the canvas: whole character, all under the slot's heading (Only Eyes), or only the slot (S). The base (face, body, ears) always stays under it. Beside it Colour or Grey (C).
+- One switch under the canvas: whole character, all under the slot's heading (Only Eyes), or only the slot (S). The base (face, body, ears) always stays under it. Beside it Colour or Grey (C). Drawing starts on Grey and only the slot: the people below show it in colour.
 - The people are kept with the kit (`cast`).
 - Still to do: presets picked from there; measured on the iPad.
 

@@ -17,6 +17,8 @@ import {
 } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
+import { HeaderMenu, MenuItem } from "./HeaderMenu";
+import { kitPicture } from "./kit-picture";
 import { LayerOrder } from "./LayerOrder";
 import { GuideLines } from "./Guides";
 import { MAX_TRACE_OPACITY, MAX_TRACE_SCALE, MIN_TRACE_OPACITY, MIN_TRACE_SCALE, TraceMover, TraceStageImage, readTraceImage, type TraceImage } from "./Trace";
@@ -38,6 +40,8 @@ import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 const CELL = 192;
 const THUMB = 144;
+/** How full the browser's room is before the kit switcher says so. */
+const LOW_ROOM = 0.8;
 
 /**
  * A touch this wide or tall (CSS px) is a resting palm, not a fingertip: fingertips on an iPad report 40 to 60.
@@ -96,7 +100,11 @@ export function App() {
   const kitId = useRef("");
   /** A picture of the open kit, as it is kept in this browser. */
   const stored = (key: string) => `picture:${kitId.current}:${key}`;
-  const [menu, setMenu] = useState(false);
+  /** Which of the header's menus is open. */
+  const [menu, setMenu] = useState<"kits" | "import" | "export">();
+  const closeMenu = () => setMenu(undefined);
+  /** The kits whose picture in the switcher is up to date; the open one's never counts as it. */
+  const pictured = useRef(new Set<string>());
   /** Images on their way in, and the kit they are guessed against. */
   const [incoming, setIncoming] = useState<{ files: Incoming[]; doc: Doc }>();
   /** The Materials window: which material it is on, the characters it shows, and whether they are zoomed to it. */
@@ -479,8 +487,8 @@ export function App() {
   const switchKit = async (id: string) => {
     setReady(false);
     await flush();
+    pictured.current.delete(kitId.current);
     await loadKit(id);
-    setMode("draw");
     setReady(true);
   };
   /** A new, empty kit, beside the others. */
@@ -488,6 +496,7 @@ export function App() {
     await flush();
     // Together, after the wait: the welcome's stand-in kit is never kept as one.
     setCreating(undefined);
+    pictured.current.delete(kitId.current);
     kitId.current = crypto.randomUUID();
     startOver(d.width, d.height);
     setDoc({ ...d, guide: defaultGuide(d.width, d.height) });
@@ -516,14 +525,38 @@ export function App() {
     }
     download(new Blob([JSON.stringify({ kit: 2, size: d.width, doc: d, pictures } satisfies KitFile)], { type: "application/json" }), `${fileName(d.name || COPY.unnamedKit)}.kit.json`);
   };
-  // The room the kits take, measured whenever the kit menu opens.
+  /** A second one of a kit, kept right after it: to try things on, with the first left as it is. */
+  const duplicateKit = async (kit: KitEntry) => {
+    const open = kit.id === kitId.current;
+    if (open) await flush();
+    const d = open ? now.current.doc : readDoc(await read<unknown>(`kit:${kit.id}`));
+    if (!d) return;
+    const id = crypto.randomUUID(), name = COPY.kitCopy(d.name || COPY.unnamedKit);
+    for (const key of pictureKeys(d)) {
+      const picture = await read<Blob>(`picture:${kit.id}:${key}`);
+      if (picture) await write(`picture:${id}:${key}`, picture);
+    }
+    await write(`kit:${id}`, { ...d, name });
+    setKits((list) => list.flatMap((k) => (k.id === kit.id ? [k, { ...k, id, name }] : [k])));
+  };
+  // What the kit switcher shows, worked out when it opens: each kit's character, and the room they take once it runs out.
+  const [kitPictures, setKitPictures] = useState<Record<string, string>>({});
   const [room, setRoom] = useState<Space>();
   useEffect(() => {
-    if (!menu) return;
+    if (menu !== "kits") return;
     let live = true;
     void (async () => {
       await flush();
-      const estimate = await navigator.storage?.estimate?.().catch(() => undefined);
+      for (const k of kits) {
+        const open = k.id === kitId.current;
+        if (!open && pictured.current.has(k.id)) continue;
+        const picture = await kitPicture(k.id, open ? now.current.doc : undefined);
+        if (!live) return;
+        pictured.current.add(k.id);
+        if (picture) setKitPictures((all) => ({ ...all, [k.id]: picture }));
+      }
+      const { usage = 0, quota = 0 } = (await navigator.storage?.estimate?.().catch(() => undefined)) ?? {};
+      if (!quota || usage / quota < LOW_ROOM) { if (live) setRoom(undefined); return; }
       const sizes: Record<string, number> = {};
       for (const k of kits) {
         const d = readDoc(await read<unknown>(`kit:${k.id}`));
@@ -531,13 +564,18 @@ export function App() {
         for (const key of d ? pictureKeys(d) : []) bytes += (await read<Blob>(`picture:${k.id}:${key}`))?.size ?? 0;
         sizes[k.id] = bytes;
       }
-      if (live) setRoom({ used: estimate?.usage ?? 0, quota: estimate?.quota ?? 0, kits: sizes });
+      if (live) setRoom({ used: usage, quota, kits: sizes });
     })();
     return () => { live = false; };
   }, [menu, kits, flush]);
-  const renameKit = async () => {
-    const name = await ask.name(COPY.nameKit, doc.name || COPY.unnamedKit);
-    if (name) setDoc((d) => ({ ...d, name }));
+  const renameKit = async (kit: KitEntry) => {
+    const name = await ask.name(COPY.nameKit, kit.name || COPY.unnamedKit);
+    if (!name) return;
+    if (kit.id === kitId.current) { setDoc((d) => ({ ...d, name })); return; }
+    const d = readDoc(await read<unknown>(`kit:${kit.id}`));
+    if (!d) return;
+    await write(`kit:${kit.id}`, { ...d, name });
+    setKits((list) => list.map((k) => (k.id === kit.id ? { ...k, name } : k)));
   };
   /** The canvas at another size, every drawing kept where `keep` says. */
   const resizeCanvas = (width: number, height: number, keep: Keep) => {
@@ -909,12 +947,12 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setLoop(null);
-      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined);
+      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || menu || ordering || !!tuning || !!incoming || !!askWindow;
+  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || !!menu || ordering || !!tuning || !!incoming || !!askWindow;
   const windowOpenNow = useRef(windowOpen);
   windowOpenNow.current = windowOpen;
 
@@ -1032,6 +1070,8 @@ export function App() {
   };
   const openImagesNow = useRef(openImages);
   openImagesNow.current = openImages;
+  const openKitFilesNow = useRef(async (_files: File[]) => {});
+  openKitFilesNow.current = async (files) => { for (const f of files) await openKitFile(f); };
   useEffect(() => {
     const isFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
     const over = (e: DragEvent) => { if (!isFiles(e)) return; e.preventDefault(); if (windowOpenNow.current) e.dataTransfer!.dropEffect = "none"; else setDropping(true); };
@@ -1040,7 +1080,11 @@ export function App() {
       if (!isFiles(e)) return;
       e.preventDefault();
       setDropping(false);
-      if (!windowOpenNow.current) void droppedFiles(e.dataTransfer!).then((files) => openImagesNow.current(files));
+      if (windowOpenNow.current) return;
+      // Kit files open as kits. Among images a .json is something else, and is left out: an export's folder has one.
+      const files = [...e.dataTransfer!.files];
+      if (files.length && files.every((f) => /\.json$/i.test(f.name))) void openKitFilesNow.current(files);
+      else void droppedFiles(e.dataTransfer!).then((images) => openImagesNow.current(images));
     };
     window.addEventListener("dragover", over);
     window.addEventListener("dragleave", leave);
@@ -1164,9 +1208,9 @@ export function App() {
           <button className="small" aria-pressed={mode === "build"} onClick={() => setMode("build")}>{COPY.build}</button>
         </div>
         <KitMenu
-          space={room} downloadKit={(k) => void downloadKit(k)} kits={kits} currentId={kitId.current} name={doc.name} open={menu} setOpen={setMenu}
-          openKit={(id) => void switchKit(id)} deleteKit={(k) => void deleteKit(k)} newKit={() => setCreating("new")} rename={() => void renameKit()}
-          size={() => setSizing(true)} sizeText={COPY.canvasSizeIs(W, H)} importKit={() => kitPicker.current?.click()} importImages={() => imagesPicker.current?.click()} importFolder={() => folderPicker.current?.click()} exportKit={saveKit} exports={(["godot", "renpy", "picrew", "psd", "png"] as const).map((to) => ({ name: COPY.exports[to], about: COPY.exportsAbout[to], run: () => void exportTo(to) }))}
+          space={room} pictures={kitPictures} kits={kits} currentId={kitId.current} name={doc.name} open={menu === "kits"} setOpen={(open) => setMenu(open ? "kits" : undefined)}
+          openKit={(id) => void switchKit(id)} renameKit={(k) => void renameKit(k)} duplicateKit={(k) => void duplicateKit(k)} downloadKit={(k) => void downloadKit(k)} deleteKit={(k) => void deleteKit(k)}
+          newKit={() => setCreating("new")} openFile={() => kitPicker.current?.click()}
         />
         <button className="small quiet num" title={COPY.canvasSizeTitle(W, H)} aria-label={COPY.canvasSizeTitle(W, H)} onClick={() => setSizing(true)}>{COPY.canvasSizeIs(W, H)}</button>
         <span className="status">{!ready ? COPY.opening : exporting ? COPY.exporting : saving ? COPY.saving : COPY.saved}</span>
@@ -1174,6 +1218,17 @@ export function App() {
         <span className="credit">
           {COPY.madeBy} <a href="https://github.com/sf-pear" target="_blank" rel="noreferrer">Sabrina Pereira</a> {COPY.at} <a href="https://tinydevhouse.com" target="_blank" rel="noreferrer">Tiny Dev House</a>
         </span>
+        <HeaderMenu label={COPY.importKitArt} title={COPY.importInto} open={menu === "import"} setOpen={(open) => setMenu(open ? "import" : undefined)}>
+          <div className="heading">{COPY.importInto}</div>
+          <MenuItem label={COPY.importImagesOpen} close={closeMenu} act={() => imagesPicker.current?.click()} />
+          <MenuItem label={COPY.importFolderOpen} close={closeMenu} act={() => folderPicker.current?.click()} />
+        </HeaderMenu>
+        <HeaderMenu label={COPY.exportKit} title={COPY.exportFor} disabled={exporting} open={menu === "export"} setOpen={(open) => setMenu(open ? "export" : undefined)}>
+          <div className="heading">{COPY.exportFor}</div>
+          {(["godot", "renpy", "picrew", "psd", "png"] as const).map((to) => <MenuItem key={to} label={COPY.exports[to]} about={COPY.exportsAbout[to]} close={closeMenu} act={() => void exportTo(to)} />)}
+          <hr />
+          <MenuItem label={COPY.kitFile} about={COPY.kitFileAbout} close={closeMenu} act={saveKit} />
+        </HeaderMenu>
         <input ref={kitPicker} type="file" accept=".json,application/json" hidden onChange={(e) => { void openKitFile(e.target.files?.[0]); e.target.value = ""; }} />
         <input ref={imagesPicker} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = pickedFiles(e.target.files ?? []); e.target.value = ""; void openImages(files); }} />
         <input ref={folderPicker} type="file" multiple hidden {...{ webkitdirectory: "" }} onChange={(e) => { const files = pickedFiles(e.target.files ?? []); e.target.value = ""; void openImages(files); }} />

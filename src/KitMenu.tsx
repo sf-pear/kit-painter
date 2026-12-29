@@ -1,7 +1,9 @@
-import { Fragment } from "react";
+import { useCallback, useState } from "react";
 import type { KitEntry } from "./kit";
 import { COPY } from "./copy";
-import { ChevronDownIcon, DownloadIcon, TrashIcon } from "./icons";
+import { ContextMenu } from "./ContextMenu";
+import { HeaderMenu, MenuItem } from "./HeaderMenu";
+import { MoreIcon } from "./icons";
 
 /** How much room something takes, in words: 340 KB, 4.2 MB, 1.8 GB. */
 const roomOf = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
@@ -9,76 +11,68 @@ const roomOf = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes
 export type Space = { used: number; quota: number; kits: Record<string, number> };
 
 /**
- * The kit's name in the header, and under it everything done to kits as a whole: the kits kept in this browser
- * (tap one to open it), a new one, this one's name and canvas size, and files in and out.
+ * The kit's name in the header, and under it the kits kept in this browser: tap one to open it, or its ⋯ for what
+ * can be done to it, open or not. Then the two ways to get another: a new one, or one from a file.
  */
-export function KitMenu({ space, downloadKit, kits, currentId, name, open, setOpen, openKit, deleteKit, newKit, rename, size, sizeText, importKit, importImages, importFolder, exportKit, exports }: {
-  /** Absent until it has been measured. */
+export function KitMenu({ space, pictures, kits, currentId, name, open, setOpen, openKit, renameKit, duplicateKit, downloadKit, deleteKit, newKit, openFile }: {
+  /** Only when the room is running out: then it is worth knowing what each kit takes. */
   space: Space | undefined;
-  downloadKit: (kit: KitEntry) => void;
+  /** Each kit's character, small, by the kit's id. */
+  pictures: Record<string, string>;
   kits: KitEntry[];
   currentId: string;
   name: string;
   open: boolean;
   setOpen: (open: boolean) => void;
   openKit: (id: string) => void;
+  renameKit: (kit: KitEntry) => void;
+  duplicateKit: (kit: KitEntry) => void;
+  downloadKit: (kit: KitEntry) => void;
   deleteKit: (kit: KitEntry) => void;
   newKit: () => void;
-  rename: () => void;
-  size: () => void;
-  sizeText: string;
-  importKit: () => void;
-  importImages: () => void;
-  importFolder: () => void;
-  exportKit: () => void;
-  /** The kit for another program, each by name. */
-  exports: { name: string; about: string; run: () => void }[];
+  openFile: () => void;
 }) {
-  const item = (label: string, act: () => void, about?: string) => (
-    <button className="menuitem" role="menuitem" onClick={() => { setOpen(false); act(); }}><span>{label}</span>{about && <span className="status">{about}</span>}</button>
-  );
+  const [more, setMore] = useState<{ kit: KitEntry; x: number; y: number }>();
+  const closeMore = useCallback(() => setMore(undefined), []);
+  const close = () => setOpen(false);
   return (
-    <div className="menuwrap">
-      <button className="small withicon kitname" aria-haspopup="menu" aria-expanded={open} title={COPY.kitMenu} onClick={() => setOpen(!open)}>
-        <span>{name || COPY.unnamedKit}</span><ChevronDownIcon />
-      </button>
-      {open && (
-        <>
-          <div className="veil clear" onPointerDown={() => setOpen(false)} />
-          <div className="menu" role="menu" aria-label={COPY.kitMenu}>
-            <div className="heading">{COPY.kits}</div>
-            <div className="kitlist">
-              {kits.map((k) => (
-                <div className="kitrow" key={k.id}>
-                  <button className="menuitem" role="menuitemradio" aria-checked={k.id === currentId} onClick={() => { setOpen(false); if (k.id !== currentId) openKit(k.id); }}>
-                    <span className="tick">{k.id === currentId ? "●" : ""}</span><span className="kitlabel">{k.name || COPY.unnamedKit}</span><span className="status">{k.width} × {k.height}{space?.kits[k.id] ? ` · ${roomOf(space.kits[k.id]!)}` : ""}</span>
-                  </button>
-                  <button className="bare" title={COPY.downloadIt(k.name || COPY.unnamedKit)} aria-label={COPY.downloadIt(k.name || COPY.unnamedKit)} onClick={() => downloadKit(k)}><DownloadIcon /></button>
-                  <button className="bare" disabled={kits.length < 2} title={COPY.deleteIt(k.name || COPY.unnamedKit)} aria-label={COPY.deleteIt(k.name || COPY.unnamedKit)} onClick={() => { setOpen(false); deleteKit(k); }}><TrashIcon /></button>
-                </div>
-              ))}
-            </div>
-            {space && (
-              <div className="space">
-                {space.quota > 0 && <div className="spacebar"><i style={{ width: `${Math.min(100, Math.max(1, (space.used / space.quota) * 100))}%` }} className={space.used / space.quota > 0.8 ? "full" : undefined} /></div>}
-                <span>{space.quota > 0 ? COPY.spaceUsed(roomOf(space.used), roomOf(space.quota)) : COPY.spaceKits(roomOf(Object.values(space.kits).reduce((a, b) => a + b, 0)))}</span>
+    <>
+      <HeaderMenu className="kitname" label={name || COPY.unnamedKit} title={COPY.kitMenu} open={open} setOpen={setOpen}>
+        <div className="kitlist">
+          {kits.map((k) => {
+            const label = k.name || COPY.unnamedKit;
+            return (
+              <div className="kitrow" key={k.id}>
+                <button className="menuitem" role="menuitemradio" aria-checked={k.id === currentId} onClick={() => { close(); if (k.id !== currentId) openKit(k.id); }}>
+                  <span className="kitpic">{pictures[k.id] && <img src={pictures[k.id]} alt="" />}</span>
+                  <span className="kitlabel"><span>{label}</span><span className="status">{COPY.canvasSizeIs(k.width, k.height)}{space?.kits[k.id] ? ` · ${roomOf(space.kits[k.id]!)}` : ""}</span></span>
+                  {k.id === currentId && <span className="tick">✓</span>}
+                </button>
+                <button className="bare" aria-haspopup="menu" title={COPY.moreFor(label)} aria-label={COPY.moreFor(label)} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ kit: k, x: r.left, y: r.bottom + 2 }); }}><MoreIcon /></button>
               </div>
-            )}
-            {item(COPY.newKitMenu, newKit)}
-            <hr />
-            {item(COPY.renameKit, rename)}
-            {item(COPY.canvasSizeMenu, size, sizeText)}
-            <hr />
-            {item(COPY.openKitMenu, importKit)}
-            {item(COPY.importImagesOpen, importImages)}
-            {item(COPY.importFolderOpen, importFolder)}
-            <hr />
-            {item(COPY.saveKit, exportKit)}
-            <div className="heading">{COPY.exportFor}</div>
-            {exports.map((x) => <Fragment key={x.name}>{item(x.name, x.run, x.about)}</Fragment>)}
+            );
+          })}
+        </div>
+        {space && (
+          <div className="space">
+            <div className="spacebar"><i style={{ width: `${Math.min(100, (space.used / space.quota) * 100)}%` }} className="full" /></div>
+            <span>{COPY.spaceUsed(roomOf(space.used), roomOf(space.quota))}</span>
           </div>
-        </>
+        )}
+        <hr />
+        <MenuItem label={COPY.newKitMenu} close={close} act={newKit} />
+        <MenuItem label={COPY.openKitMenu} close={close} act={openFile} />
+      </HeaderMenu>
+      {open && more && (
+        <ContextMenu x={more.x} y={more.y} close={closeMore} rows={[
+          { name: COPY.renameKit, pick: () => { close(); renameKit(more.kit); } },
+          // The list stays open: the copy shows up in it.
+          { name: COPY.duplicate, pick: () => duplicateKit(more.kit) },
+          { name: COPY.saveKitFile, pick: () => downloadKit(more.kit) },
+          "-",
+          { name: COPY.deleteKitOpen, danger: true, disabled: kits.length < 2, pick: () => { close(); deleteKit(more.kit); } },
+        ]} />
       )}
-    </div>
+    </>
   );
 }

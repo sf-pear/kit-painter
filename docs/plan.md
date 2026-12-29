@@ -83,10 +83,19 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - A layer's settings and the import table offer Greyscale or Keep colours. The app, Godot and every other export show a Keep colours layer as it is.
 - To try: how a coloured tattoo sits on shaded skin, with and without the darkening the ink uses.
 
-### Trial: face sliders (thrown away afterwards)
-- The starter kit with height, spacing and size as bare numbers: every eyelid on every face and skin tone, at the lowest, middle and highest. The same for nose and mouth, and one check in Godot.
-- It answers: whether a moved eyelid's edge shows, how far is too far, and what a slot has to store.
-- Before step 2, because it decides what that panel needs room for.
+### Trial: face sliders (done, thrown away)
+- Every eyelid on every face and skin tone, the noses and mouths too, and two moved faces in Godot. **Sliders work: step 5 goes ahead.** Numbers are for a 768 canvas.
+- **Does a moved eyelid's edge show?** Not on plain skin. It shows by the nose, where the lid's skin covers the nose's shading: a pale notch when the eyes are 8 closer, slight at 4.
+- **How far is too far?** What goes wrong is slots running into each other. These held up in six mixes of the limits, on four faces:
+  - Eyes: 8 up or down, 10% bigger or smaller, 3 closer or 3 apart.
+  - Eyebrows: 4 up or down, on top of following the eyes.
+  - Nose and mouth: 5 up or down, 10% bigger or smaller. A low nose already touches a high mouth.
+- **What a slot stores:** its limits; what it follows; whether it is a pair, split at the middle line; one centre (two for a pair), the same for all its options, or eyes jump when the eyelid changes.
+- **What follows what:** the eyebrows follow the eyes up, down and sideways. Facial hair follows the mouth up and down, or the lips cover the moustache. Face lines and cheek tattoos stay put, and look fine within the limits.
+- **Godot:** a pair is two sprites of the same picture, each showing half. "Fix Alpha Border" must stay on, or resized lids get a pale outline. Then it matches closely, not to the pixel.
+
+### Blend and transparency for coloured pictures (next, before step 2)
+- Replaces "Darken what's under it": a short blend picker (Normal, Multiply, Overlay, Soft light to start) and a transparency slider. Tried on a painted rose tattoo. Kits that used the tick box become Multiply.
 
 ### Step 2. The builder in the side panel
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.

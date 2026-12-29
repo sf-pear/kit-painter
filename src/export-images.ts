@@ -4,11 +4,17 @@
  */
 import { strToU8, zipSync } from "fflate";
 import { pngOf } from "./paint/surface";
+import { blendOf } from "./paint/ramp";
+import type { Blend } from "./paint/blend";
 import type { Painting } from "./paint/painting";
 import { materialOf, wearingOnly, wornOf, type Character, openingOf, type Doc, type Layer, type Part } from "./kit";
 import { axisOf, withColour } from "./lists";
 import { bytes, canvasOf, coloured, cutNow, cutsOf, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade } from "./bake";
 import { download } from "./App";
+
+/** The blend a layer needs from the program that shows it, if it needs one. */
+const needs = (doc: Doc, layer: Layer): Exclude<Blend, "normal"> | undefined => { const b = blendOf(materialOf(doc, layer)); return b !== "normal" && tinted(doc, layer) ? b : undefined; };
+const BLEND_NAMES = { multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light" } as const;
 
 type Files = Record<string, Uint8Array>;
 const zipped = (files: Files, name: string) => download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" }), name);
@@ -48,9 +54,9 @@ export function planPngs(doc: Doc, painting: Painting): Plan {
 
 <slot>/<option>_<layer>_<colour>.png   the layer is left out where the slot has only one, the colour where it never changes
 Every picture is ${painting.w} x ${painting.h}: stack them at 0,0 with nothing moved.
-${cutNotes(doc, partName)}${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Set the ones marked Multiply below to that blend mode: they darken what is under them in a colour.\n" : ""}
+${cutNotes(doc, partName)}${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Set the ones marked with a blend mode below to that mode: they are mixed with what is under them.\n" : ""}
 Order, back to front:
-${stacked(doc).map(({ part, layer }) => `  ${partName(part)}${drawnLayers(part).length > 1 ? ` (${naming(drawnLayers(part), "-")(layer)})` : ""}${tinted(doc, layer) ? "   Multiply" : ""}`).join("\n")}
+${stacked(doc).map(({ part, layer }) => `  ${partName(part)}${drawnLayers(part).length > 1 ? ` (${naming(drawnLayers(part), "-")(layer)})` : ""}${needs(doc, layer) ? `   ${BLEND_NAMES[needs(doc, layer)!]}` : ""}`).join("\n")}
 `;
   return { name: `${kitName(doc)}-png.zip`, pictures, texts: { "README.txt": text } };
 }
@@ -126,8 +132,8 @@ export function planRenpy(doc: Doc, painting: Painting): Plan {
     if (!found.length) continue;
     all.push(...found.map((f) => `${group}_${f.attribute}`));
     lines.push("");
-    // Darkens in a colour, which only Ren'Py's own Multiply shows right.
-    const blend = tinted(doc, layer) ? 'blend "multiply"' : undefined, inside = blend ? [`            ${blend}`] : [];
+    // Darkens in a colour, which only Ren'Py's own Multiply shows right. It has no Overlay or Soft light.
+    const blend = needs(doc, layer) === "multiply" ? 'blend "multiply"' : undefined, inside = blend ? [`            ${blend}`] : [];
     if (part.many) {
       // Several at once: attributes outside any group don't take each other's place.
       for (const f of found) lines.push(`    attribute ${group}_${f.attribute}${f.worn ? " default" : ""}:`, `        "${f.image}"`, ...(blend ? [`        ${blend}`] : []));
@@ -151,7 +157,7 @@ export function planRenpy(doc: Doc, painting: Painting): Plan {
 #
 # An attribute is <slot>_<option>_<colour>. For another skin tone, change every slot that shows skin.
 ${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "# Slots cut to fit another (an iris to the eyelids) say which option of it in their name: change them along with it.\n" : ""}
-layeredimage ${tag}:${lines.length ? lines.join("\n") : "\n    pass"}
+${stacked(doc).filter(({ layer }) => ["overlay", "soft-light"].includes(needs(doc, layer) ?? "")).map(({ part, layer }) => `# ${part.name} (${layer.name}) is ${BLEND_NAMES[needs(doc, layer)!]} in the app. Ren'Py has no such blend, so it is simply laid on top here.\n`).join("")}layeredimage ${tag}:${lines.length ? lines.join("\n") : "\n    pass"}
 
 # Every attribute:
 ${names.map((n) => `#   ${n}`).join("\n")}
@@ -180,7 +186,7 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
     for (const l of layers) for (const [n, o] of p.options.entries()) {
       const key = drawingOf(painting, o, l);
       if (!key) continue;
-      // Picrew only lays pictures on top: one that darkens in a colour is made for what the character has under it.
+      // Picrew only lays pictures on top: one that is mixed is made for what the character has under it.
       const mixes = tinted(doc, l);
       const follows = !!leader && axisOf(doc, l) === axisOf(doc, leader);
       let same: Uint8Array | undefined;
@@ -207,7 +213,7 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
 For each slot, make the items, layers and colours in Picrew first. Then in Bulk upload pick a layer and a colour
 and drop the pictures of that folder. A layer that never changes colour is repeated under every colour.
 
-${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * darken what is under them in a colour, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other options they do not match the app.\n\n" : ""}${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "Pictures can't cut each other in Picrew: what the eyelids cut is cut for the ones the character had in the app.\n\n" : ""}Layers, back to front:
+${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * are mixed with what is under them, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other options they do not match the app.\n\n" : ""}${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "Pictures can't cut each other in Picrew: what the eyelids cut is cut for the ones the character had in the app.\n\n" : ""}Layers, back to front:
 ${stacked(doc).map(({ part, layer }) => `  ${partNames[parts.indexOf(part)]} / ${naming(drawnLayers(part), "-")(layer)}${tinted(doc, layer) ? " *" : ""}`).join("\n")}
 
 Item numbers:${list.join("\n")}

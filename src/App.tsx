@@ -30,6 +30,7 @@ import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { COPY, shadeWord } from "./copy";
 import { readStarterKit } from "./starter";
 import { exportForGodot } from "./export";
+import { LayerBlend } from "./LayerBlend";
 import { exportPicrew, make, planPngs, planRenpy } from "./export-images";
 import { exportPsd } from "./export-psd";
 import { PartSettings } from "./PartSettings";
@@ -1296,7 +1297,10 @@ export function App() {
             <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
             <button className="small" aria-pressed={greyView} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
           </div>
-          {keeps ? <p className="about">{COPY.keptAbout}</p> : <div className="group">
+          {keeps ? <div className="group">
+            <p className="about">{COPY.keptAbout}</p>
+            <LayerBlend layer={layer} change={(patch) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, ...patch } : l)) })) }))} />
+          </div> : <div className="group">
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
             <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>
               {shades.map((sh) => {

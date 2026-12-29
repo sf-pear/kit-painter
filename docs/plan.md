@@ -94,8 +94,11 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - **What follows what:** the eyebrows follow the eyes up, down and sideways. Facial hair follows the mouth up and down, or the lips cover the moustache. Face lines and cheek tattoos stay put, and look fine within the limits.
 - **Godot:** a pair is two sprites of the same picture, each showing half. "Fix Alpha Border" must stay on, or resized lids get a pale outline. Then it matches closely, not to the pixel.
 
-### Blend and transparency for coloured pictures (next, before step 2)
-- Replaces "Darken what's under it": a short blend picker (Normal, Multiply, Overlay, Soft light to start) and a transparency slider. Tried on a painted rose tattoo. Kits that used the tick box become Multiply.
+### Blend and opacity for coloured pictures (built, being tried)
+- A Keep colours layer has a Blend (Normal, Multiply, Overlay, Soft light) and an Opacity, in Draw's left panel and in the slot's settings. They replace "Darken what's under it", which became Multiply.
+- Seen on rough test tattoos: Overlay and Soft light nearly vanish on pale skin and turn black lines pale; Multiply nearly vanishes on deep skin; Normal a little see-through reads on every tone. To judge on a painted rose.
+- Godot, PSD and Picrew (for the character on the canvas) show every blend. Ren'Py has only Multiply, and its file says so. PNGs name the blend in the README.
+- Later, if missed: saving your own settings by name.
 
 ### Step 2. The builder in the side panel
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.

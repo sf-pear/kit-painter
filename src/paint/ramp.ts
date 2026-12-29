@@ -6,6 +6,8 @@
  * what a kit starts with; nothing in here knows one material from another.
  * No screens or React in here: Pixel Forge can take this file as it is.
  */
+import type { Blend } from "./blend";
+
 export type Tone = { id: string; name: string; colour: string };
 /** The colours a character is shown in. */
 export type Colours = { skin: string; hair: string; eyes: string; /** The eyebrows' own colour; absent: the hair's. */ brows?: string | undefined; /** The beard's; absent: the hair's. */ beard?: string | undefined };
@@ -37,6 +39,8 @@ export type Material = {
   opacity: number;
   /** Darkens what is under it (ink on skin) instead of covering it. */
   multiply?: boolean | undefined;
+  /** Only for a layer that keeps its colours (see `keptAs`): how it is mixed with what is under it. */
+  blend?: Blend | undefined;
   /** The greys offered as swatches, dark to light. A named one has a job (the line, the base). */
   shades: Shade[];
 };
@@ -184,10 +188,11 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
 
 /**
  * What a layer that keeps its pictures' own colours is shown as, in place of a material: no colour is looked up, only
- * these say how solid it is and whether it darkens what is under it. Never among a kit's materials.
+ * these say how solid it is and how it is mixed with what is under it. Never among a kit's materials.
  */
 export const KEPT: Material = { id: "keep", source: "none", base: 0.2, opacity: 1, steps: [fixed(0, "#000000"), fixed(1, "#ffffff")], shades: shades([0.2, "base"]) };
-export const KEPT_DARKENS: Material = { ...KEPT, multiply: true };
+export const keptAs = (blend: Blend = "normal", opacity = 1): Material => (blend === "normal" && opacity === 1 ? KEPT : { ...KEPT, blend, opacity });
+export const blendOf = (m: Material): Blend => m.blend ?? (m.multiply ? "multiply" : "normal");
 export const isKept = (m: Material) => m.id === KEPT.id;
 
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);

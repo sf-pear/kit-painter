@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from "fflate";
-import { DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } from "./paint/ramp";
+import { blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
@@ -40,25 +40,48 @@ void fragment() {
 	COLOR = vec4(mix(vec3(1.0), keep_colours ? s.rgb : c, s.a * opacity * texture(mask, UV).a), 1.0);
 }
 `;
+const BLEND_SHADER = `shader_type canvas_item;
+// A picture that keeps its own colours, mixed with what is under it by Overlay or Soft light.
+// It reads the screen: put a BackBufferCopy (Copy Mode: Viewport) right before every sprite that uses this.
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest;
+uniform bool soft_light = false;
+uniform float opacity = 1.0;
+uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
+
+void fragment() {
+	vec4 s = texture(TEXTURE, UV);
+	vec3 b = textureLod(screen, SCREEN_UV, 0.0).rgb;
+	vec3 c = s.rgb;
+	vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
+	vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
+	COLOR = vec4(soft_light ? soft : over, s.a * opacity * texture(mask, UV).a);
+}
+`;
 const README = `Kit Painter export
 
 slots/<slot>/<option>-<layer>.png   every drawing, grey + see-through (in colour where its layer keeps colours), all the same size: stack them at 0,0
 ramps/<material>-<colour>.png   256x1 colour ramps
 kit.json   the layers back to front, the slots and their options, the colour lists, the presets
-kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
+kit_ramp.gdshader, kit_ink.gdshader, kit_blend.gdshader   Godot 4 shaders
 
 In kit.json everything has an "id" and a "name". Save ids in your game: they stay the same when something is renamed
 in the app. Names are for people, and the files are named after them, so take a file's name from kit.json.
 "format" is the number of how kit.json is written. It goes up when that changes.
 
 In Godot: one Sprite2D (or TextureRect) per layer in "stack", in that order, each showing the PNG of the option picked
-for its slot: that option's "files", by the layer's id. Give it a ShaderMaterial with kit_ramp.gdshader, or
-kit_ink.gdshader where the layer says "multiply": true. Set "opacity" to the layer's opacity and "ramp" to a ramp of
+for its slot: that option's "files", by the layer's id. Give it a ShaderMaterial with the shader for the layer's "blend":
+  normal                kit_ramp.gdshader
+  multiply              kit_ink.gdshader
+  overlay, soft-light   kit_blend.gdshader, with "soft_light" set to true for soft-light. Put a BackBufferCopy node with
+                        its Copy Mode on Viewport right before each of these sprites, or it won't see what is under it
+All but normal also change your game's background where such a picture is painted outside the character.
+Set "opacity" to the layer's opacity and "ramp" to a ramp of
 its material. Which colour it is follows the layer's "source":
   skin, hair, eyes, brows, beard   the preset's colour of that name
   own                              the preset's "colours", by the layer's id
   none                             it has one look: the material's "ramp"
-  keep                             the picture's own colours: set "keep_colours" to true, and no ramp. It has no material
+  keep                             the picture's own colours: set "keep_colours" to true (kit_blend has no such
+                                   setting: it always does), and no ramp. It has no material
 Otherwise that gives a colour's id. The material's "ramps" has the file for each id, and "lists" has every colour there is to
 pick from: a layer's "list" says which list is its own.
 "materials" also has the steps each ramp was made from. A slot marked "many" can show several of its options at once: one
@@ -77,7 +100,7 @@ turn off "Fix Alpha Border" in the PNGs' import settings; keep it on if the spri
 `;
 
 /** How kit.json is written: goes up when a game that reads it would have to change. */
-const GAME_FORMAT = 2;
+const GAME_FORMAT = 3;
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
 const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -135,6 +158,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     "README.txt": strToU8(README),
     "kit_ramp.gdshader": strToU8(SHADER),
     "kit_ink.gdshader": strToU8(INK_SHADER),
+    "kit_blend.gdshader": strToU8(BLEND_SHADER),
   };
   const folder = unique(doc.parts, (p) => safe(p.name));
   // Kept by drawing. The whole name is compared: "A b" on "C" and "A" on "B c" are both a-b-c.
@@ -180,7 +204,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       const l = p?.layers.find((x) => x.id === id);
       if (!p || !l || l.mask) return [];
       const by = openingOf(doc, l), m = materialOf(doc, l), axis = axisOf(doc, l);
-      return [{ id: l.id, name: l.name, slot: p.id, ...(isKept(m) ? { source: "keep" } : { material: m.id, source: m.source }), ...(axis ? { list: listFor(doc, axis).id } : {}), opacity: m.opacity, multiply: !!m.multiply, ...(by ? { clip: by.layer.id } : {}) }];
+      return [{ id: l.id, name: l.name, slot: p.id, ...(isKept(m) ? { source: "keep" } : { material: m.id, source: m.source }), ...(axis ? { list: listFor(doc, axis).id } : {}), opacity: m.opacity, blend: blendOf(m), ...(by ? { clip: by.layer.id } : {}) }];
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),

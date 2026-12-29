@@ -1,5 +1,8 @@
 /** Writes a layered PSD: 8-bit RGB, layers in groups, as Photoshop, Krita, Unity and Live2D read it. */
-export type PsdLayer = { name: string; pixels: ImageData; box: { x: number; y: number; w: number; h: number }; opacity: number; multiply: boolean; hidden: boolean };
+import type { Blend } from "./paint/blend";
+
+const KEYS: Record<Blend, string> = { normal: "norm", multiply: "mul ", overlay: "over", "soft-light": "sLit" };
+export type PsdLayer = { name: string; pixels: ImageData; box: { x: number; y: number; w: number; h: number }; opacity: number; blend: Blend; hidden: boolean };
 export type PsdGroup = { name: string; layers: PsdLayer[] };
 
 class Bytes {
@@ -56,7 +59,7 @@ export function psd(width: number, height: number, groups: PsdGroup[], merged: I
       pixels.all(c);
     }
     // Bit 2: hidden. Bits 8 and 16: a group's own record, which has no pixels.
-    records.text("8BIM").text(layer?.multiply ? "mul " : "norm").u8(Math.round((layer?.opacity ?? 1) * 255), 0, (layer?.hidden ? 2 : 0) | (section ? 24 : 0), 0);
+    records.text("8BIM").text(KEYS[layer?.blend ?? "normal"]).u8(Math.round((layer?.opacity ?? 1) * 255), 0, (layer?.hidden ? 2 : 0) | (section ? 24 : 0), 0);
     const extra = new Bytes().u32(0).u32(0);
     const ascii = name.replace(/[^\x20-\x7e]/g, "_").slice(0, 255);
     extra.u8(ascii.length).text(ascii);

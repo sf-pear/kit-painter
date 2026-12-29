@@ -1,5 +1,6 @@
 /** Drawings as finished colour pictures: what the shader shows, worked out pixel by pixel for files that go elsewhere. */
-import { isKept, rampOf, type Colours, type Material } from "./paint/ramp";
+import { blended } from "./paint/blend";
+import { blendOf, isKept, rampOf, type Colours, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
 import type { Painting } from "./paint/painting";
 import { axisOf, colourOf, listFor } from "./lists";
@@ -65,10 +66,10 @@ const rampFor = (doc: Doc, key: string, m: Material, colour: string) => {
   const all: Colours = { skin: colour, hair: colour, eyes: colour, brows: colour, beard: colour }, levels = doc.levels?.[key];
   return levelledRamp(rampOf(m, all, colour || undefined), isPlain(levels) ? undefined : levels);
 };
-/** Whether a layer darkens in a colour, not only toward black. Black laid on top does the same as darkening by a grey; a colour needs Multiply. */
+/** Whether a layer needs its blend to look right. Black laid on top does the same as darkening by a grey; anything else does. */
 export function tinted(doc: Doc, layer: Layer): boolean {
   const m = materialOf(doc, layer);
-  if (!m.multiply) return false;
+  if (blendOf(m) === "normal") return false;
   if (isKept(m)) return true;
   const colours = shadesOf(doc, layer).map((s) => s.colour);
   return (colours.length ? colours : [""]).some((c) => {
@@ -82,17 +83,22 @@ export function tinted(doc: Doc, layer: Layer): boolean {
  * The drawing's pixels in colour. `whole`: opacity is in the pixels too, for a file that is simply laid on top.
  * A layer that darkens is then as see-through as it can be: right with Multiply, and nearest to right without it
  * (exactly right where it darkens by a grey). `under`: what it will lie on, to look right on that without Multiply.
+ * Overlay and Soft light can't be told in see-through pixels: without `under` the picture is as it is.
  * `cut`: the opening that cuts it.
  */
 export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string): ImageData {
   // One that keeps its colours is its own ramp: each pixel is looked up in itself.
-  const kept = isKept(m), ramp = rampFor(doc, key, m, colour);
+  const kept = isKept(m), blend = blendOf(m), ramp = rampFor(doc, key, m, colour);
   const data = painting.layer(key).snapshot(), d = data.data, u = under?.data;
   if (cut) { const by = painting.layer(cut).snapshot().data; for (let i = 3; i < d.length; i += 4) d[i] = Math.round((d[i]! * by[i]!) / 255); }
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     const from = kept ? d : ramp, g = kept ? i : d[i]! * 4, r = from[g]!, gr = from[g + 1]!, b = from[g + 2]!;
-    if (whole && m.multiply) {
+    if (whole && u && (blend === "overlay" || blend === "soft-light")) {
+      for (let n = 0; n < 3; n++) d[i + n] = Math.round(blended(blend, u[i + n]! / 255, [r, gr, b][n]! / 255) * 255);
+      // Nothing shows where there is nothing under it.
+      d[i + 3] = Math.round((d[i + 3]! * m.opacity * u[i + 3]!) / 255);
+    } else if (whole && blend === "multiply") {
       const low = Math.min(r, gr, b), k = low < 255 ? 255 / (255 - low) : 0;
       // How much of each colour is left where the most is taken away: none of that one, more of the others.
       for (let n = 0; n < 3; n++) d[i + n] = Math.round(([r, gr, b][n]! - low) * k * (u?.[i + 3] ? u[i + n]! / 255 : 1));
@@ -112,17 +118,17 @@ export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer):
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   for (const { part, layer } of stacked(doc)) {
     if (layer.id === below?.id) break;
-    const m = fadedFor(doc, part, layer, c), colour = shadeNow(doc, layer, c)?.colour ?? "", cut = cutNow(doc, painting, c, layer);
+    const m = fadedFor(doc, part, layer, c), blend = blendOf(m), colour = shadeNow(doc, layer, c)?.colour ?? "", cut = cutNow(doc, painting, c, layer);
     for (const o of wornOf(c, part)) {
       const key = drawingOf(painting, o, layer);
       if (!key) continue;
-      const top = coloured(doc, painting, key, m, colour, !m.multiply, undefined, cut);
-      if (!m.multiply) { ctx.drawImage(canvasOf(top), 0, 0); continue; }
-      // Not the canvas's own "multiply": that also paints where there is nothing underneath.
+      const top = coloured(doc, painting, key, m, colour, blend === "normal", undefined, cut);
+      if (blend === "normal") { ctx.drawImage(canvasOf(top), 0, 0); continue; }
+      // Not the canvas's own blends: they also paint where there is nothing underneath.
       const all = ctx.getImageData(0, 0, painting.w, painting.h), d = all.data, t = top.data;
       for (let i = 0; i < d.length; i += 4) {
         const a = (t[i + 3]! / 255) * m.opacity;
-        if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a * (1 - t[i + n]! / 255)));
+        if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a) + 255 * a * blended(blend, d[i + n]! / 255, t[i + n]! / 255));
       }
       ctx.putImageData(all, 0, 0);
     }

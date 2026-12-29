@@ -4,11 +4,14 @@
  * (the big one and each small preview) and hands the result to that view's own canvas. Each layer is sent to the
  * card only when it changed, so a kit of many slots costs no more per stroke than one.
  */
+import { BLENDS, type Blend } from "./blend";
+
 const VERT = `
 attribute vec2 pos;
 uniform vec4 rect;
 varying vec2 uv;
-void main() { uv = rect.xy + (pos * 0.5 + 0.5) * rect.zw; gl_Position = vec4(pos, 0.0, 1.0); }`;
+varying highp vec2 at;
+void main() { at = pos * 0.5 + 0.5; uv = rect.xy + at * rect.zw; gl_Position = vec4(pos, 0.0, 1.0); }`;
 
 // A layer arrives premultiplied (so shrinking it for a preview never darkens its edges); grey is read back out.
 const FRAG = `
@@ -20,6 +23,10 @@ uniform float opacity;
 uniform sampler2D mask;
 uniform float rest;
 uniform float keep;
+// Overlay and Soft light need to see what is under them: a copy of the picture so far.
+varying highp vec2 at;
+uniform sampler2D under;
+uniform float blend;
 void main() {
   // A crop may reach past the picture's edge (a tall body in a square tile): nothing is there.
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
@@ -30,11 +37,18 @@ void main() {
   vec3 c = keep > 0.5 ? s.rgb / s.a : texture2D(ramp, vec2((grey * 255.0 + 0.5) / 256.0, 0.5)).rgb;
   // An opening cuts the layer: where it isn't painted, only "rest" of the layer is left.
   float a = s.a * opacity * mix(rest, 1.0, texture2D(mask, uv).a);
+  if (blend > 1.5) {
+    vec4 u = texture2D(under, at);
+    vec3 b = u.a > 0.0 ? min(u.rgb / u.a, 1.0) : vec3(0.0);
+    vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
+    vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
+    c = (blend > 2.5 ? soft : over) * u.a;
+  }
   gl_FragColor = vec4(c * a, a);
 }`;
 
-/** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `multiply` darkens what is under it instead of covering it. */
-export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; multiply?: boolean; /** It keeps its own colours: `ramp` isn't used. */ keep?: boolean; /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */ clip?: string | undefined; /** How much of what is cut off is still shown. */ rest?: number };
+/** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `blend`: how it is mixed with what is under it. */
+export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; blend?: Blend; /** It keeps its own colours: `ramp` isn't used. */ keep?: boolean; /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */ clip?: string | undefined; /** How much of what is cut off is still shown. */ rest?: number };
 /** A piece of the picture to show filling the target: left, top, width and height as parts of the whole (0–1). */
 export type Crop = readonly [x: number, y: number, w: number, h: number];
 export type ToneMapper = {
@@ -107,9 +121,12 @@ export function createToneMapper(width: number, height: number): ToneMapper {
     return is;
   };
   texture(1, gl.LINEAR);
+  const under = texture(3, gl.NEAREST);
   gl.uniform1i(gl.getUniformLocation(program, "src"), 0);
   gl.uniform1i(gl.getUniformLocation(program, "ramp"), 1);
   gl.uniform1i(gl.getUniformLocation(program, "mask"), 2);
+  gl.uniform1i(gl.getUniformLocation(program, "under"), 3);
+  const blendAt = gl.getUniformLocation(program, "blend");
   const restAt = gl.getUniformLocation(program, "rest");
   const keepAt = gl.getUniformLocation(program, "keep");
   const opacityAt = gl.getUniformLocation(program, "opacity");
@@ -146,11 +163,20 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const { id, ramp, opacity = 1, multiply, keep, clip, rest = 0 } of stack) {
+      for (const { id, ramp, opacity = 1, blend = "normal", keep, clip, rest = 0 } of stack) {
         const t = layers.get(id);
         if (!t) continue;
-        // Multiply: what is under it times the layer's colour, and no more solid than it was.
-        if (multiply) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+        const mixes = blend === "overlay" || blend === "soft-light";
+        if (mixes) {
+          gl.activeTexture(gl.TEXTURE3);
+          gl.bindTexture(gl.TEXTURE_2D, under);
+          gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
+        }
+        gl.uniform1f(blendAt, mixes ? BLENDS.indexOf(blend) : 0);
+        // On what is under it, and no more solid than that was.
+        if (mixes) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+        // Multiply: what is under it times the layer's colour.
+        else if (blend === "multiply") gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.uniform1f(opacityAt, opacity);
         gl.uniform1f(keepAt, keep ? 1 : 0);

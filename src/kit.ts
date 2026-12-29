@@ -1,4 +1,5 @@
-import { DEFAULT_MATERIALS, GREY, isKept, readMaterials, type Material, type Tone } from "./paint/ramp";
+import { blendOf, DEFAULT_MATERIALS, GREY, isKept, readMaterials, type Material, type Tone } from "./paint/ramp";
+import { isBlend, type Blend } from "./paint/blend";
 import type { MappedLayer } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
@@ -13,7 +14,7 @@ export { hasOwnColour, materialOf } from "./lists";
  * and the layers of all parts are stacked in one order, so a hair's back can sit behind the face. No React here.
  */
 /** `material`: the id of one of the kit's materials. `list`: the colour list its own colour is picked from; absent: the usual one for its material. */
-export type Layer = { id: string; name: string; material: string; list?: string | undefined; /** Its pictures keep their own colours; absent: they are grey and coloured by the material. */ keep?: true | undefined; /** With `keep`: it darkens what is under it instead of covering it. */ darkens?: true | undefined; /** An opening: never shown itself, it cuts the layers clipped to it to where it is painted. */ mask?: true | undefined; /** The id of the opening that cuts it. */ clip?: string | undefined };
+export type Layer = { id: string; name: string; material: string; list?: string | undefined; /** Its pictures keep their own colours; absent: they are grey and coloured by the material. */ keep?: true | undefined; /** With `keep`: how it is mixed with what is under it; absent: it covers it. */ blend?: Blend | undefined; /** With `keep`: how solid it is, 0–1; absent: fully. */ opacity?: number | undefined; /** An opening: never shown itself, it cuts the layers clipped to it to where it is painted. */ mask?: true | undefined; /** The id of the opening that cuts it. */ clip?: string | undefined };
 export type Option = { id: string; name: string };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined };
@@ -30,7 +31,7 @@ export type KitEntry = { id: string; name: string; width: number; height: number
  * The number of what a kit stores (docs/kit-format.md). It goes up when an older app would lose or misread something:
  * that app then says it can't open the kit, instead of keeping only what it knows.
  */
-export const FORMAT = 4;
+export const FORMAT = 5;
 /** Whether a kit, or a kit file, was made by a newer app than this one. */
 export const isNewer = (v: unknown): boolean => isObj(v) && [v["format"], v["kit"], isObj(v["doc"]) ? v["doc"]["format"] : 0].some((n) => typeof n === "number" && n > FORMAT);
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
@@ -182,6 +183,12 @@ export function newKit(width: number, height: number, names: readonly string[], 
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
 /** Saved or opened data as a kit, or nothing when it isn't one. */
+/** A layer's blend and opacity, if they make sense. Format 4 had only `darkens`, which is Multiply. */
+function readBlend(l: Layer & { darkens?: unknown }): Layer {
+  if (l.darkens === undefined && l.blend === undefined && l.opacity === undefined) return l;
+  const { darkens, blend, opacity, ...rest } = l, mix = isBlend(blend) ? blend : darkens === true ? "multiply" : "normal";
+  return { ...rest, ...(mix !== "normal" ? { blend: mix } : {}), ...(typeof opacity === "number" && opacity >= 0 && opacity < 1 ? { opacity } : {}) };
+}
 export function readDoc(v: unknown): Doc | undefined {
   if (!isObj(v) || isNewer(v) || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
   // A kit from before materials were kept in it gets the ones every kit starts with.
@@ -189,7 +196,7 @@ export function readDoc(v: unknown): Doc | undefined {
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
-  ).map((p) => ({ ...p, layers: p.layers.map((l) => (materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" })) }));
+  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" })) }));
   if (!parts.length) return undefined;
   // A cut by an opening that is gone, or that is no opening any more, is no cut.
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));
@@ -292,7 +299,7 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
     return wornOf(c, part).map((option) => {
       const id = pictureKey(option, layer);
-      return { id, ramp: levelledRamp(ramp, doc.levels?.[id]), opacity: m.opacity * fadeOf(c, part), multiply: !!m.multiply, ...(isKept(m) ? { keep: true } : {}), ...(clip ? { clip } : {}) };
+      return { id, ramp: levelledRamp(ramp, doc.levels?.[id]), opacity: m.opacity * fadeOf(c, part), blend: blendOf(m), ...(isKept(m) ? { keep: true } : {}), ...(clip ? { clip } : {}) };
     });
   });
 }

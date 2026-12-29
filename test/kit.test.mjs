@@ -95,9 +95,19 @@ test("a layer that keeps its colours has no colour choice or material, and goes 
   assert.equal(lists.axisOf(kept, l), undefined);
   assert.ok(!lists.axesOf(kept).includes(top.id));
   const shown = kit.stackOf(kept, kept.character, "#c89068").find((x) => x.id.endsWith(top.id));
-  assert.deepEqual([shown.keep, shown.opacity, shown.multiply], [true, 1, false]);
+  assert.deepEqual([shown.keep, shown.opacity, shown.blend], [true, 1, "normal"]);
   assert.ok(kit.stackOf(doc, doc.character, "#c89068").every((x) => !("keep" in x)));
   const read = kit.readDoc(JSON.parse(JSON.stringify(kept)));
   assert.equal(read.parts[1].layers[0].keep, true);
   assert.deepEqual(kit.withKeep(kept, { [top.id]: false }).parts[1].layers[0], { ...top, keep: undefined });
+});
+
+test("a kept layer's blend and opacity are shown and stored, and the old tick box is Multiply", () => {
+  const doc = kit.withKeep(kit.newKit(64, 64, ["Tops"]), {}), top = doc.parts[0].layers[0];
+  const with_ = (more) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, format: 4, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, ...more }] }] })));
+  const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
+  assert.deepEqual(shown(with_({ darkens: true })), ["multiply", 1]);
+  assert.ok(!("darkens" in with_({ darkens: true }).parts[0].layers[0]));
+  assert.deepEqual(shown(with_({ blend: "overlay", opacity: 0.4 })), ["overlay", 0.4]);
+  assert.deepEqual(shown(with_({ blend: "nonsense", opacity: 7 })), ["normal", 1]);
 });

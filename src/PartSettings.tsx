@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { hasOwnColour, listFor, withLayerList, withOwnList } from "./lists";
 import { materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { Fragment } from "react";
+import { LayerBlend } from "./LayerBlend";
 import { LayersIcon, SlidersIcon } from "./icons";
 import { COPY, materialAbout, materialName } from "./copy";
 
@@ -125,10 +126,7 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
             </label>
           )}
           {!l.mask && l.keep && (
-            <label className="check">
-              <input type="checkbox" checked={!!l.darkens} onChange={(e) => editLayer(l.id, { darkens: e.target.checked || undefined })} />
-              {COPY.darkens}
-            </label>
+            <LayerBlend layer={l} change={(patch) => editLayer(l.id, patch)} />
           )}
           {!l.mask && hasOwnColour(doc, l) && (
             <label className="row two">

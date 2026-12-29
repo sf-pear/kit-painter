@@ -1,4 +1,5 @@
 import type { Painting } from "./paint/painting";
+import { blendOf } from "./paint/ramp";
 import { wornOf, type Doc } from "./kit";
 import { coloured, cutNow, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, stacked } from "./bake";
 import { psd, type PsdGroup } from "./psd";
@@ -18,7 +19,7 @@ export function exportPsd(doc: Doc, painting: Painting) {
       if (!key) return [];
       const on = worn.some((w) => w.id === o.id);
       const name = once(o.name.toLowerCase().startsWith(part.name.toLowerCase()) ? `${o.name}${many ? ` ${layer.name}` : ""}` : `${label} ${o.name}`);
-      return [{ name, pixels: coloured(doc, painting, key, m, colour, false, undefined, cut), box: painting.layer(key).bounds()!, opacity: m.opacity, multiply: !!m.multiply, hidden: !on }];
+      return [{ name, pixels: coloured(doc, painting, key, m, colour, false, undefined, cut), box: painting.layer(key).bounds()!, opacity: m.opacity, blend: blendOf(m), hidden: !on }];
     });
     if (layers.length) groups.push({ name: once(label), layers });
   }

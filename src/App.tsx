@@ -14,7 +14,7 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
-import { BrushIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { BrushIcon, EraserIcon, FitIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -532,7 +532,7 @@ export function App() {
   );
 
   return (
-    <div className={`app ${mode}`}>
+    <div className={`app ${mode}${mode === "draw" && !tonesOpen ? " narrow" : ""}`}>
       <header className="top">
         <strong>{COPY.app}</strong>
         <div className="pill">
@@ -647,17 +647,20 @@ export function App() {
       </main>
 
       {mode === "draw" ? (
-        <aside className="side">
-          <button className="heading fold" aria-expanded={tonesOpen} onClick={() => setTonesOpen(!tonesOpen)}>
-            <span>{COPY.tones}</span><span>{tonesOpen ? "▾" : "▸"}</span>
-          </button>
-          {!tonesOpen && (
-            <div className="swatches">
+        <aside className={tonesOpen ? "side" : "side strip"}>
+          {tonesOpen ? (
+            <button className="heading fold" aria-expanded onClick={() => setTonesOpen(false)}>
+              <span>{COPY.tones}</span><span title={COPY.hideTones}>▸</span>
+            </button>
+          ) : (
+            <>
+              <button className="square" title={COPY.showTones} aria-label={COPY.showTones} aria-expanded={false} onClick={() => setTonesOpen(true)}>◂</button>
               {doc.tones.map((t) => (
                 <ColourDot key={t.id} label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} selected={t.id === tone.id} onSelect={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
               ))}
               <button className="dot plus" title={COPY.addTone} aria-label={COPY.addTone} onClick={addTone}>+</button>
-            </div>
+              <button className="square" title={COPY.openCompare} aria-label={COPY.openCompare} onClick={openCompare}><GridIcon /></button>
+            </>
           )}
           {tonesOpen && (
             <>
@@ -675,7 +678,7 @@ export function App() {
           <button className="small" disabled={doc.tones.length < 2} onClick={removeTone}>{COPY.deleteTone(tone.name)}</button>
             </>
           )}
-          <button onClick={openCompare}>{COPY.openCompare}</button>
+          {tonesOpen && <button onClick={openCompare}>{COPY.openCompare}</button>}
         </aside>
       ) : (
         <aside className="side">

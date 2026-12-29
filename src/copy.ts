@@ -63,6 +63,8 @@ export const COPY = {
   saveGrey: "Save grey",
   grey: (layer: string) => `Grey · ${layer}`,
   tones: "Skin tones",
+  showTones: "Show skin tones",
+  hideTones: "Hide skin tones",
   addTone: "Add tone",
   toneColour: (tone: string) => `${tone} colour`,
   deleteTone: (tone: string) => `Delete ${tone}`,

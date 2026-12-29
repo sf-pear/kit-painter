@@ -192,3 +192,6 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 6px; }
 .tiles .option { width: auto; }
 .tiles .option canvas, .tiles .option .empty { width: 100%; height: auto; aspect-ratio: 1; }
+/* Skin tones folded away: a slim strip of colour circles down the edge, the canvas takes the room. */
+.app.draw.narrow { grid-template-columns: 224px 1fr 52px; }
+.side.strip { align-items: center; padding: 10px 0; gap: 10px; overflow-x: hidden; }

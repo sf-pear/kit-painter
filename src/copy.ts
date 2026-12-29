@@ -17,6 +17,8 @@ export const COPY = {
   soft: "Soft edge",
   strength: "Strength",
   shade: "Shade",
+  hidePart: (part: string) => `Hide ${part} while drawing`,
+  showPart: (part: string) => `Show ${part}`,
   zoomIn: "Zoom in",
   zoomOut: "Zoom out",
   madeBy: "Made by",

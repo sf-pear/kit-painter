@@ -14,7 +14,7 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
-import { BrushIcon, DiceIcon, EraserIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { BrushIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -71,8 +71,10 @@ export function App() {
   /** The small canvases: grid cells ("cell:<column>:<tone>") and option thumbnails ("option:<id>"). */
   const smalls = useRef(new Map<string, HTMLCanvasElement>());
   const small = (key: string) => (el: HTMLCanvasElement | null) => { if (el) smalls.current.set(key, el); else smalls.current.delete(key); };
-  const now = useRef({ doc, tool, drawnId, view, greyView, flash });
-  now.current = { doc, tool, drawnId, view, greyView, flash };
+  /** Categories hidden from the drawing canvas while you work: only a view, the character still wears them. */
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const now = useRef({ doc, tool, drawnId, view, greyView, flash, hidden, mode });
+  now.current = { doc, tool, drawnId, view, greyView, flash, hidden, mode };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
@@ -128,7 +130,8 @@ export function App() {
       const drawnKey = drawn && pictureKey(drawn, l);
       if (main.current) {
         mapper.render(
-          stackOf(d, c, skinOf(d, c)).map((x) => ({
+          stackOf(d, c, skinOf(d, c)).filter((x) => now.current.mode !== "draw" || !d.parts.some((q) => now.current.hidden.has(q.id) && q.layers.some((y) => x.id.endsWith(`:${y.id}`))))
+          .map((x) => ({
             ...x,
             ...(now.current.greyView ? { ramp: GREY } : {}),
             ...(now.current.flash && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
@@ -161,7 +164,7 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash, hidden]);
 
   /** The view that fills the pictures with what is being compared (a part's drawings, the hair, the irises). */
   const focusOn = useCallback((d: Doc, compare: string): View => {
@@ -622,7 +625,15 @@ export function App() {
           <div className="dock">
             <div className="cats">
               {doc.parts.map((p) => (
-                <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}><span>{p.name}</span><span className="count">{p.options.length}</span></button>
+                <div className="cat" key={p.id}>
+                  <button className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>
+                    <span className="names"><span>{p.name}</span><span className="on">{wornOf(character, p).map((o) => o.name).join(", ") || COPY.none}</span></span>
+                    <span className="count">{p.options.length}</span>
+                  </button>
+                  <button className="bare" aria-pressed={hidden.has(p.id)} disabled={!wornOf(character, p).length} title={hidden.has(p.id) ? COPY.showPart(p.name) : COPY.hidePart(p.name)} aria-label={hidden.has(p.id) ? COPY.showPart(p.name) : COPY.hidePart(p.name)} onClick={() => setHidden((h) => { const n = new Set(h); if (!n.delete(p.id)) n.add(p.id); return n; })}>
+                    {hidden.has(p.id) ? <EyeOffIcon /> : <EyeIcon />}
+                  </button>
+                </div>
               ))}
               <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
             </div>
@@ -678,6 +689,7 @@ export function App() {
                 <ColourDot key={t.id} label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} selected={t.id === tone.id} onSelect={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
               ))}
               <button className="dot plus" title={COPY.addTone} aria-label={COPY.addTone} onClick={addTone}>+</button>
+              <button className="square" title={COPY.deleteTone(tone.name)} aria-label={COPY.deleteTone(tone.name)} disabled={doc.tones.length < 2} onClick={removeTone}><TrashIcon /></button>
               <button className="square" title={COPY.openCompare} aria-label={COPY.openCompare} onClick={openCompare}><GridIcon /></button>
             </>
           )}
@@ -694,10 +706,10 @@ export function App() {
             ))}
             <button className="option add" onClick={addTone}><span className="empty">+</span><span>{COPY.addTone}</span></button>
           </div>
-          <button className="small" disabled={doc.tones.length < 2} onClick={removeTone}>{COPY.deleteTone(tone.name)}</button>
+          <button className="small withicon" disabled={doc.tones.length < 2} onClick={removeTone}><TrashIcon /><span>{COPY.deleteTone(tone.name)}</span></button>
             </>
           )}
-          {tonesOpen && <button onClick={openCompare}>{COPY.openCompare}</button>}
+          {tonesOpen && <button className="withicon" onClick={openCompare}><GridIcon /><span>{COPY.openCompare}</span></button>}
         </aside>
       ) : (
         <aside className="side">

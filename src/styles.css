@@ -240,3 +240,16 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 ::-webkit-scrollbar-button { display: none; }
 .cats button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #3a3a42; color: #b9b6c0; font-size: 11px; text-align: center; }
+/* A category's row: what it is, what the character has on from it, how many it holds, and an eye to hide it while drawing. */
+.cats { width: 196px; }
+.cat { display: flex; flex: none; align-items: center; gap: 2px; }
+.cat > .small { flex: 1; min-width: 0; height: auto; padding: 4px 8px; }
+.cat .names { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.cat .names span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat .on { font-size: 11px; color: #8a8890; }
+.cat .bare[aria-pressed="true"] { color: #e7a35c; }
+.cat .bare:disabled { opacity: 0.3; }
+.dock { height: 210px; }
+.withicon { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.dock { flex: none; }
+.cats { width: 180px; }

@@ -46,11 +46,64 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 
 ## Built
 
-On `main`: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, dodge and burn, and Liquify (features 1 and 2 below).
+On `main`: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, dodge and burn, Liquify, and eyes in parts (described below).
 
-## Next: three features, in this order
+## Next: the character builder, in steps
 
-Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only change the greys of a drawing, so kits and exports stay as they are. Feature 3 changes what a kit can hold.
+The aim: draw a slot once, see it on many characters while you draw, and let a game make endless characters that all look right.
+
+**True for every step**
+- Kits you have open and look the same as before. New things start at "as it was drawn".
+- A step is done when its Godot export matches the app. The other exports either show it or say what they leave out.
+- Rules live in the kit's data, never in a screen, so Pixel Forge and a game can follow the same ones. New panels are files of their own.
+- Code moves, colours and fades what is painted. It never adds drawing: no shadows or marks made by code.
+- One step at a time, each tried before the next.
+
+### Step 1. Colour lists
+- The kit has its own lists: skin, hair, eyes, eyeball, pupil, and one for each accessory or clothing slot. Add, change, name, delete.
+- Draw's right panel shows the list for what is being painted. Skin is always one tap away.
+- Eyebrows and beard use the hair list, and match the hair until changed.
+- Build, Random and Compare use the lists. Exports carry the listed colours and nothing else.
+- New kits start with three per list. Older kits keep the colours they were offered and the ones their characters wear.
+- The pupil and its shine become one slot with two layers, in new kits and the starter kit.
+- `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
+
+### Step 2. The builder in the side panel
+- The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
+- "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
+- The left side keeps only the brush.
+- The panel folds away, so an iPad has room to paint.
+- To settle by trying it: whether the Equipped list is still needed beside it, and whether Build stays as a view of its own.
+
+### Step 3. Test characters
+- Four characters along the bottom that follow every stroke. Random rolls them again, Keep holds one, a tap puts one on the canvas.
+- Saved characters (presets) are picked from there too.
+
+### Step 4. Face sliders
+- Eyes: height, spacing, size. Eyebrows: height, spacing. Nose: height, size. Mouth: height, size. Ears: height, size.
+- The middle of a slider is the face as it was drawn. Its ends are the kit's limits, set by dragging on the face guide, so no slider can leave what looks normal for that style.
+- Everything under the Eyes heading moves as one, the opening with it. Spacing moves the two eyes apart or together, so a slot must know it is a pair.
+- Only moving and scaling. Changing the shape of a jaw would need bending the picture: not in this step.
+- The slot being painted is shown where it was drawn, so a stroke always lands where the pen is.
+- Ageing and freckles have their strength slider already. They join the same list.
+- To find out: how far an eyelid's painted skin can move before its edge shows on the face.
+
+### Step 5. Random characters with rules
+- **Odds:** each slot and option can be common, rare or never.
+- **Sliders:** most characters land near the middle, few near the limits.
+- **Matches:** eyebrows and beard follow the hair, as now. Pairs that must not meet can be ruled out.
+- **Locks:** keep some things and roll the rest.
+- **A number for each character:** the same number and the same kit give the same character, in the app and in the game.
+- Each slot can say what a player may do with it: choose at the start, change any time, or never take off again (a scar, a tattoo).
+
+### Step 6. The game side
+- **Godot:** a ready scene and script beside the pictures: set an option, a colour, a strength or a slider, or make a character from a number. Today the export gives the pictures, ramps, shaders and `kit.json`, and the game's maker writes the rest.
+- **PNG, Ren'Py, Picrew, PSD:** colours are baked in. Sliders and strength would be baked as one character has them.
+- **Spine:** slots, options and places map well to its slots, skins and attachments, and its editor imports a skeleton as JSON. Colours would be baked, since our ramps need our own shader. Needs a trial with the real program before it is promised.
+
+**After these:** "Try it", a view that shows only what a player could change; then the same builder in Pixel Forge, for pixel kits too.
+
+## The first three features, all built
 
 ### 1. Dodge and burn (built)
 
@@ -127,7 +180,7 @@ Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only cha
 
 **Decided**
 - Lids stay painted in skin, above the eyeball. Lashes are part of the painted lids; Eyelashes is for extra ones.
-- No Lid shadow layer from the start.
+- No lid shadow layer, and none made by code: a shadow on the eye is painted.
 - Kits from before are not converted. They look and export as they did.
 
 **Exports**
@@ -164,7 +217,7 @@ Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only cha
 - Stabiliser, pressure to opacity, more undo steps.
 
 **What a player may change in the game**
-- Each category carries a label the export passes on; the game enforces it. For example: set at creation (eye shape), can change (hairstyle, earrings, beard), permanent once gained (scars earned in play, tattoos).
+- Now part of step 5. Examples: set at creation (eye shape), can change (hairstyle, earrings, beard), permanent once gained (scars earned in play, tattoos).
 - A glamour: a second saved look for the same character, with its own rules about what it may hide or change.
 
 **Brush engine**

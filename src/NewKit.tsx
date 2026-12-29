@@ -33,10 +33,12 @@ function Sides({ width, height, set }: { width: string; height: string; set: (w:
  * A new kit: how much of the character is drawn (a bust, half or the whole body, or a size of your own) and the
  * categories it starts with. Shown by itself the first time the app is opened.
  */
-export function NewKit({ first, create, importKit, close }: {
+export function NewKit({ first, create, readyMade, importKit, close }: {
   /** Nothing has been made here yet: this is the welcome. */
   first: boolean;
   create: (doc: Doc) => void;
+  /** Opens the kit of drawings that comes with the app. */
+  readyMade: () => void;
   importKit: () => void;
   close: () => void;
 }) {
@@ -51,6 +53,10 @@ export function NewKit({ first, create, importKit, close }: {
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <form className="window wide" role="dialog" aria-label={COPY.newKit} onSubmit={(e) => { e.preventDefault(); if (ok) create(newKit(w, h, parts, name.trim())); }}>
         <div className="heading"><span>{first ? COPY.welcome : COPY.newKit}</span><button type="button" className="small" onClick={close}>{first ? COPY.skip : COPY.cancel}</button></div>
+        <button type="button" className="canvascard" onClick={readyMade}>
+          <strong>{COPY.readyMade}</strong>
+          <span>{COPY.readyMadeAbout}</span>
+        </button>
         <label className="row two">
           <span>{COPY.kitName}</span>
           <input type="text" autoFocus={!first} value={name} placeholder={COPY.unnamedKit} onChange={(e) => setName(e.target.value)} />

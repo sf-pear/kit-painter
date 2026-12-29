@@ -23,6 +23,7 @@ import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { COPY, shadeWord } from "./copy";
+import { readStarterKit } from "./starter";
 import { exportForGodot } from "./export";
 import { exportPicrew, exportPngs, exportRenpy } from "./export-images";
 import { exportPsd } from "./export-psd";
@@ -955,8 +956,15 @@ export function App() {
     if (!file) return;
     const kit = readKitFile(await file.text());
     if (!kit) { await ask.tell(COPY.notAKit); return; }
-    // Kept beside the kits already here: an import never takes the place of anything.
     if (!kit.doc.name) kit.doc.name = nameFromFile(file.name);
+    await addKit(kit);
+  };
+  const openStarter = async () => {
+    const kit = await readStarterKit();
+    if (kit) await addKit(kit); else await ask.tell(COPY.readyMadeFailed);
+  };
+  /** Kept beside the kits already here, and opened: an import never takes the place of anything. */
+  const addKit = async (kit: KitFile) => {
     const entry = await keepKitFile(kit);
     setKits((list) => [...list, entry]);
     await switchKit(entry.id);
@@ -1378,7 +1386,7 @@ export function App() {
           </div>
         </div>
       )}
-      {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}
+      {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} readyMade={() => void openStarter()} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
       {adding && <NewPart doc={doc} add={addPart} close={() => setAdding(false)} />}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}

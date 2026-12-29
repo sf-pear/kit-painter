@@ -5,8 +5,8 @@
 import { strToU8, zipSync } from "fflate";
 import { pngOf } from "./paint/surface";
 import type { Painting } from "./paint/painting";
-import { materialOf, wornOf, type Doc, type Layer, type Part } from "./kit";
-import { bytes, canvasOf, coloured, drawingOf, fileNames, shadeNow, shadesOf, stacked, type Shade } from "./bake";
+import { materialOf, wearingOnly, wornOf, type Character, type Doc, type Layer, type Part } from "./kit";
+import { bytes, canvasOf, coloured, drawingOf, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Shade } from "./bake";
 import { download } from "./App";
 
 type Files = Record<string, Uint8Array>;
@@ -39,9 +39,9 @@ export async function exportPngs(doc: Doc, painting: Painting) {
 
 <part>/<option>_<layer>_<colour>.png   the layer is left out where the part has only one, the colour where it never changes
 Every picture is ${painting.w} x ${painting.h}: stack them at 0,0 with nothing moved.
-
+${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Set the ones marked Multiply below to that blend mode: they darken what is under them in a colour.\n" : ""}
 Order, back to front:
-${stacked(doc).map(({ part, layer }) => `  ${partName(part)}${part.layers.length > 1 ? ` (${naming(part.layers, "-")(layer)})` : ""}`).join("\n")}
+${stacked(doc).map(({ part, layer }) => `  ${partName(part)}${part.layers.length > 1 ? ` (${naming(part.layers, "-")(layer)})` : ""}${tinted(doc, layer) ? "   Multiply" : ""}`).join("\n")}
 `);
   zipped(files, `${kitName(doc)}-png.zip`);
 }
@@ -105,16 +105,19 @@ export async function exportRenpy(doc: Doc, painting: Painting) {
     if (!found.length) continue;
     all.push(...found.map((f) => `${group}_${f.attribute}`));
     lines.push("");
+    // Darkens in a colour, which only Ren'Py's own Multiply shows right.
+    const blend = tinted(doc, layer) ? 'blend "multiply"' : undefined, inside = blend ? [`            ${blend}`] : [];
     if (part.many) {
       // Several at once: attributes outside any group don't take each other's place.
-      for (const f of found) lines.push(`    attribute ${group}_${f.attribute}${f.worn ? " default" : ""}:`, `        "${f.image}"`);
+      for (const f of found) lines.push(`    attribute ${group}_${f.attribute}${f.worn ? " default" : ""}:`, `        "${f.image}"`, ...(blend ? [`        ${blend}`] : []));
     } else if (oneLook) {
       // The same picture for every colour of the layer it goes with.
       lines.push(`    group ${group} prefix ${group}:`);
-      for (const f of found) lines.push(`        attribute ${f.attribute}${f.worn ? " default" : ""}:`, `            "${f.image}"`);
+      for (const f of found) lines.push(`        attribute ${f.attribute}${f.worn ? " default" : ""}:`, `            "${f.image}"`, ...inside);
     } else {
       const on = found.find((f) => f.worn);
-      lines.push(`    group ${group} auto${variant ? ` variant ${variant}` : ""} prefix ${group}${on ? `:` : ""}`);
+      lines.push(`    group ${group} auto${variant ? ` variant ${variant}` : ""} prefix ${group}${on || blend ? `:` : ""}`);
+      if (blend) lines.push(`        ${blend}`);
       if (on) lines.push(`        attribute ${on.attribute} default`);
     }
   }
@@ -137,6 +140,17 @@ ${names.map((n) => `#   ${n}`).join("\n")}
 
 /** Picrew's canvases, square and tall, and twice their size, which it advises. */
 const PICREW = [[600, 600], [540, 960]] as const;
+/** The character on the canvas, in one of the colours a part is had in. */
+function inShade(doc: Doc, leader: Layer, s: Shade): Character {
+  const c = doc.character;
+  switch (materialOf(doc, leader).source) {
+    case "skin": return { ...c, toneId: doc.tones[shadesOf(doc, leader).findIndex((x) => x.name === s.name)]!.id };
+    case "hair": return { ...c, hair: s.colour, brows: c.brows ?? c.hair };
+    case "eyes": return { ...c, eyes: s.colour };
+    case "brows": return { ...c, brows: s.colour };
+    default: return { ...c, colours: { ...c.colours, [leader.id]: s.colour } };
+  }
+}
 /** Folders by part, layer and colour, files by item number: what Picrew's bulk upload takes one colour of one layer at a time. */
 export async function exportPicrew(doc: Doc, painting: Painting) {
   const files: Files = {}, W = painting.w, H = painting.h;
@@ -151,17 +165,20 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
     for (const l of p.layers) for (const [n, o] of p.options.entries()) {
       const key = drawingOf(painting, o, l);
       if (!key) continue;
+      // Picrew only lays pictures on top: one that darkens in a colour is made for what the character has under it.
+      const mixes = tinted(doc, l);
       const follows = !!leader && axisOf(doc, l) === axisOf(doc, leader);
       let same: Uint8Array | undefined;
       for (const s of shades) {
         // A layer that doesn't change with the part's colours is still wanted under each of them.
-        if (follows || !same) {
+        if (follows || mixes || !same) {
+          const on = wearingOnly(s && leader ? inShade(doc, leader, s) : doc.character, p, o.id);
           const c = document.createElement("canvas");
           c.width = w;
           c.height = h;
           const ctx = c.getContext("2d")!;
           ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(canvasOf(coloured(doc, painting, key, materialOf(doc, l), (follows ? s : shadeNow(doc, l))?.colour ?? "", true)), (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
+          ctx.drawImage(canvasOf(coloured(doc, painting, key, materialOf(doc, l), (follows ? s : shadeNow(doc, l))?.colour ?? "", true, mixes ? flat(doc, painting, on, l) : undefined)), (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
           same = await bytes(await pngOf(c));
         }
         files[`${folder}/${layerName(l)}/${s?.name ?? "one-colour"}/${n + 1}.png`] = same;
@@ -175,8 +192,8 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
 For each part, make the items, layers and colours in Picrew first. Then in Bulk upload pick a layer and a colour
 and drop the pictures of that folder. A layer that never changes colour is repeated under every colour.
 
-Layers, back to front:
-${stacked(doc).map(({ part, layer }) => `  ${partNames[doc.parts.indexOf(part)]} / ${naming(part.layers, "-")(layer)}`).join("\n")}
+${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * darken what is under them in a colour, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other parts they do not match the app.\n\n" : ""}Layers, back to front:
+${stacked(doc).map(({ part, layer }) => `  ${partNames[doc.parts.indexOf(part)]} / ${naming(part.layers, "-")(layer)}${tinted(doc, layer) ? " *" : ""}`).join("\n")}
 
 Item numbers:${list.join("\n")}
 `);

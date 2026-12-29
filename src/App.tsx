@@ -694,6 +694,36 @@ export function App() {
   /** Mirror: what is drawn on one side of the middle line is drawn on the other too. The line is the face guide's middle when a guide is on, else the canvas's. */
   const [mirror, setMirror] = useState(false);
   const mirrorAt = doc.guide?.on ? placeGuide(doc.guide, doc.width, doc.height).cx : 0.5;
+
+  // ----- the brush's outline: a circle where the pointer is, as big as what it paints (and its mirror image) -----
+  const rings = useRef<(HTMLDivElement | null)[]>([]);
+  /** Where the pointer is on the screen, and how big the brush is there; nothing when it is off the canvas. */
+  const ringAt = useRef<{ clientX: number; clientY: number; p: number } | null>(null);
+  const showRing = () => {
+    const spot = ringAt.current, el = main.current, on = !!spot && !!el && mode === "draw" && !!target && !lasso && !moving;
+    let across = 0;
+    if (on) {
+      const [x, y] = at(spot), d = Math.max(1, tool.size * (0.15 + 0.85 * spot.p));
+      across = (d / painting.w) * el.getBoundingClientRect().width;
+      rings.current.forEach((ring, i) => {
+        if (!ring) return;
+        ring.style.left = `${((i ? 2 * mirrorAt * painting.w - x : x) / painting.w) * 100}%`;
+        ring.style.top = `${(y / painting.h) * 100}%`;
+        ring.style.width = `${(d / painting.w) * 100}%`;
+      });
+    }
+    // Too small a circle to find: the crosshair stays.
+    const seen = across >= 10;
+    for (const ring of rings.current) if (ring) ring.style.display = seen ? "block" : "none";
+    if (el) el.style.cursor = seen ? "none" : "";
+  };
+  /** A finger only has an outline while it paints; a mouse, and a pen that can hover, always do. */
+  const followRing = (e: ReactPointerEvent) => {
+    const painting = drawing.current?.pointer === e.pointerId;
+    ringAt.current = e.type === "pointerleave" || (e.pointerType === "touch" && !painting) ? null : { clientX: e.clientX, clientY: e.clientY, p: painting ? pressure(e) : 1 };
+    showRing();
+  };
+  useEffect(showRing);
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
@@ -706,7 +736,9 @@ export function App() {
       return;
     }
     // The shade picked is the one shown: with levels on, the grey under it is another.
-    const { use, size, soft, shade } = now.current.tool;
+    const { use: chosen, size, soft, shade } = now.current.tool;
+    // Alt held: dodge burns and burn dodges.
+    const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
     if (use === "lasso" || use === "move") return;
     const brush: Brush = { kind: use, size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
     const [x, y] = at(e), p = pressure(e);
@@ -844,6 +876,8 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (windowOpenNow.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const k = e.key.toLowerCase();
+      // Alt swaps dodge and burn: it shouldn't open the browser's menu too.
+      if (k === "alt") { if (strengthOf(now.current.tool.use) === "retouch") e.preventDefault(); return; }
       if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if ((e.metaKey || e.ctrlKey) && k === "y") { e.preventDefault(); redo(); }
       else if (k === "b") choose("paint");
@@ -1105,8 +1139,8 @@ export function App() {
           <div className="toolrow">
             <button className="square" title={`${COPY.brush} (B)`} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
             <button className="square" title={`${COPY.eraser} (E)`} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
-            <button className="square" title={`${COPY.dodge} (O)`} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
-            <button className="square" title={`${COPY.burn} (Shift+O)`} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
+            <button className="square" title={COPY.altFor(COPY.dodge, "O", COPY.burn)} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
+            <button className="square" title={COPY.altFor(COPY.burn, "Shift+O", COPY.dodge)} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
             <button className="square" title={`${COPY.liquify} (W)`} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
@@ -1170,10 +1204,11 @@ export function App() {
             className={`painting${moving ? " moving" : ""}`}
             width={W}
             height={H}
-            onPointerDown={down}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
+            onPointerDown={(e) => { down(e); followRing(e); }}
+            onPointerMove={(e) => { move(e); followRing(e); }}
+            onPointerUp={(e) => { up(e); followRing(e); }}
+            onPointerCancel={(e) => { up(e); followRing(e); }}
+            onPointerLeave={followRing}
             // A mouse's right button opens the menu. A finger or pen held still is drawing, never a menu.
             onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; if (mode === "draw" && by !== "touch" && by !== "pen") openCtx(e, "canvas"); else e.preventDefault(); }}
           />
@@ -1185,6 +1220,7 @@ export function App() {
               <polygon points={loop.map(([x, y]) => `${x},${y}`).join(" ")} />
             </svg>
           )}
+          {mode === "draw" && [0, ...(mirror ? [1] : [])].map((i) => <div key={i} className="brushring" style={{ "--z": zoom.z } as CSSProperties} ref={(el) => { rings.current[i] = el; }} />)}
           {mode === "draw" && mirror && <div className="mirrorline" style={{ left: `${mirrorAt * 100}%` }} />}
           {mode === "draw" && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
           </div>

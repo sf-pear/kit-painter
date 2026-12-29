@@ -479,3 +479,5 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .veil.dropping { pointer-events: none; font-size: 18px; border: 3px dashed #d9d6e0; }
 .tuneview > * { flex: none; }
 .tuneview > .about { margin: 0; }
+/* The brush's outline: white in black, so it shows on any colour, and as thin at any zoom. */
+.brushring { display: none; position: absolute; box-sizing: border-box; aspect-ratio: 1; transform: translate(-50%, -50%); border: calc(1px / var(--z)) solid #fff; border-radius: 50%; box-shadow: 0 0 0 calc(1px / var(--z)) rgb(0 0 0 / 0.7), inset 0 0 0 calc(1px / var(--z)) rgb(0 0 0 / 0.35); pointer-events: none; }

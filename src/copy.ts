@@ -9,6 +9,7 @@ export const COPY = {
   eraser: "Eraser",
   dodge: "Dodge",
   burn: "Burn",
+  altFor: (tool: string, key: string, other: string) => `${tool} (${key}, Alt for ${other})`,
   liquify: "Liquify",
   undo: "Undo",
   redo: "Redo",

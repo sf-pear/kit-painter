@@ -1,7 +1,7 @@
 import { zipSync, strToU8 } from "fflate";
-import { MATERIALS, rampOf, type Colours, type Material } from "./paint/ramp";
+import { MATERIALS, OWN_COLOUR, rampOf, type Colours, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
-import { EYE_COLOURS, HAIR_COLOURS, pickOf, pictureKey, type Doc } from "./kit";
+import { EYE_COLOURS, HAIR_COLOURS, pickOf, pictureKey, wornOf, type Doc } from "./kit";
 import { download } from "./App";
 
 /**
@@ -39,7 +39,8 @@ kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
 In Godot: one Sprite2D (or TextureRect) per layer in kit.json's "stack", in that order, each showing the PNG of
 the option picked for its part. Give it a ShaderMaterial with kit_ramp.gdshader, set "ramp" to the ramp for the
 layer's material (skin, shadow and lips use the skin colour's ramps; hair and eyes their own; plain uses
-plain.png) and "opacity" to the layer's opacity. A layer whose material is "ink" uses kit_ink.gdshader.
+plain.png; a layer with its own colour names its ramp in the stack). A part marked "many" can show several of
+its options at once: one sprite per option worn. A "brows" layer uses the hair ramp of the character's "brows" colour and "opacity" to the layer's opacity. A layer whose material is "ink" uses kit_ink.gdshader.
 `;
 
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
@@ -73,8 +74,11 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   };
   for (const t of doc.tones) for (const m of ["skin", "shadow", "lips"] as const) await ramp(m, t.name, { skin: t.colour });
   const characters = [{ ...doc.character, name: "Current" }, ...doc.saved];
-  for (const hair of new Set([...HAIR_COLOURS, ...characters.map((c) => c.hair)])) await ramp("hair", hair, { hair });
+  for (const hair of new Set([...HAIR_COLOURS, ...characters.flatMap((c) => [c.hair, ...(c.brows ? [c.brows] : [])])])) await ramp("hair", hair, { hair });
   for (const eyes of new Set([...EYE_COLOURS, ...characters.map((c) => c.eyes)])) await ramp("eyes", eyes, { eyes });
+  for (const l of doc.parts.flatMap((p) => p.layers)) {
+    if (l.material === "own") files[`ramps/own-${safe(l.colour ?? OWN_COLOUR)}.png`] = await bytes(await rampPng(rampOf("own", { skin: "", hair: "", eyes: "" }, l.colour)));
+  }
   files["ramps/plain.png"] = await bytes(await rampPng(rampOf("plain", { skin: "", hair: "", eyes: "" })));
 
   const kit = {
@@ -82,12 +86,13 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     stack: doc.stack.flatMap((id) => {
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === id));
       const l = p?.layers.find((x) => x.id === id);
-      return p && l ? [{ part: p.name, layer: l.name, material: l.material, opacity: MATERIALS[l.material].opacity, multiply: !!MATERIALS[l.material].multiply }] : [];
+      return p && l ? [{ part: p.name, layer: l.name, material: l.material, ...(l.material === "own" ? { colour: l.colour ?? OWN_COLOUR, ramp: `own-${safe(l.colour ?? OWN_COLOUR)}.png` } : {}), opacity: MATERIALS[l.material].opacity, multiply: !!MATERIALS[l.material].multiply }] : [];
     }),
     parts: doc.parts.map((p) => ({
       name: p.name,
       folder: safe(p.name),
-      canBeEmpty: !!p.canBeEmpty,
+      canBeEmpty: !!p.canBeEmpty || !!p.many,
+      many: !!p.many,
       options: p.options.map((o) => ({ name: o.name, files: Object.fromEntries(p.layers.map((l) => [l.name, file(o, l, p)])) })),
     })),
     tones: doc.tones.map((t) => ({ name: t.name, colour: t.colour, ramps: safe(t.name) })),
@@ -96,7 +101,8 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       skin: doc.tones.find((t) => t.id === c.toneId)?.name ?? doc.tones[0]!.name,
       hair: c.hair,
       eyes: c.eyes,
-      picks: Object.fromEntries(doc.parts.map((p) => [p.name, pickOf(c, p)?.name ?? null])),
+      brows: c.brows ?? c.hair,
+      picks: Object.fromEntries(doc.parts.map((p) => [p.name, p.many ? wornOf(c, p).map((o) => o.name) : pickOf(c, p)?.name ?? null])),
     })),
   };
   files["kit.json"] = strToU8(JSON.stringify(kit, null, 2));

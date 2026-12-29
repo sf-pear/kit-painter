@@ -8,9 +8,9 @@
  */
 export type Tone = { id: string; name: string; colour: string };
 /** The colours a character is shown in. */
-export type Colours = { skin: string; hair: string; eyes: string };
+export type Colours = { skin: string; hair: string; eyes: string; /** The eyebrows' own colour; absent: the hair's. */ brows?: string | undefined };
 
-export type Material = "skin" | "shadow" | "lips" | "hair" | "eyes" | "plain" | "ink";
+export type Material = "skin" | "shadow" | "lips" | "hair" | "eyes" | "plain" | "ink" | "own" | "brows";
 type MaterialInfo = {
   /** Where on the grey scale (0–1) the picked colour itself sits: the grey to start painting with. */
   base: number;
@@ -32,6 +32,10 @@ export const MATERIALS: Record<Material, MaterialInfo> = {
   plain: { base: 0.84, opacity: 1 },
   /** Ink on the skin (a tattoo): the skin's shading shows through. */
   ink: { base: 0.2, opacity: 0.78, multiply: true },
+  /** A colour of the layer's own (an earring, a hat), the same whatever the skin or hair: shaded like hair. */
+  own: { base: 0.54, opacity: 1 },
+  /** Eyebrows: shaded like hair, in their own colour (the hair's until one is picked). */
+  brows: { base: 0.54, opacity: 1 },
 };
 
 type Rgb = [number, number, number];
@@ -167,15 +171,16 @@ export const GREY = build([[0, [0, 0, 0]], [1, [255, 255, 255]]]);
 // bounded: emptied once it holds 300 ramps (dragging in a colour picker makes one per colour passed)
 const cache = new Map<string, Uint8Array>();
 /** The ramp a material is shown through, for a character's colours. */
-export function rampOf(material: Material, c: Colours): Uint8Array {
+export const OWN_COLOUR = "#b9a063";
+export function rampOf(material: Material, c: Colours, own?: string): Uint8Array {
   if (material === "ink") return GREY;
-  const colour = material === "hair" ? c.hair : material === "eyes" ? c.eyes : material === "plain" ? "" : c.skin;
+  const colour = material === "own" ? own ?? OWN_COLOUR : material === "brows" ? c.brows ?? c.hair : material === "hair" ? c.hair : material === "eyes" ? c.eyes : material === "plain" ? "" : c.skin;
   const key = `${material}:${colour}`;
   let r = cache.get(key);
   if (!r) {
     const base = colour ? hexRgb(colour) : ([0, 0, 0] as Rgb);
     const stops = material === "skin" ? skinRamp(base) : material === "shadow" ? shadowRamp(base) : material === "lips" ? lipRamp(base)
-      : material === "hair" ? hairRamp(base) : material === "eyes" ? irisRamp(base) : PLAIN;
+      : material === "hair" || material === "own" || material === "brows" ? hairRamp(base) : material === "eyes" ? irisRamp(base) : PLAIN;
     if (cache.size >= 300) cache.clear();
     cache.set(key, (r = build(stops)));
   }

@@ -131,3 +131,29 @@ input[type="text"] { height: 32px; min-width: 0; padding: 0 8px; border: 1px sol
 .danger { color: #ff8f8f; border-color: #6b3434; }
 /* Rename and Delete stay in view while the options scroll sideways. */
 .options .stackv { position: sticky; right: 0; padding-left: 8px; background: #232328; align-self: stretch; justify-content: center; }
+/* The option being drawn, where several can be worn. */
+.option.drawing { outline: 2px solid #d9d6e0; outline-offset: -2px; }
+.tabs button.add { border-style: dashed; background: none; }
+.layerrow.coloured { grid-template-columns: 1fr 1fr 40px auto; }
+.layerrow input[type="color"] { width: 40px; height: 32px; padding: 2px; }
+input[aria-invalid="true"] { border-color: #c45555; }
+
+/* ----- skin tones as live pictures; the comparison in its own window ----- */
+.tonecards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tonecards .option { width: auto; }
+.tonecards .option canvas { width: 100%; height: auto; aspect-ratio: 1; }
+.window.compare { width: min(1400px, 100%); height: 100%; overflow: hidden; }
+.comparebar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.comparebar input[type="range"] { width: 160px; }
+.comparegrid { display: grid; gap: 6px; align-content: start; flex: 1; min-height: 0; overflow: auto; touch-action: none; overscroll-behavior: contain; }
+.comparegrid .cell { padding: 0; height: auto; cursor: grab; }
+.comparegrid .cell canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 5px; pointer-events: none; }
+.comparegrid { width: 100%; margin: 0 auto; }
+/* A skin tone's card with its colour as a little ball in the corner: tap it to change the colour. */
+.tonecard { position: relative; display: flex; }
+.tonecard .option { flex: 1; }
+.tonecard .dot { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%; overflow: hidden; background: none; cursor: pointer; box-shadow: 0 1px 4px #0008; appearance: none; -webkit-appearance: none; }
+.tonecard .dot::-webkit-color-swatch-wrapper { padding: 0; }
+.tonecard .dot::-webkit-color-swatch { border: 0; border-radius: 50%; }
+.tonecard .dot::-moz-color-swatch { border: 0; border-radius: 50%; }
+.tonecards .option.add .empty { width: 100%; height: auto; aspect-ratio: 1; }

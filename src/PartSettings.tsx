@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { MATERIALS, type Material } from "./paint/ramp";
+import { MATERIALS, OWN_COLOUR, type Material } from "./paint/ramp";
 import { pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { COPY, MATERIAL_NAMES } from "./copy";
 
@@ -72,17 +72,22 @@ export function PartSettings({ doc, part, setDoc, forget, close }: {
           <input type="text" value={part.name} onChange={(e) => edit((p) => ({ ...p, name: e.target.value }))} />
         </label>
         <label className="check">
-          <input type="checkbox" checked={!!part.canBeEmpty} onChange={(e) => edit((p) => ({ ...p, canBeEmpty: e.target.checked || undefined }))} />
+          <input type="checkbox" checked={!!part.many || !!part.canBeEmpty} disabled={!!part.many} onChange={(e) => edit((p) => ({ ...p, canBeEmpty: e.target.checked || undefined }))} />
           {COPY.canBeEmpty}
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={!!part.many} onChange={(e) => edit((p) => ({ ...p, many: e.target.checked || undefined }))} />
+          {COPY.many}
         </label>
 
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (
-          <div className="layerrow" key={l.id}>
+          <div className={`layerrow${l.material === "own" ? " coloured" : ""}`} key={l.id}>
             <input type="text" aria-label={COPY.name} value={l.name} onChange={(e) => editLayer(l.id, { name: e.target.value })} />
             <select aria-label={COPY.material} value={l.material} onChange={(e) => editLayer(l.id, { material: e.target.value as Material })}>
               {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIAL_NAMES[m]}</option>)}
             </select>
+            {l.material === "own" && <input type="color" aria-label={COPY.layerColour} title={COPY.layerColour} value={l.colour ?? OWN_COLOUR} onChange={(e) => editLayer(l.id, { colour: e.target.value })} />}
             <button className="small" disabled={part.layers.length < 2} onClick={() => deleteLayer(l)}>{COPY.remove}</button>
           </div>
         ))}

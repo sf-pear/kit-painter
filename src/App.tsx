@@ -5,13 +5,15 @@ import type { Brush } from "./paint/surface";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
-  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, START, USUAL_PARTS, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
-  randomCharacter, readDoc, readKitFile, skinOf, stackOf, withPick,
-  type Character, type Doc, type KitFile, type Layer, type Option, type Part,
+  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, START, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
+  randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
+  type Character, type Doc, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
 import { COPY } from "./copy";
 import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
+import { NewPart } from "./NewPart";
+import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
 export const SIZE = 768;
@@ -43,22 +45,28 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [comparing, setComparing] = useState(false);
+  const [view, setView] = useState<View>(WHOLE);
+  /** Of a part worn several at once: the option being drawn. */
+  const [drawnId, setDrawnId] = useState<string>();
 
   const main = useRef<HTMLCanvasElement>(null);
   const grey = useRef<HTMLCanvasElement>(null);
   /** The small canvases: grid cells ("cell:<column>:<tone>") and option thumbnails ("option:<id>"). */
   const smalls = useRef(new Map<string, HTMLCanvasElement>());
   const small = (key: string) => (el: HTMLCanvasElement | null) => { if (el) smalls.current.set(key, el); else smalls.current.delete(key); };
-  const now = useRef({ doc, tool });
-  now.current = { doc, tool };
+  const now = useRef({ doc, tool, drawnId, view });
+  now.current = { doc, tool, drawnId, view };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
   const character = doc.character;
-  const option = pickOf(character, part);
+  const worn = wornOf(character, part);
+  const option = worn.find((o) => o.id === drawnId) ?? pickOf(character, part);
   const target = option ? pictureKey(option, layer) : undefined;
   const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
-  const ramp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes });
+  const ramp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, layer.colour);
   const columns = columnsOf(doc);
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
@@ -95,20 +103,49 @@ export function App() {
       const l = p.layers.find((x) => x.id === d.layerId) ?? p.layers[0]!;
       const c = d.character;
       if (main.current) mapper.render(stackOf(d, c, skinOf(d, c)), main.current);
-      if (grey.current) mapper.render(greyOf(pickOf(c, p), l), grey.current);
+      if (grey.current) mapper.render(greyOf(wornOf(c, p).find((o) => o.id === now.current.drawnId) ?? pickOf(c, p), l), grey.current);
+      for (const t of d.tones) {
+        const card = smalls.current.get(`tone:${t.id}`);
+        if (card) mapper.render(stackOf(d, c, t.colour), card);
+      }
+      const crop = cropOfView(now.current.view);
       for (const column of columnsOf(d)) {
         for (const t of d.tones) {
           const cell = smalls.current.get(`cell:${column.key}:${t.id}`);
-          if (cell) mapper.render(stackOf(d, column.character, t.colour), cell);
+          if (cell) mapper.render(stackOf(d, column.character, t.colour), cell, crop);
         }
       }
       for (const o of p.options) {
         const thumb = smalls.current.get(`option:${o.id}`);
-        if (thumb) mapper.render(stackOf(d, withPick(c, p.id, o.id), skinOf(d, c), p), thumb, cropOf(p, o));
+        if (thumb) mapper.render(stackOf(d, wearingOnly(c, p, o.id), skinOf(d, c), p), thumb, cropOf(p, o));
       }
     });
   }, [mapper, painting, cropOf]);
-  useEffect(show, [show, doc, mode, ready]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view]);
+
+  /** The view that fills the pictures with what is being compared (a part's drawings, the hair, the irises). */
+  const focusOn = useCallback((d: Doc, compare: string): View => {
+    const material = compare === COMPARE_HAIR ? "hair" : compare === COMPARE_EYES ? "eyes" : undefined;
+    let x0 = SIZE, y0 = SIZE, x1 = 0, y1 = 0;
+    for (const p of d.parts) {
+      if (!material && p.id !== compare) continue;
+      for (const l of p.layers) {
+        if (material && l.material !== material) continue;
+        for (const o of p.options) {
+          const key = pictureKey(o, l);
+          if (!painting.has(key)) continue;
+          if (!boxes.current.has(key)) boxes.current.set(key, painting.layer(key).bounds());
+          const b = boxes.current.get(key);
+          if (!b) continue;
+          x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+        }
+      }
+    }
+    if (x1 <= x0) return WHOLE;
+    const z = SIZE / (Math.max(x1 - x0, y1 - y0) * 1.25);
+    return z < 1.25 ? WHOLE : clampView({ x: (x0 + x1) / 2 / SIZE, y: (y0 + y1) / 2 / SIZE, z });
+  }, [painting]);
+  const openCompare = () => { setView(focusOn(doc, doc.compare)); setComparing(true); };
 
   // ----- saving: in this browser, a moment after the last change; each picture is its own file -----
   const saveTimer = useRef(0);
@@ -250,9 +287,13 @@ export function App() {
     shadeFor(next);
   };
   const chooseLayer = (l: Layer) => { setDoc((d) => ({ ...d, layerId: l.id })); shadeFor(l); };
-  const addPart = (picked: string) => {
-    const name = (picked === COPY.otherPart ? window.prompt(COPY.namePart) : picked)?.trim();
-    if (name) setDoc((d) => newPart(d, name));
+  const addPart = (name: string, own?: OwnPart) => { setAdding(false); setDoc((d) => newPart(d, name, own)); };
+  /** A tap on an option's tile: wears it; of a part worn several at once, a tap on the one being drawn takes it off. */
+  const tapOption = (o: Option) => {
+    if (!part.many) setCharacter((c) => withPick(c, part.id, o.id));
+    else if (!worn.some((w) => w.id === o.id)) { setCharacter((c) => toggled(c, part, o.id)); setDrawnId(o.id); }
+    else if (o.id === option?.id) setCharacter((c) => toggled(c, part, o.id));
+    else setDrawnId(o.id);
   };
   const addOption = () => {
     const id = crypto.randomUUID();
@@ -262,8 +303,9 @@ export function App() {
     setDoc((d) => ({
       ...d,
       parts: d.parts.map((p) => (p.id === part.id ? { ...p, options: [...p.options, { id, name: `${part.name} ${n}` }] } : p)),
-      character: withPick(d.character, part.id, id),
+      character: part.many ? toggled(d.character, part, id) : withPick(d.character, part.id, id),
     }));
+    setDrawnId(id);
   };
   const editPart = (change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? change(p) : p)) }));
   const renameOption = () => {
@@ -287,7 +329,7 @@ export function App() {
   };
 
   // ----- skin tones -----
-  const recolour = (colour: string) => setDoc((d) => ({ ...d, tones: d.tones.map((t) => (t.id === tone.id ? { ...t, colour } : t)) }));
+  const recolour = (id: string, colour: string) => setDoc((d) => ({ ...d, tones: d.tones.map((t) => (t.id === id ? { ...t, colour } : t)) }));
   const addTone = () =>
     setDoc((d) => {
       const id = crypto.randomUUID();
@@ -341,7 +383,6 @@ export function App() {
       ))}
     </div>
   );
-  const unusedNames = USUAL_PARTS.map((u) => u.name).filter((n) => !doc.parts.some((p) => p.name === n));
 
   return (
     <div className={`app ${mode}`}>
@@ -413,11 +454,7 @@ export function App() {
               {doc.parts.map((p) => (
                 <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>{p.name}</button>
               ))}
-              <select className="add" value="" aria-label={COPY.addPart} onChange={(e) => addPart(e.target.value)}>
-                <option value="" disabled>{COPY.addPart}</option>
-                {unusedNames.map((n) => <option key={n}>{n}</option>)}
-                <option>{COPY.otherPart}</option>
-              </select>
+              <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
               <span className="gap" />
               {part.layers.length > 1 && (
                 <div className="pill" role="group" aria-label={COPY.layer}>
@@ -429,13 +466,13 @@ export function App() {
               <button className="small" onClick={() => setSettings(true)}>{COPY.partSettings(part.name)}</button>
             </div>
             <div className="options">
-              {part.canBeEmpty && (
+              {part.canBeEmpty && !part.many && (
                 <button className="option" aria-pressed={!option} onClick={() => setCharacter((c) => withPick(c, part.id, null))}>
                   <span className="empty" /><span>{COPY.none}</span>
                 </button>
               )}
               {part.options.map((o) => (
-                <button key={o.id} className="option" aria-pressed={o.id === option?.id} onClick={() => setCharacter((c) => withPick(c, part.id, o.id))}>
+                <button key={o.id} className={`option${o.id === option?.id ? " drawing" : ""}`} aria-pressed={worn.some((w) => w.id === o.id)} onClick={() => tapOption(o)}>
                   <canvas width={THUMB} height={THUMB} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
                 </button>
               ))}
@@ -452,43 +489,20 @@ export function App() {
 
       {mode === "draw" ? (
         <aside className="side">
-          <div className="heading">
-            <span>{COPY.tones}</span>
-            <button className="small" title={COPY.addTone} aria-label={COPY.addTone} onClick={addTone}>+</button>
+          <div className="heading">{COPY.tones}</div>
+          <div className="tonecards">
+            {doc.tones.map((t) => (
+              <div className="tonecard" key={t.id}>
+                <button className="option" aria-pressed={t.id === tone.id} onClick={() => setCharacter((c) => ({ ...c, toneId: t.id }))}>
+                  <canvas width={CELL} height={CELL} ref={small(`tone:${t.id}`)} /><span>{t.name}</span>
+                </button>
+                <input type="color" className="dot" aria-label={COPY.toneColour(t.name)} title={COPY.toneColour(t.name)} value={t.colour} onChange={(e) => recolour(t.id, e.target.value)} />
+              </div>
+            ))}
+            <button className="option add" onClick={addTone}><span className="empty">+</span><span>{COPY.addTone}</span></button>
           </div>
-          {toneSwatches}
-          <div className="current">
-            <label className="row two">
-              <span>{COPY.toneColour(tone.name)}</span>
-              <input type="color" value={tone.colour} onChange={(e) => recolour(e.target.value)} />
-            </label>
-            <button className="small" disabled={doc.tones.length < 2} onClick={removeTone}>{COPY.remove}</button>
-          </div>
-
-          <label className="row two">
-            <span className="heading">{COPY.compare}</span>
-            <select value={doc.compare} onChange={(e) => setDoc({ ...doc, compare: e.target.value })}>
-              {doc.parts.map((p) => <option key={p.id} value={p.id}>{COPY.everyOption(p.name)}</option>)}
-              <option value={COMPARE_HAIR}>{COPY.hairColours}</option>
-              <option value={COMPARE_EYES}>{COPY.eyeColours}</option>
-            </select>
-          </label>
-          <div className="gridwrap">
-            <div className="grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(84px, 1fr))` }}>
-              {columns.map((c) => (
-                <div key={c.key} className="colname">
-                  {c.name || <i style={{ background: c.key }} />}
-                </div>
-              ))}
-              {doc.tones.map((t) =>
-                columns.map((c) => (
-                  <button key={`${c.key}:${t.id}`} className="cell" aria-label={`${c.name || c.key} · ${t.name}`} onClick={() => setDoc({ ...doc, character: { ...c.character, toneId: t.id } })}>
-                    <canvas width={CELL} height={CELL} ref={small(`cell:${c.key}:${t.id}`)} />
-                  </button>
-                )),
-              )}
-            </div>
-          </div>
+          <button className="small" disabled={doc.tones.length < 2} onClick={removeTone}>{COPY.deleteTone(tone.name)}</button>
+          <button onClick={openCompare}>{COPY.openCompare}</button>
         </aside>
       ) : (
         <aside className="side">
@@ -502,14 +516,23 @@ export function App() {
           {swatches(HAIR_COLOURS, character.hair, (hair) => setCharacter((c) => ({ ...c, hair })))}
           <div className="heading">{COPY.eyeColour}</div>
           {swatches(EYE_COLOURS, character.eyes, (eyes) => setCharacter((c) => ({ ...c, eyes })))}
+          {doc.parts.some((p) => p.layers.some((l) => l.material === "brows")) && (
+            <>
+              <div className="heading">
+                <span>{COPY.browColour}</span>
+                <button className="small" aria-pressed={!character.brows} onClick={() => setCharacter((c) => ({ ...c, brows: undefined }))}>{COPY.matchHair}</button>
+              </div>
+              {swatches(HAIR_COLOURS, character.brows ?? character.hair, (brows) => setCharacter((c) => ({ ...c, brows })))}
+            </>
+          )}
 
           {doc.parts.map((p) => (
             <div className="group" key={p.id}>
               <div className="heading">{p.name}</div>
               <div className="wrap">
-                {p.canBeEmpty && <button className="small" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>{COPY.none}</button>}
+                {p.canBeEmpty && !p.many && <button className="small" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>{COPY.none}</button>}
                 {p.options.map((o) => (
-                  <button key={o.id} className="small" aria-pressed={pickOf(character, p)?.id === o.id} onClick={() => setCharacter((c) => withPick(c, p.id, o.id))}>{o.name}</button>
+                  <button key={o.id} className="small" aria-pressed={wornOf(character, p).some((w) => w.id === o.id)} onClick={() => setCharacter((c) => (p.many ? toggled(c, p, o.id) : withPick(c, p.id, o.id)))}>{o.name}</button>
                 ))}
               </div>
             </div>
@@ -522,7 +545,7 @@ export function App() {
             </div>
             {doc.saved.map((s) => (
               <div className="kept" key={s.id}>
-                <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, toneId: s.toneId } })}>{s.name}</button>
+                <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, brows: s.brows, toneId: s.toneId } })}>{s.name}</button>
                 <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => setDoc({ ...doc, saved: doc.saved.filter((x) => x.id !== s.id) })}>×</button>
               </div>
             ))}
@@ -530,6 +553,20 @@ export function App() {
         </aside>
       )}
 
+      {comparing && (
+        <Compare
+          doc={doc}
+          columns={columns}
+          view={view}
+          setView={setView}
+          setCompare={(compare) => { setDoc({ ...doc, compare }); setView(focusOn(doc, compare)); }}
+          wear={(c) => setDoc({ ...doc, character: c })}
+          small={small}
+          focus={() => setView(focusOn(doc, doc.compare))}
+          close={() => setComparing(false)}
+        />
+      )}
+      {adding && <NewPart doc={doc} add={addPart} close={() => setAdding(false)} />}
       {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} forget={forget} close={() => setSettings(false)} />}
     </div>
   );

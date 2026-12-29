@@ -14,6 +14,8 @@ export const COPY = {
   soft: "Soft edge",
   strength: "Strength",
   shade: "Shade",
+  zoomIn: "Zoom in",
+  zoomOut: "Zoom out",
   madeBy: "Made by",
   at: "at",
   unnamed: "No name yet",

@@ -273,6 +273,8 @@ export function App() {
       return kept({ z, x: v.x + (mx - cx - v.x) * (1 - k), y: v.y + (my - cy - v.y) * (1 - k) });
     });
   }, []);
+  /** Zooms to an amount, what is in the middle of the view staying there. */
+  const zoomTo = (z: number) => setZoom((v) => kept({ z, x: (v.x * Math.min(MAX_ZOOM, Math.max(1, z))) / v.z, y: (v.y * Math.min(MAX_ZOOM, Math.max(1, z))) / v.z }));
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -294,7 +296,7 @@ export function App() {
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
   };
   const stageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if ((e.target as Element).closest("button")) return;
+    if ((e.target as Element).closest("button, input, .zoombar")) return;
     if (e.pointerType === "touch") {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size !== 2) {
@@ -560,7 +562,6 @@ export function App() {
             <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => setMoving(true)}><MoveIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
-            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
           </div>
           <div className="pill wide" role="group" aria-label={COPY.showAs}>
             <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
@@ -608,6 +609,13 @@ export function App() {
             onContextMenu={(e) => e.preventDefault()}
           />
           {mode === "draw" && <button className="small onstage" onClick={() => setDoc({ ...doc, character: { ...randomCharacter(doc), toneId: character.toneId, name: character.name } })}>{COPY.random}</button>}
+          <div className="zoombar">
+            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= 1} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
+            <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
+            <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>
+            <span className="num">{Math.round(zoom.z * 100)}%</span>
+            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
+          </div>
           {mode === "draw" && !target && <div className="hint">{COPY.nothingToDraw(part.name)}</div>}
         </div>
 

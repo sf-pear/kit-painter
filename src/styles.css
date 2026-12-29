@@ -199,3 +199,11 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .credit { font-size: 12px; color: #8a8890; white-space: nowrap; }
 .credit a { color: #b9b6c0; }
 @media (max-width: 900px) { .credit { display: none; } }
+/* The zoom control, on the canvas's bottom right. */
+.zoombar { position: absolute; right: 10px; bottom: 10px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 4px 6px; border: 1px solid #34343b; border-radius: 8px; background: #232328e6; }
+.zoombar input[type="range"] { width: 110px; }
+.zoombar .num { min-width: 44px; text-align: right; font-size: 12px; }
+.zoombar .square { font-size: 16px; }
+.hint { bottom: 60px; }
+/* clip, not hidden: a hidden box can still be scrolled by the browser when a button in it takes focus. */
+.stage { overflow: clip; }

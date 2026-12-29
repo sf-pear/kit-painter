@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { MATERIALS, OWN_COLOUR, type Material } from "./paint/ramp";
 import { pictureKey, type Doc, type Layer, type Part } from "./kit";
-import { Fragment } from "react";
+import { Fragment, useRef, useState } from "react";
+import { GripIcon } from "./icons";
 import { COPY, MATERIAL_ABOUT, MATERIAL_NAMES } from "./copy";
 
 /**
@@ -50,14 +51,24 @@ export function PartSettings({ doc, part, setDoc, forget, close }: {
       return { ...d, parts, stack: d.stack.filter((id) => !part.layers.some((l) => l.id === id)), partId: next.id, layerId: next.layers[next.layers.length - 1]!.id, compare: d.compare === part.id ? next.id : d.compare };
     });
   };
-  const move = (id: string, by: 1 | -1) =>
+  /** Puts a layer at a place in the list as shown (front on top). */
+  const place = (id: string, shown: number) =>
     setDoc((d) => {
-      const i = d.stack.indexOf(id), j = i + by;
-      if (i < 0 || j < 0 || j >= d.stack.length) return d;
-      const stack = [...d.stack];
-      [stack[i], stack[j]] = [stack[j]!, stack[i]!];
-      return { ...d, stack };
+      const list = [...d.stack].reverse().filter((x) => x !== id);
+      list.splice(Math.max(0, Math.min(list.length, shown)), 0, id);
+      const stack = list.reverse();
+      return stack.every((x, i) => x === d.stack[i]) ? d : { ...d, stack };
     });
+  const order = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState<string>();
+  /** While a row is dragged by its handle it goes wherever the pointer is: the row whose middle the pointer has passed. */
+  const dragTo = (id: string, y: number) => {
+    const rows = [...(order.current?.children ?? [])].map((r) => r.getBoundingClientRect());
+    const at = rows.findIndex((r) => y < r.top + r.height / 2);
+    const from = [...doc.stack].reverse().indexOf(id);
+    const to = at < 0 ? rows.length - 1 : at > from ? at - 1 : at;
+    if (to !== from) place(id, to);
+  };
   const named = (id: string) => {
     const p = doc.parts.find((x) => x.layers.some((l) => l.id === id))!;
     return { part: p, layer: p.layers.find((l) => l.id === id)! };
@@ -97,15 +108,27 @@ export function PartSettings({ doc, part, setDoc, forget, close }: {
         ))}
 
         <div className="heading">{COPY.order}</div>
-        <div className="order">
+        <div className="order" ref={order}>
           {/* Front on top, like a layer list. */}
-          {[...doc.stack].reverse().map((id) => {
-            const n = named(id), i = doc.stack.indexOf(id);
+          {[...doc.stack].reverse().map((id, shown) => {
+            const n = named(id), name = `${n.part.name}${n.part.layers.length > 1 ? ` · ${n.layer.name}` : ""}`;
             return (
-              <div className={`orderrow${n.part.id === part.id ? " mine" : ""}`} key={id}>
-                <span>{n.part.name}{n.part.layers.length > 1 ? ` · ${n.layer.name}` : ""}</span>
-                <button className="small" aria-label={COPY.forward} title={COPY.forward} disabled={i >= doc.stack.length - 1} onClick={() => move(id, 1)}>↑</button>
-                <button className="small" aria-label={COPY.back} title={COPY.back} disabled={i <= 0} onClick={() => move(id, -1)}>↓</button>
+              <div className={`orderrow${n.part.id === part.id ? " mine" : ""}${dragging === id ? " dragging" : ""}`} key={id}>
+                <button
+                  className="grip"
+                  aria-label={COPY.dragLayer(name)}
+                  title={COPY.dragLayer(name)}
+                  onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragging(id); }}
+                  onPointerMove={(e) => { if (dragging === id) dragTo(id, e.clientY); }}
+                  onPointerUp={() => setDragging(undefined)}
+                  onPointerCancel={() => setDragging(undefined)}
+                  onLostPointerCapture={() => setDragging(undefined)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowUp") { e.preventDefault(); place(id, shown - 1); }
+                    if (e.key === "ArrowDown") { e.preventDefault(); place(id, shown + 1); }
+                  }}
+                ><GripIcon /></button>
+                <span>{name}</span>
               </div>
             );
           })}

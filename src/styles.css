@@ -253,3 +253,17 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .withicon { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .dock { flex: none; }
 .cats { width: 180px; }
+/* What the character has on, in the tools column: tap a row to go to it, its eye hides it while drawing. */
+.cats { width: 150px; }
+.dock { height: 196px; }
+.wearing { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 60px; overflow-y: auto; }
+.wearing .cat > .small { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; height: 28px; padding: 0 8px; border-color: transparent; background: none; }
+.wearing .cat > .small[aria-pressed="true"] { background: #2e2e35; }
+.wearing .kind { flex: none; }
+.wearing .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The layer order: rows dragged by their handle. */
+.orderrow { grid-template-columns: auto 1fr; height: 32px; padding: 0 6px 0 2px; border-radius: 6px; }
+.orderrow.dragging { background: #34343b; color: #fff; }
+.grip { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: #8a8890; box-shadow: none; cursor: grab; touch-action: none; }
+.grip:hover { color: #fff; background: none; }
+.orderrow.dragging .grip { cursor: grabbing; }

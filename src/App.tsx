@@ -587,6 +587,19 @@ export function App() {
             {slider(COPY.strength, Math.round(tool.strength * 100), 5, 100, (v) => setTool({ ...tool, strength: v / 100 }), `${Math.round(tool.strength * 100)}%`)}
           </div>
           <div className="group end">
+            <div className="heading">{COPY.wearing}</div>
+            <div className="wearing">
+              {doc.parts.filter((p) => wornOf(character, p).length).map((p) => (
+                <div className="cat" key={p.id}>
+                  <button className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>
+                    <span className="kind">{p.name}</span><span className="on">{wornOf(character, p).map((o) => o.name).join(", ")}</span>
+                  </button>
+                  <button className="bare" aria-pressed={hidden.has(p.id)} title={hidden.has(p.id) ? COPY.showPart(p.name) : COPY.hidePart(p.name)} aria-label={hidden.has(p.id) ? COPY.showPart(p.name) : COPY.hidePart(p.name)} onClick={() => setHidden((h) => { const n = new Set(h); if (!n.delete(p.id)) n.add(p.id); return n; })}>
+                    {hidden.has(p.id) ? <EyeOffIcon /> : <EyeIcon />}
+                  </button>
+                </div>
+              ))}
+            </div>
             <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
             <canvas ref={grey} className="grey" width={CELL} height={CELL} />
             <button className="small" disabled={!target} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
@@ -625,15 +638,7 @@ export function App() {
           <div className="dock">
             <div className="cats">
               {doc.parts.map((p) => (
-                <div className="cat" key={p.id}>
-                  <button className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>
-                    <span className="names"><span>{p.name}</span><span className="on">{wornOf(character, p).map((o) => o.name).join(", ") || COPY.none}</span></span>
-                    <span className="count">{p.options.length}</span>
-                  </button>
-                  <button className="bare" aria-pressed={hidden.has(p.id)} disabled={!wornOf(character, p).length} title={hidden.has(p.id) ? COPY.showPart(p.name) : COPY.hidePart(p.name)} aria-label={hidden.has(p.id) ? COPY.showPart(p.name) : COPY.hidePart(p.name)} onClick={() => setHidden((h) => { const n = new Set(h); if (!n.delete(p.id)) n.add(p.id); return n; })}>
-                    {hidden.has(p.id) ? <EyeOffIcon /> : <EyeIcon />}
-                  </button>
-                </div>
+                <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}><span>{p.name}</span><span className="count">{p.options.length}</span></button>
               ))}
               <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
             </div>

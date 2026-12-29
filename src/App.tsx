@@ -1,25 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { MATERIALS, rampCss, rampGradient, rampOf, type Material } from "./paint/ramp";
+import { MATERIALS, rampCss, rampGradient, rampOf } from "./paint/ramp";
 import { Painting } from "./paint/painting";
 import type { Brush } from "./paint/surface";
-import { createToneMapper } from "./paint/tone-map";
+import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
-  EYE_COLOURS, HAIR_COLOURS, LOOKS, START, USUAL_PARTS, greyOf, leaderOf, pickOf, randomLook, readDoc, readKitFile, stackOf, withPick,
-  type Doc, type KitFile, type Look, type Part,
+  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, START, USUAL_PARTS, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
+  randomCharacter, readDoc, readKitFile, skinOf, stackOf, withPick,
+  type Character, type Doc, type KitFile, type Layer, type Option, type Part,
 } from "./kit";
-import { COPY, MATERIAL_NAMES } from "./copy";
+import { COPY } from "./copy";
 import { exportForGodot } from "./export";
+import { PartSettings } from "./PartSettings";
 
 /** Every drawing's size in pixels. */
 export const SIZE = 768;
-const PREVIEW = 256;
+const CELL = 192;
+const THUMB = 144;
 
 type Mode = "draw" | "build";
 type Tool = { erase: boolean; size: number; soft: number; strength: number; shade: number };
 const START_TOOL: Tool = { erase: false, size: 24, soft: 0.2, strength: 1, shade: Math.round(MATERIALS.skin.base * 255) };
 
-const paintingKey = (option: string) => `painting:${option}`;
+const stored = (key: string) => `picture:${key}`;
 const fileName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
 
 export function download(blob: Blob, name: string) {
@@ -39,49 +42,75 @@ export function App() {
   const [steps, setSteps] = useState({ undo: false, redo: false });
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
+  const [settings, setSettings] = useState(false);
 
   const main = useRef<HTMLCanvasElement>(null);
   const grey = useRef<HTMLCanvasElement>(null);
-  const previews = useRef(new Map<string, HTMLCanvasElement>());
-  const now = useRef({ doc, mode, tool });
-  now.current = { doc, mode, tool };
+  /** The small canvases: grid cells ("cell:<column>:<tone>") and option thumbnails ("option:<id>"). */
+  const smalls = useRef(new Map<string, HTMLCanvasElement>());
+  const small = (key: string) => (el: HTMLCanvasElement | null) => { if (el) smalls.current.set(key, el); else smalls.current.delete(key); };
+  const now = useRef({ doc, tool });
+  now.current = { doc, tool };
 
-  const tone = doc.tones.find((t) => t.id === doc.toneId) ?? doc.tones[0]!;
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
-  const look = doc.looks[doc.lookAt] ?? doc.looks[0]!;
-  const option = pickOf(look, part);
-  const ramp = rampOf(part.material, { skin: tone.colour, hair: look.hair, eyes: look.eyes });
+  const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
+  const character = doc.character;
+  const option = pickOf(character, part);
+  const target = option ? pictureKey(option, layer) : undefined;
+  const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
+  const ramp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes });
+  const columns = columnsOf(doc);
 
-  // ----- showing: every view is the look's options stacked, each through its material's ramp -----
+  // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
   const frame = useRef(0);
-  /** Options whose layer changed since the graphics card last got it. */
+  /** Pictures that changed since the graphics card last got them. */
   const stale = useRef(new Set<string>());
+  // bounded: one per picture of the kit, removed when its picture changes or goes
+  const boxes = useRef(new Map<string, { x: number; y: number; w: number; h: number } | undefined>());
+  /** The square piece of the picture that holds an option, so a small nose still fills its thumbnail. */
+  const cropOf = useCallback((p: Part, o: Option): Crop | undefined => {
+    let x0 = SIZE, y0 = SIZE, x1 = 0, y1 = 0;
+    for (const l of p.layers) {
+      const key = pictureKey(o, l);
+      if (!painting.has(key)) continue;
+      if (!boxes.current.has(key)) boxes.current.set(key, painting.layer(key).bounds());
+      const b = boxes.current.get(key);
+      if (!b) continue;
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+    }
+    if (x1 <= x0) return undefined;
+    const side = Math.min(SIZE, Math.max(x1 - x0, y1 - y0, 120) * 1.2);
+    const left = Math.min(SIZE - side, Math.max(0, (x0 + x1 - side) / 2)), top = Math.min(SIZE - side, Math.max(0, (y0 + y1 - side) / 2));
+    return [left / SIZE, top / SIZE, side / SIZE, side / SIZE];
+  }, [painting]);
+
   const show = useCallback(() => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
       for (const id of stale.current) if (painting.has(id)) mapper.setLayer(id, painting.layer(id).canvas);
       stale.current.clear();
-      const { doc: d, mode: m } = now.current;
+      const d = now.current.doc;
       const p = d.parts.find((x) => x.id === d.partId) ?? d.parts[0]!;
-      const shown = d.looks[d.lookAt] ?? d.looks[0]!;
-      const drawn = pickOf(shown, p);
-      const skin = (d.tones.find((t) => t.id === d.toneId) ?? d.tones[0]!).colour;
-      if (main.current) mapper.render(stackOf(d.parts, shown, skin), main.current);
-      if (grey.current) mapper.render(greyOf(drawn), grey.current);
-      d.looks.forEach((l, i) => {
-        // While drawing, every column shows the option being drawn, on its own combination of the other parts.
-        const column = m === "draw" && drawn ? withPick(d.parts, l, p.id, drawn.id) : l;
+      const l = p.layers.find((x) => x.id === d.layerId) ?? p.layers[0]!;
+      const c = d.character;
+      if (main.current) mapper.render(stackOf(d, c, skinOf(d, c)), main.current);
+      if (grey.current) mapper.render(greyOf(pickOf(c, p), l), grey.current);
+      for (const column of columnsOf(d)) {
         for (const t of d.tones) {
-          const small = previews.current.get(`${i}:${t.id}`);
-          if (small) mapper.render(stackOf(d.parts, column, t.colour), small);
+          const cell = smalls.current.get(`cell:${column.key}:${t.id}`);
+          if (cell) mapper.render(stackOf(d, column.character, t.colour), cell);
         }
-      });
+      }
+      for (const o of p.options) {
+        const thumb = smalls.current.get(`option:${o.id}`);
+        if (thumb) mapper.render(stackOf(d, withPick(c, p.id, o.id), skinOf(d, c), p), thumb, cropOf(p, o));
+      }
     });
-  }, [mapper, painting]);
+  }, [mapper, painting, cropOf]);
   useEffect(show, [show, doc, mode, ready]);
 
-  // ----- saving: in this browser, a moment after the last change; each option's layer is its own picture -----
+  // ----- saving: in this browser, a moment after the last change; each picture is its own file -----
   const saveTimer = useRef(0);
   const unsaved = useRef(new Set<string>());
   const saveSoon = useCallback((id: string) => {
@@ -92,26 +121,28 @@ export function App() {
       const ids = [...unsaved.current];
       unsaved.current.clear();
       try {
-        for (const one of ids) if (painting.has(one)) await write(paintingKey(one), await painting.layer(one).png());
+        for (const one of ids) if (painting.has(one)) await write(stored(one), await painting.layer(one).png());
       } finally {
         if (!unsaved.current.size) setSaving(false);
       }
     }, 600);
   }, [painting]);
 
+  const forget = useCallback((ids: string[]) => {
+    for (const id of ids) { painting.drop(id); mapper.dropLayer(id); unsaved.current.delete(id); boxes.current.delete(id); void remove(stored(id)); }
+    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
+  }, [painting, mapper]);
+
   /** Replaces everything with a kit from a file. */
   const openKit = useCallback(async (kit: KitFile) => {
-    for (const id of painting.ids()) { painting.drop(id); mapper.dropLayer(id); void remove(paintingKey(id)); }
-    unsaved.current.clear();
+    forget(painting.ids());
     for (const [id, url] of Object.entries(kit.pictures)) {
-      const picture = await createImageBitmap(await (await fetch(url)).blob());
-      painting.layer(id).load(picture);
+      painting.layer(id).load(await createImageBitmap(await (await fetch(url)).blob()));
       stale.current.add(id);
       saveSoon(id);
     }
-    setSteps({ undo: false, redo: false });
     setDoc(kit.doc);
-  }, [painting, mapper, saveSoon]);
+  }, [painting, forget, saveSoon]);
 
   useEffect(() => {
     void (async () => {
@@ -122,23 +153,23 @@ export function App() {
         const kit = readKitFile(await (await fetch(linked)).text().catch(() => ""));
         if (kit) { await openKit(kit); setReady(true); return; }
       }
-      const d = readDoc(await read<unknown>("doc")) ?? START;
-      for (const o of d.parts.flatMap((p) => p.options)) {
-        // "painting" is the one layer kept before there were parts: it becomes the first face.
-        const picture = (await read<Blob>(paintingKey(o.id))) ?? (o.id === "body" ? await read<Blob>("painting") : undefined);
+      const d = readDoc(await read<unknown>("kit")) ?? START;
+      for (const key of pictureKeys(d)) {
+        const picture = await read<Blob>(stored(key));
         if (!picture) continue;
-        painting.layer(o.id).load(await createImageBitmap(picture));
-        stale.current.add(o.id);
+        painting.layer(key).load(await createImageBitmap(picture));
+        stale.current.add(key);
       }
       setDoc(d);
       setReady(true);
     })();
   }, [painting, openKit]);
-  useEffect(() => { if (ready) void write("doc", doc); }, [doc, ready]);
+  useEffect(() => { if (ready) void write("kit", doc); }, [doc, ready]);
 
   const changed = useCallback((id: string | undefined) => {
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
     if (!id) return;
+    boxes.current.delete(id);
     stale.current.add(id);
     show();
     saveSoon(id);
@@ -146,7 +177,7 @@ export function App() {
   const undo = useCallback(() => changed(painting.undo()), [painting, changed]);
   const redo = useCallback(() => changed(painting.redo()), [painting, changed]);
 
-  // ----- drawing: always on the chosen part's option shown in the chosen look -----
+  // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
   const drawing = useRef<{ pointer: number; id: string } | null>(null);
   const penSeen = useRef(false);
   const at = (e: { clientX: number; clientY: number }) => {
@@ -159,13 +190,13 @@ export function App() {
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
-    if (mode !== "draw" || !option || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current) return;
+    if (mode !== "draw" || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drawing.current = { pointer: e.pointerId, id: option.id };
+    drawing.current = { pointer: e.pointerId, id: target };
     const brush: Brush = { ...now.current.tool };
-    painting.remember(option.id);
-    painting.layer(option.id).begin(brush, ...at(e), pressure(e));
-    stale.current.add(option.id);
+    painting.remember(target);
+    painting.layer(target).begin(brush, ...at(e), pressure(e));
+    stale.current.add(target);
     show();
   };
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -208,56 +239,20 @@ export function App() {
     const f = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
     setTool((t) => ({ ...t, shade: Math.round(f * 255), erase: false }));
   };
+  /** A layer of another material starts on that material's own colour. */
+  const shadeFor = (next: Layer) => { if (next.material !== layer.material) setTool((t) => ({ ...t, shade: Math.round(MATERIALS[next.material].base * 255) })); };
 
-  // ----- looks -----
-  const editLook = (change: (l: Look, d: Doc) => Look) =>
-    setDoc((d) => ({ ...d, looks: d.looks.map((l, i) => (i === d.lookAt ? change(l, d) : l)) }));
-  const pick = (partId: string, optionId: string | null) => editLook((l, d) => withPick(d.parts, l, partId, optionId));
-
-  // ----- parts and their options -----
+  // ----- the character, parts and options -----
+  const setCharacter = (change: (c: Character) => Character) => setDoc((d) => ({ ...d, character: change(d.character) }));
   const choosePart = (p: Part) => {
-    // Drawing needs something to draw on: a part left off in this look shows its first option again.
-    setDoc((d) => {
-      const l = d.looks[d.lookAt]!;
-      const looks = pickOf(l, p) ? d.looks : d.looks.map((x, i) => (i === d.lookAt ? withPick(d.parts, x, p.id, p.options[0]!.id) : x));
-      return { ...d, partId: p.id, looks };
-    });
-    if (p.material !== part.material) setTool((t) => ({ ...t, shade: Math.round(MATERIALS[p.material].base * 255) }));
+    const next = p.layers[p.layers.length - 1]!;
+    setDoc((d) => ({ ...d, partId: p.id, layerId: next.id }));
+    shadeFor(next);
   };
-  const editPart = (change: Partial<Part>) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, ...change } : p)) }));
+  const chooseLayer = (l: Layer) => { setDoc((d) => ({ ...d, layerId: l.id })); shadeFor(l); };
   const addPart = (picked: string) => {
     const name = (picked === COPY.otherPart ? window.prompt(COPY.namePart) : picked)?.trim();
-    if (!name) return;
-    const usual = USUAL_PARTS.find((u) => u.name === name);
-    const id = crypto.randomUUID();
-    const made: Part = { id, name, material: usual?.material ?? "plain", canBeEmpty: usual?.canBeEmpty, options: [{ id: crypto.randomUUID(), name: `${name} 1` }] };
-    // A new part goes in front of the chosen one, like a new layer.
-    setDoc((d) => {
-      const parts = [...d.parts];
-      parts.splice(d.parts.findIndex((p) => p.id === d.partId) + 1, 0, made);
-      return { ...d, parts, partId: id };
-    });
-    setTool((t) => ({ ...t, shade: Math.round(MATERIALS[made.material].base * 255) }));
-  };
-  const movePart = (by: 1 | -1) =>
-    setDoc((d) => {
-      const i = d.parts.findIndex((p) => p.id === d.partId), j = i + by;
-      if (i < 0 || j < 0 || j >= d.parts.length) return d;
-      const parts = [...d.parts];
-      [parts[i], parts[j]] = [parts[j]!, parts[i]!];
-      return { ...d, parts };
-    });
-  const forget = (ids: string[]) => {
-    for (const id of ids) { painting.drop(id); mapper.dropLayer(id); unsaved.current.delete(id); void remove(paintingKey(id)); }
-    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
-  };
-  const deletePart = () => {
-    if (doc.parts.length < 2 || !window.confirm(COPY.deletePart(part.name))) return;
-    forget(part.options.map((o) => o.id));
-    setDoc((d) => {
-      const parts = d.parts.filter((p) => p.id !== part.id);
-      return { ...d, parts, partId: parts[Math.max(0, d.parts.findIndex((p) => p.id === part.id) - 1)]!.id };
-    });
+    if (name) setDoc((d) => newPart(d, name));
   };
   const addOption = () => {
     const id = crypto.randomUUID();
@@ -267,48 +262,47 @@ export function App() {
     setDoc((d) => ({
       ...d,
       parts: d.parts.map((p) => (p.id === part.id ? { ...p, options: [...p.options, { id, name: `${part.name} ${n}` }] } : p)),
-      looks: d.looks.map((l, i) => (i === d.lookAt ? { ...l, picks: { ...l.picks, [part.id]: id } } : l)),
+      character: withPick(d.character, part.id, id),
     }));
   };
+  const editPart = (change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? change(p) : p)) }));
   const renameOption = () => {
     if (!option) return;
     const name = window.prompt(COPY.nameOption, option.name)?.trim();
-    if (name) editPart({ options: part.options.map((o) => (o.id === option.id ? { ...o, name } : o)) });
+    if (name) editPart((p) => ({ ...p, options: p.options.map((o) => (o.id === option.id ? { ...o, name } : o)) }));
   };
   const deleteOption = () => {
     if (!option || part.options.length < 2 || !window.confirm(COPY.deleteOption(option.name))) return;
-    forget([option.id]);
-    editPart({ options: part.options.filter((o) => o.id !== option.id) });
+    forget(part.layers.map((l) => pictureKey(option, l)));
+    editPart((p) => ({ ...p, options: p.options.filter((o) => o.id !== option.id) }));
   };
   const picker = useRef<HTMLInputElement>(null);
   const kitPicker = useRef<HTMLInputElement>(null);
   const bringIn = async (file: File | undefined) => {
-    if (!file || !option) return;
+    if (!file || !target) return;
     const picture = await createImageBitmap(file);
-    painting.remember(option.id);
-    painting.layer(option.id).bringIn(picture, picture.width, picture.height);
-    changed(option.id);
+    painting.remember(target);
+    painting.layer(target).bringIn(picture, picture.width, picture.height);
+    changed(target);
   };
-  const partAt = doc.parts.findIndex((p) => p.id === part.id);
-  const unusedNames = USUAL_PARTS.map((u) => u.name).filter((n) => !doc.parts.some((p) => p.name === n));
 
-  // ----- tones -----
-  const recolour = (colour: string) => setDoc((d) => ({ ...d, tones: d.tones.map((t) => (t.id === d.toneId ? { ...t, colour } : t)) }));
+  // ----- skin tones -----
+  const recolour = (colour: string) => setDoc((d) => ({ ...d, tones: d.tones.map((t) => (t.id === tone.id ? { ...t, colour } : t)) }));
   const addTone = () =>
     setDoc((d) => {
       const id = crypto.randomUUID();
-      return { ...d, toneId: id, tones: [...d.tones, { id, name: COPY.newTone(d.tones.length + 1), colour: tone.colour }] };
+      return { ...d, tones: [...d.tones, { id, name: COPY.newTone(d.tones.length + 1), colour: tone.colour }], character: { ...d.character, toneId: id } };
     });
   const removeTone = () =>
     setDoc((d) => {
       if (d.tones.length < 2) return d;
-      const tones = d.tones.filter((t) => t.id !== d.toneId);
-      return { ...d, tones, toneId: tones[0]!.id };
+      const tones = d.tones.filter((t) => t.id !== tone.id);
+      return { ...d, tones, character: { ...d.character, toneId: tones[0]!.id } };
     });
 
   // ----- files -----
-  const pictures = () => Object.fromEntries(doc.parts.flatMap((p) => p.options).filter((o) => painting.has(o.id)).map((o) => [o.id, painting.layer(o.id).canvas.toDataURL("image/png")]));
-  const saveKit = () => download(new Blob([JSON.stringify({ kit: 1, size: SIZE, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), "character.kit.json");
+  const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
+  const saveKit = () => download(new Blob([JSON.stringify({ kit: 2, size: SIZE, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), "character.kit.json");
   const openKitFile = async (file: File | undefined) => {
     if (!file) return;
     const kit = readKitFile(await file.text());
@@ -317,7 +311,13 @@ export function App() {
     await openKit(kit);
   };
   const savePicture = () => main.current?.toBlob((b) => b && download(b, `character-${fileName(tone.name)}.png`), "image/png");
-  const saveGrey = async () => option && download(await painting.layer(option.id).png(), `${fileName(part.name)}-${fileName(option.name)}.png`);
+  const saveGrey = async () => target && option && download(await painting.layer(target).png(), `${fileName(part.name)}-${fileName(option.name)}-${fileName(layer.name)}.png`);
+
+  // ----- characters kept in Build -----
+  const keepCharacter = () => {
+    const name = window.prompt(COPY.nameCharacter, COPY.character(doc.saved.length + 1))?.trim();
+    if (name) setDoc((d) => ({ ...d, saved: [...d.saved, { ...d.character, id: crypto.randomUUID(), name }] }));
+  };
 
   const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => (
     <label className="row">
@@ -334,13 +334,14 @@ export function App() {
       <input type="color" value={value} onChange={(e) => set(e.target.value)} />
     </div>
   );
-  const lookTabs = (
-    <div className="looks">
-      {doc.looks.map((_, i) => (
-        <button key={i} className="small" aria-pressed={i === doc.lookAt} onClick={() => setDoc({ ...doc, lookAt: i })}>{COPY.look(i + 1)}</button>
+  const toneSwatches = (
+    <div className="swatches">
+      {doc.tones.map((t) => (
+        <button key={t.id} className="swatch" style={{ background: t.colour }} aria-pressed={t.id === tone.id} aria-label={t.name} title={t.name} onClick={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
       ))}
     </div>
   );
+  const unusedNames = USUAL_PARTS.map((u) => u.name).filter((n) => !doc.parts.some((p) => p.name === n));
 
   return (
     <div className={`app ${mode}`}>
@@ -369,7 +370,6 @@ export function App() {
             <button disabled={!steps.undo} onClick={undo}>{COPY.undo}</button>
             <button disabled={!steps.redo} onClick={redo}>{COPY.redo}</button>
           </div>
-
           <div className="group">
             <div className="heading">{COPY.shade}</div>
             <div className="ramp" style={{ background: rampGradient(ramp) }} onPointerDown={pickShade} onPointerMove={pickShade}>
@@ -377,144 +377,160 @@ export function App() {
             </div>
             <div className="ends"><span>{COPY.shadow}</span><span>{COPY.highlight}</span></div>
           </div>
-
           <div className="group">
             {slider(COPY.size, tool.size, 1, 300, (size) => setTool({ ...tool, size }), `${tool.size}`)}
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(tool.strength * 100), 5, 100, (v) => setTool({ ...tool, strength: v / 100 }), `${Math.round(tool.strength * 100)}%`)}
           </div>
-
-          <div className="group">
-            <div className="heading">{COPY.parts}</div>
-            <div className="list">
-              {/* Front on top, like a layer list. */}
-              {[...doc.parts].reverse().map((p) => (
-                <button key={p.id} className="part" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>
-                  <span>{p.name}</span><em>{p.options.length}</em>
-                </button>
-              ))}
-            </div>
-            <select className="add" value="" onChange={(e) => addPart(e.target.value)}>
-              <option value="" disabled>{COPY.addPart}</option>
-              {unusedNames.map((n) => <option key={n}>{n}</option>)}
-              <option>{COPY.otherPart}</option>
-            </select>
-            <div className="trio">
-              <button className="small" title={COPY.forward} aria-label={COPY.forward} disabled={partAt >= doc.parts.length - 1} onClick={() => movePart(1)}>↑</button>
-              <button className="small" title={COPY.back} aria-label={COPY.back} disabled={partAt <= 0} onClick={() => movePart(-1)}>↓</button>
-              <button className="small" disabled={doc.parts.length < 2} onClick={deletePart}>{COPY.remove}</button>
-            </div>
-            <label className="row two">
-              <span>{COPY.material}</span>
-              <select value={part.material} onChange={(e) => editPart({ material: e.target.value as Material })}>
-                {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIAL_NAMES[m]}</option>)}
-              </select>
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={!!part.canBeEmpty} onChange={(e) => editPart({ canBeEmpty: e.target.checked || undefined })} />
-              {COPY.canBeEmpty}
-            </label>
-          </div>
-
-          <div className="group">
-            <div className="heading">
-              <span>{COPY.options(part.name)}</span>
-              <button className="small" title={COPY.addOption} aria-label={COPY.addOption} onClick={addOption}>+</button>
-            </div>
-            <div className="wrap">
-              {part.options.map((o) => (
-                <button key={o.id} className="small" aria-pressed={o.id === option?.id} onClick={() => pick(part.id, o.id)}>{o.name}</button>
-              ))}
-            </div>
-            <div className="pair">
-              <button className="small" disabled={!option} onClick={renameOption}>{COPY.rename}</button>
-              <button className="small" disabled={!option || part.options.length < 2} onClick={deleteOption}>{COPY.remove}</button>
-            </div>
-            <button className="small" disabled={!option} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
-            <button className="small" disabled={!option} onClick={() => { if (option) { painting.remember(option.id); painting.layer(option.id).clear(); changed(option.id); } }}>{COPY.clear}</button>
-            <button className="small" disabled={!option} onClick={() => void saveGrey()}>{COPY.saveGrey}</button>
+          <div className="group end">
+            <div className="heading">{COPY.grey(layer.name)}</div>
+            <canvas ref={grey} className="grey" width={CELL} height={CELL} />
+            <button className="small" disabled={!target} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
+            <button className="small" disabled={!target} onClick={() => void saveGrey()}>{COPY.saveGrey}</button>
+            <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
           </div>
         </aside>
       )}
 
-      <main className="stage">
-        <canvas
-          ref={main}
-          className="painting"
-          width={SIZE}
-          height={SIZE}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-          onContextMenu={(e) => e.preventDefault()}
-        />
+      <main className="middle">
+        <div className="stage">
+          <canvas
+            ref={main}
+            className="painting"
+            width={SIZE}
+            height={SIZE}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+        </div>
+
+        {mode === "draw" && (
+          <div className="dock">
+            <div className="tabs">
+              {doc.parts.map((p) => (
+                <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>{p.name}</button>
+              ))}
+              <select className="add" value="" aria-label={COPY.addPart} onChange={(e) => addPart(e.target.value)}>
+                <option value="" disabled>{COPY.addPart}</option>
+                {unusedNames.map((n) => <option key={n}>{n}</option>)}
+                <option>{COPY.otherPart}</option>
+              </select>
+              <span className="gap" />
+              {part.layers.length > 1 && (
+                <div className="pill" role="group" aria-label={COPY.layer}>
+                  {part.layers.map((l) => (
+                    <button key={l.id} className="small" aria-pressed={l.id === layer.id} onClick={() => chooseLayer(l)}>{l.name}</button>
+                  ))}
+                </div>
+              )}
+              <button className="small" onClick={() => setSettings(true)}>{COPY.partSettings(part.name)}</button>
+            </div>
+            <div className="options">
+              {part.canBeEmpty && (
+                <button className="option" aria-pressed={!option} onClick={() => setCharacter((c) => withPick(c, part.id, null))}>
+                  <span className="empty" /><span>{COPY.none}</span>
+                </button>
+              )}
+              {part.options.map((o) => (
+                <button key={o.id} className="option" aria-pressed={o.id === option?.id} onClick={() => setCharacter((c) => withPick(c, part.id, o.id))}>
+                  <canvas width={THUMB} height={THUMB} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
+                </button>
+              ))}
+              <button className="option add" onClick={addOption}><span className="empty">+</span><span>{COPY.addOption}</span></button>
+              <span className="gap" />
+              <div className="stackv">
+                <button className="small" disabled={!option} onClick={renameOption}>{COPY.rename}</button>
+                <button className="small" disabled={!option || part.options.length < 2} onClick={deleteOption}>{COPY.remove}</button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       {mode === "draw" ? (
         <aside className="side">
-          <div className="heading">{COPY.grey(option?.name ?? part.name)}</div>
-          <canvas ref={grey} className="grey" width={PREVIEW} height={PREVIEW} />
-
           <div className="heading">
             <span>{COPY.tones}</span>
             <button className="small" title={COPY.addTone} aria-label={COPY.addTone} onClick={addTone}>+</button>
           </div>
+          {toneSwatches}
           <div className="current">
-            <input type="color" aria-label={COPY.colour} value={tone.colour} onChange={(e) => recolour(e.target.value)} />
+            <label className="row two">
+              <span>{COPY.toneColour(tone.name)}</span>
+              <input type="color" value={tone.colour} onChange={(e) => recolour(e.target.value)} />
+            </label>
             <button className="small" disabled={doc.tones.length < 2} onClick={removeTone}>{COPY.remove}</button>
           </div>
 
-          <div className="heading">{COPY.combinations}</div>
-          {lookTabs}
-          <div className="grid" style={{ gridTemplateColumns: `repeat(${LOOKS}, 1fr)` }}>
-            {doc.tones.map((t) =>
-              doc.looks.map((_, i) => (
-                <button
-                  key={`${i}:${t.id}`}
-                  className="cell"
-                  aria-pressed={i === doc.lookAt && t.id === doc.toneId}
-                  aria-label={`${COPY.look(i + 1)} · ${t.name}`}
-                  onClick={() => setDoc({ ...doc, lookAt: i, toneId: t.id })}
-                >
-                  <canvas width={PREVIEW} height={PREVIEW} ref={(el) => { if (el) previews.current.set(`${i}:${t.id}`, el); else previews.current.delete(`${i}:${t.id}`); }} />
-                </button>
-              )),
-            )}
+          <label className="row two">
+            <span className="heading">{COPY.compare}</span>
+            <select value={doc.compare} onChange={(e) => setDoc({ ...doc, compare: e.target.value })}>
+              {doc.parts.map((p) => <option key={p.id} value={p.id}>{COPY.everyOption(p.name)}</option>)}
+              <option value={COMPARE_HAIR}>{COPY.hairColours}</option>
+              <option value={COMPARE_EYES}>{COPY.eyeColours}</option>
+            </select>
+          </label>
+          <div className="gridwrap">
+            <div className="grid" style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(84px, 1fr))` }}>
+              {columns.map((c) => (
+                <div key={c.key} className="colname">
+                  {c.name || <i style={{ background: c.key }} />}
+                </div>
+              ))}
+              {doc.tones.map((t) =>
+                columns.map((c) => (
+                  <button key={`${c.key}:${t.id}`} className="cell" aria-label={`${c.name || c.key} · ${t.name}`} onClick={() => setDoc({ ...doc, character: { ...c.character, toneId: t.id } })}>
+                    <canvas width={CELL} height={CELL} ref={small(`cell:${c.key}:${t.id}`)} />
+                  </button>
+                )),
+              )}
+            </div>
           </div>
         </aside>
       ) : (
         <aside className="side">
-          {lookTabs}
           <div className="pair">
-            <button onClick={() => setDoc({ ...doc, looks: doc.looks.map((l, i) => (i === doc.lookAt ? randomLook(doc.parts) : l)), toneId: doc.tones[Math.floor(Math.random() * doc.tones.length)]!.id })}>{COPY.random}</button>
+            <button onClick={() => setDoc({ ...doc, character: randomCharacter(doc) })}>{COPY.random}</button>
             <button onClick={savePicture}>{COPY.savePicture}</button>
           </div>
-
           <div className="heading">{COPY.skin}</div>
-          <div className="swatches">
-            {doc.tones.map((t) => (
-              <button key={t.id} className="swatch" style={{ background: t.colour }} aria-pressed={t.id === doc.toneId} aria-label={t.name} title={t.name} onClick={() => setDoc({ ...doc, toneId: t.id })} />
-            ))}
-          </div>
+          {toneSwatches}
           <div className="heading">{COPY.hairColour}</div>
-          {swatches(HAIR_COLOURS, look.hair, (hair) => editLook((l) => ({ ...l, hair })))}
+          {swatches(HAIR_COLOURS, character.hair, (hair) => setCharacter((c) => ({ ...c, hair })))}
           <div className="heading">{COPY.eyeColour}</div>
-          {swatches(EYE_COLOURS, look.eyes, (eyes) => editLook((l) => ({ ...l, eyes })))}
+          {swatches(EYE_COLOURS, character.eyes, (eyes) => setCharacter((c) => ({ ...c, eyes })))}
 
-          {doc.parts.filter((p) => !leaderOf(doc.parts, p)).map((p) => (
+          {doc.parts.map((p) => (
             <div className="group" key={p.id}>
               <div className="heading">{p.name}</div>
               <div className="wrap">
-                {p.canBeEmpty && <button className="small" aria-pressed={!pickOf(look, p)} onClick={() => pick(p.id, null)}>{COPY.none}</button>}
+                {p.canBeEmpty && <button className="small" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>{COPY.none}</button>}
                 {p.options.map((o) => (
-                  <button key={o.id} className="small" aria-pressed={pickOf(look, p)?.id === o.id} onClick={() => pick(p.id, o.id)}>{o.name}</button>
+                  <button key={o.id} className="small" aria-pressed={pickOf(character, p)?.id === o.id} onClick={() => setCharacter((c) => withPick(c, p.id, o.id))}>{o.name}</button>
                 ))}
               </div>
             </div>
           ))}
+
+          <div className="group">
+            <div className="heading">
+              <span>{COPY.characters}</span>
+              <button className="small" onClick={keepCharacter}>{COPY.keepCharacter}</button>
+            </div>
+            {doc.saved.map((s) => (
+              <div className="kept" key={s.id}>
+                <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, toneId: s.toneId } })}>{s.name}</button>
+                <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => setDoc({ ...doc, saved: doc.saved.filter((x) => x.id !== s.id) })}>×</button>
+              </div>
+            ))}
+          </div>
         </aside>
       )}
+
+      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} forget={forget} close={() => setSettings(false)} />}
     </div>
   );
 }

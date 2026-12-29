@@ -105,6 +105,22 @@ export class Surface {
     this.restore(data);
   }
 
+  /** The box round everything painted, in pixels, or nothing when the layer is empty. */
+  bounds(): { x: number; y: number; w: number; h: number } | undefined {
+    const d = this.snapshot().data;
+    let x0 = this.w, y0 = this.h, x1 = -1, y1 = -1;
+    for (let y = 0, i = 3; y < this.h; y++) {
+      for (let x = 0; x < this.w; x++, i += 4) {
+        if (d[i]! < 8) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+    }
+    return x1 < 0 ? undefined : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+
   png(): Promise<Blob> {
     return new Promise((done, fail) => this.canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
   }

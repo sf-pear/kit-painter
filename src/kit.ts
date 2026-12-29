@@ -2,136 +2,168 @@ import { GREY, MATERIALS, rampOf, type Colours, type Material, type Tone } from 
 import type { MappedLayer } from "./paint/tone-map";
 
 /**
- * A kit, shaped like Pixel Forge's: **parts** (Face, Eyes, Hair…) kept back to front, each with several **options**
- * (every face, every hairstyle) drawn full-canvas so they all stack at 0,0. New here: a part has a material (what
- * its grey means: skin, hair, ink…), and a **look** is one combination with its hair and eye colour. No React here.
+ * A kit, shaped like Pixel Forge's: **parts** (Face, Eyes, Hair…), each with several **options** (every face,
+ * every hairstyle) drawn full-canvas so they all stack at 0,0. New here: a part is drawn on one or more **layers**
+ * (Eyes: whites, iris, brows; Hair: back, front), each with a material (what its grey means: skin, hair, ink…),
+ * and the layers of all parts are stacked in one order, so a hair's back can sit behind the face. No React here.
  */
+export type Layer = { id: string; name: string; material: Material };
 export type Option = { id: string; name: string };
-export type Part = { id: string; name: string; material: Material; options: Option[]; canBeEmpty?: boolean | undefined };
-/** One combination: which option each part shows (null: left off; absent: its first), and its colours. */
-export type Look = { picks: Record<string, string | null>; hair: string; eyes: string };
+export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined };
+/** One character: which option each part shows (null: left off; absent: its first), and its colours. */
+export type Character = { picks: Record<string, string | null>; hair: string; eyes: string; toneId: string };
+export type Saved = Character & { id: string; name: string };
+/** What the grid's columns go through: a part's options (its id), or the hair or eye colours. */
+export type Compare = string;
+export const COMPARE_HAIR = "colour:hair", COMPARE_EYES = "colour:eyes";
 export type Doc = {
   /** The skin colours everything is checked against. */
   tones: Tone[];
-  toneId: string;
-  /** Back to front: the face first. */
   parts: Part[];
+  /** Every layer's id, back to front. */
+  stack: string[];
   partId: string;
-  /** The combinations shown side by side (always LOOKS of them). */
-  looks: Look[];
-  lookAt: number;
+  layerId: string;
+  /** The character on the canvas. */
+  character: Character;
+  compare: Compare;
+  /** Characters kept in Build. */
+  saved: Saved[];
 };
-export const LOOKS = 3;
 
 export const HAIR_COLOURS = ["#242026", "#4a3022", "#9e4324", "#c99b52", "#c9c7cf", "#2e3d66", "#3d6952", "#6d3b69"] as const;
 export const EYE_COLOURS = ["#c4822e", "#3c8c5c", "#4b7cb5", "#7a5332", "#8e55b5", "#a83840"] as const;
 
-/** The parts offered by name, with what a new one starts as. A part named "<another part> something" follows that part (see leaderOf). */
-export const USUAL_PARTS: readonly { name: string; material: Material; canBeEmpty?: true }[] = [
-  { name: "Face", material: "skin" },
-  { name: "Ears", material: "skin" },
-  { name: "Nose", material: "shadow" },
-  { name: "Mouth", material: "lips" },
-  { name: "Eyes", material: "plain" },
-  { name: "Eyes iris", material: "eyes" },
-  { name: "Eyes brows", material: "hair" },
-  { name: "Hair back", material: "hair", canBeEmpty: true },
-  { name: "Hair", material: "hair", canBeEmpty: true },
-  { name: "Beard", material: "hair", canBeEmpty: true },
-  { name: "Tattoo", material: "ink", canBeEmpty: true },
+/** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
+export const USUAL_PARTS: readonly { name: string; canBeEmpty?: true; layers: readonly { name: string; material: Material; back?: true }[] }[] = [
+  { name: "Face", layers: [{ name: "Skin", material: "skin" }] },
+  { name: "Ears", layers: [{ name: "Skin", material: "skin" }] },
+  { name: "Nose", layers: [{ name: "Shadow", material: "shadow" }] },
+  { name: "Mouth", layers: [{ name: "Lips", material: "lips" }] },
+  { name: "Eyes", layers: [{ name: "Whites", material: "plain" }, { name: "Brows", material: "hair" }, { name: "Iris", material: "eyes" }] },
+  { name: "Hair", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true }, { name: "Front", material: "hair" }] },
+  { name: "Beard", canBeEmpty: true, layers: [{ name: "Hair", material: "hair" }] },
+  { name: "Tattoo", canBeEmpty: true, layers: [{ name: "Ink", material: "ink" }] },
 ];
+const OTHER_LAYERS = [{ name: "Picture", material: "plain" as Material }];
 
-const newLook = (): Look => ({ picks: {}, hair: HAIR_COLOURS[1], eyes: EYE_COLOURS[1] });
+/** A new part by name with one empty option, and where its layers go in the stack. */
+export function newPart(doc: Doc, name: string): Doc {
+  const usual = USUAL_PARTS.find((u) => u.name === name);
+  const drawn = (usual?.layers ?? OTHER_LAYERS).map((l) => ({ ...l, id: crypto.randomUUID() }));
+  const part: Part = {
+    id: crypto.randomUUID(),
+    name,
+    canBeEmpty: usual?.canBeEmpty,
+    layers: drawn.map(({ id, name: n, material }) => ({ id, name: n, material })),
+    options: [{ id: crypto.randomUUID(), name: `${name} 1` }],
+  };
+  const isBack = (l: (typeof drawn)[number]) => "back" in l && l.back === true;
+  const stack = [...drawn.filter(isBack).map((l) => l.id), ...doc.stack, ...drawn.filter((l) => !isBack(l)).map((l) => l.id)];
+  return { ...doc, parts: [...doc.parts, part], stack, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
+}
+
 export const START: Doc = {
-  toneId: "medium",
   tones: [
     { id: "pale", name: "Pale", colour: "#f4d8c8" },
     { id: "medium", name: "Medium", colour: "#c89068" },
     { id: "deep", name: "Deep", colour: "#45271b" },
     { id: "green", name: "Green", colour: "#7ea38e" },
   ],
-  // "body": the id the first drawing was kept under before there were parts, so it opens as the first face.
-  parts: [{ id: "body", name: "Face", material: "skin", options: [{ id: "body", name: "Face 1" }] }],
-  partId: "body",
-  looks: [newLook(), newLook(), newLook()],
-  lookAt: 0,
+  parts: [{ id: "face", name: "Face", layers: [{ id: "face-skin", name: "Skin", material: "skin" }], options: [{ id: "face-1", name: "Face 1" }] }],
+  stack: ["face-skin"],
+  partId: "face",
+  layerId: "face-skin",
+  character: { picks: {}, hair: HAIR_COLOURS[1], eyes: EYE_COLOURS[1], toneId: "medium" },
+  compare: "face",
+  saved: [],
 };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
 /** Saved or opened data as a kit, or nothing when it isn't one. */
 export function readDoc(v: unknown): Doc | undefined {
-  if (!isObj(v) || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"]) || !v["parts"].length) return undefined;
-  const parts = (v["parts"] as Part[]).filter((p) => isObj(p) && typeof p.id === "string" && p.material in MATERIALS && Array.isArray(p.options) && p.options.length > 0);
+  if (!isObj(v) || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
+  const parts = (v["parts"] as Part[]).filter(
+    (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
+      && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && l.material in MATERIALS),
+  );
   if (!parts.length) return undefined;
   const tones = v["tones"] as Tone[];
-  const saved = Array.isArray(v["looks"]) ? (v["looks"] as Look[]).filter((l) => isObj(l) && isObj(l.picks)) : [];
-  const looks = Array.from({ length: LOOKS }, (_, i) => saved[i] ?? saved[0] ?? newLook());
+  const layerIds = parts.flatMap((p) => p.layers.map((l) => l.id));
+  const kept = (Array.isArray(v["stack"]) ? (v["stack"] as string[]) : []).filter((id) => layerIds.includes(id));
+  const part = parts.find((p) => p.id === v["partId"]) ?? parts[0]!;
+  const c = isObj(v["character"]) ? (v["character"] as Character) : START.character;
+  const character = (x: Character): Character => ({
+    picks: isObj(x.picks) ? x.picks : {},
+    hair: typeof x.hair === "string" ? x.hair : HAIR_COLOURS[1],
+    eyes: typeof x.eyes === "string" ? x.eyes : EYE_COLOURS[1],
+    toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
+  });
   return {
     tones,
-    toneId: tones.some((t) => t.id === v["toneId"]) ? (v["toneId"] as string) : tones[0]!.id,
     parts,
-    partId: parts.some((p) => p.id === v["partId"]) ? (v["partId"] as string) : parts[0]!.id,
-    looks,
-    lookAt: typeof v["lookAt"] === "number" && v["lookAt"] >= 0 && v["lookAt"] < LOOKS ? v["lookAt"] : 0,
+    stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],
+    partId: part.id,
+    layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
+    character: character(c),
+    compare: typeof v["compare"] === "string" ? v["compare"] : parts[0]!.id,
+    saved: (Array.isArray(v["saved"]) ? (v["saved"] as Saved[]) : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ ...character(s), id: s.id, name: String(s.name) })),
   };
 }
 
-/** The option a part shows in a look, if any. */
-export function pickOf(look: Look, part: Part): Option | undefined {
-  const id = look.picks[part.id];
+/** The picture an option has on a layer is kept under this name (on the device, in a kit file, on the graphics card). */
+export const pictureKey = (option: Option, layer: Layer) => `${option.id}:${layer.id}`;
+export const pictureKeys = (doc: Doc) => doc.parts.flatMap((p) => p.options.flatMap((o) => p.layers.map((l) => pictureKey(o, l))));
+
+/** The option a part shows on a character, if any. */
+export function pickOf(c: Character, part: Part): Option | undefined {
+  const id = c.picks[part.id];
   if (id === null) return undefined;
   return part.options.find((o) => o.id === id) ?? part.options[0];
 }
+export const withPick = (c: Character, partId: string, optionId: string | null): Character => ({ ...c, picks: { ...c.picks, [partId]: optionId } });
+export const skinOf = (doc: Doc, c: Character) => (doc.tones.find((t) => t.id === c.toneId) ?? doc.tones[0]!).colour;
 
-/**
- * The part this one follows: "Hair back" follows "Hair", "Eyes iris" follows "Eyes". A follower has no picker
- * of its own: picking Hair › Braid shows Hair back's option of the same name (or nothing, when it has none).
- */
-export const leaderOf = (parts: Part[], part: Part): Part | undefined =>
-  parts.find((p) => p.id !== part.id && part.name.toLowerCase().startsWith(`${p.name.toLowerCase()} `));
-
-/** A look with one part showing another option (null: nothing), its followers going with it. */
-export function withPick(parts: Part[], look: Look, partId: string, optionId: string | null): Look {
-  const part = parts.find((p) => p.id === partId);
-  if (!part) return look;
-  const picks = { ...look.picks, [partId]: optionId };
-  const picked = part.options.find((o) => o.id === optionId)?.name;
-  for (const f of parts) if (leaderOf(parts, f)?.id === part.id) picks[f.id] = f.options.find((o) => o.name === picked)?.id ?? null;
-  return { ...look, picks };
-}
-
-/** A look's layers, back to front, each through its material's ramp in the look's colours on a skin colour. */
-export function stackOf(parts: Part[], look: Look, skin: string): MappedLayer[] {
-  const colours: Colours = { skin, hair: look.hair, eyes: look.eyes };
-  return parts.flatMap((p): MappedLayer[] => {
-    const o = pickOf(look, p);
-    const m = MATERIALS[p.material];
-    return o ? [{ id: o.id, ramp: rampOf(p.material, colours), opacity: m.opacity, multiply: !!m.multiply }] : [];
+/** A character's layers, back to front, each through its material's ramp, on a skin colour. `only`: just that part's. */
+export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): MappedLayer[] {
+  const colours: Colours = { skin, hair: c.hair, eyes: c.eyes };
+  return doc.stack.flatMap((layerId): MappedLayer[] => {
+    const part = doc.parts.find((p) => p.layers.some((l) => l.id === layerId));
+    if (!part || (only && part.id !== only.id)) return [];
+    const layer = part.layers.find((l) => l.id === layerId)!;
+    const option = pickOf(c, part);
+    const m = MATERIALS[layer.material];
+    return option ? [{ id: pictureKey(option, layer), ramp: rampOf(layer.material, colours), opacity: m.opacity, multiply: !!m.multiply }] : [];
   });
 }
-/** One option alone, as the grey it is kept as. */
-export const greyOf = (option: Option | undefined): MappedLayer[] => (option ? [{ id: option.id, ramp: GREY }] : []);
+/** One option's layer alone, as the grey it is kept as. */
+export const greyOf = (option: Option | undefined, layer: Layer): MappedLayer[] => (option ? [{ id: pictureKey(option, layer), ramp: GREY }] : []);
 
-const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
-/** Another combination: an option by chance for every part that leads, sometimes nothing where it can be empty, and other colours. */
-export function randomLook(parts: Part[]): Look {
-  let look: Look = { picks: {}, hair: any(HAIR_COLOURS), eyes: any(EYE_COLOURS) };
-  for (const p of parts) {
-    if (leaderOf(parts, p)) continue;
-    const off = p.canBeEmpty && Math.random() < 1 / (p.options.length + 1);
-    look = withPick(parts, look, p.id, off ? null : any(p.options).id);
-  }
-  return look;
+/** The grid's columns: the character with one thing changed per column. */
+export function columnsOf(doc: Doc): { key: string; name: string; character: Character }[] {
+  const c = doc.character;
+  if (doc.compare === COMPARE_HAIR) return HAIR_COLOURS.map((hair) => ({ key: hair, name: "", character: { ...c, hair } }));
+  if (doc.compare === COMPARE_EYES) return EYE_COLOURS.map((eyes) => ({ key: eyes, name: "", character: { ...c, eyes } }));
+  const part = doc.parts.find((p) => p.id === doc.compare) ?? doc.parts[0]!;
+  return part.options.map((o) => ({ key: o.id, name: o.name, character: withPick(c, part.id, o.id) }));
 }
 
-/** A kit as one file: everything about it and every option's grey picture, to keep, move to another device or share. */
-export type KitFile = { kit: 1; size: number; doc: Doc; pictures: Record<string, string> };
+const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
+/** Another character: an option by chance for every part, sometimes nothing where it can be left off, other colours. */
+export function randomCharacter(doc: Doc): Character {
+  const picks: Character["picks"] = {};
+  for (const p of doc.parts) picks[p.id] = p.canBeEmpty && Math.random() < 1 / (p.options.length + 1) ? null : any(p.options).id;
+  return { picks, hair: any(HAIR_COLOURS), eyes: any(EYE_COLOURS), toneId: any(doc.tones).id };
+}
+
+/** A kit as one file: everything about it and every grey picture, to keep, move to another device or share. */
+export type KitFile = { kit: 2; size: number; doc: Doc; pictures: Record<string, string> };
 export function readKitFile(text: string): KitFile | undefined {
   try {
     const v: unknown = JSON.parse(text);
-    if (!isObj(v) || v["kit"] !== 1 || !isObj(v["pictures"])) return undefined;
+    if (!isObj(v) || v["kit"] !== 2 || !isObj(v["pictures"])) return undefined;
     const doc = readDoc(v["doc"]);
-    return doc ? { kit: 1, size: Number(v["size"]) || 0, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
+    return doc ? { kit: 2, size: Number(v["size"]) || 0, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
   } catch {
     return undefined;
   }

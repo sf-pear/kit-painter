@@ -6,8 +6,9 @@
  */
 const VERT = `
 attribute vec2 pos;
+uniform vec4 rect;
 varying vec2 uv;
-void main() { uv = pos * 0.5 + 0.5; gl_Position = vec4(pos, 0.0, 1.0); }`;
+void main() { uv = rect.xy + (pos * 0.5 + 0.5) * rect.zw; gl_Position = vec4(pos, 0.0, 1.0); }`;
 
 // A layer arrives premultiplied (so shrinking it for a preview never darkens its edges); grey is read back out.
 const FRAG = `
@@ -27,12 +28,14 @@ void main() {
 
 /** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `multiply` darkens what is under it instead of covering it. */
 export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; multiply?: boolean };
+/** A piece of the picture to show filling the target: left, top, width and height as parts of the whole (0–1). */
+export type Crop = readonly [x: number, y: number, w: number, h: number];
 export type ToneMapper = {
   /** Takes a layer as it is now. Call when it changed, before `render`. */
   setLayer: (id: string, layer: HTMLCanvasElement) => void;
   dropLayer: (id: string) => void;
   /** Draws the layers, back to front, each through its ramp, onto `target` at the target's own size. */
-  render: (layers: MappedLayer[], target: HTMLCanvasElement) => void;
+  render: (layers: MappedLayer[], target: HTMLCanvasElement, crop?: Crop) => void;
 };
 
 export function createToneMapper(size: number): ToneMapper {
@@ -80,6 +83,7 @@ export function createToneMapper(size: number): ToneMapper {
   gl.uniform1i(gl.getUniformLocation(program, "src"), 0);
   gl.uniform1i(gl.getUniformLocation(program, "ramp"), 1);
   const opacityAt = gl.getUniformLocation(program, "opacity");
+  const rectAt = gl.getUniformLocation(program, "rect");
   gl.clearColor(0, 0, 0, 0);
   gl.enable(gl.BLEND);
 
@@ -99,7 +103,10 @@ export function createToneMapper(size: number): ToneMapper {
       if (t) gl.deleteTexture(t);
       layers.delete(id);
     },
-    render(stack, target) {
+    render(stack, target, crop) {
+      // The picture's rows were turned over when it was sent, so "top" is counted from the other end here.
+      if (crop) gl.uniform4f(rectAt, crop[0], 1 - crop[1] - crop[3], crop[2], crop[3]);
+      else gl.uniform4f(rectAt, 0, 0, 1, 1);
       const w = Math.min(size, target.width), h = Math.min(size, target.height);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);

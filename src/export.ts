@@ -1,7 +1,7 @@
 import { zipSync, strToU8 } from "fflate";
 import { MATERIALS, rampOf, type Colours, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
-import { EYE_COLOURS, HAIR_COLOURS, type Doc } from "./kit";
+import { EYE_COLOURS, HAIR_COLOURS, pickOf, pictureKey, type Doc } from "./kit";
 import { download } from "./App";
 
 /**
@@ -31,15 +31,15 @@ void fragment() {
 `;
 const README = `Kit Painter export
 
-parts/<part>/<option>.png   every drawing, grey + see-through, all the same size: stack them at 0,0
+parts/<part>/<option>-<layer>.png   every drawing, grey + see-through, all the same size: stack them at 0,0
 ramps/<material>-<colour>.png   256x1 colour ramps
-kit.json   the parts back to front, how each is coloured, its options, the skin tones and the looks
+kit.json   every layer back to front (its part, how it is coloured), the parts' options, the skin tones, the characters
 kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
 
-In Godot: one Sprite2D (or TextureRect) per part, back to front, each showing the picked option's PNG.
-Give it a ShaderMaterial with kit_ramp.gdshader, set "ramp" to the ramp for the part's material
-(skin, shadow and lips use the skin colour's ramps; hair and eyes their own; plain uses plain.png)
-and "opacity" to the part's opacity from kit.json. A part whose material is "ink" uses kit_ink.gdshader.
+In Godot: one Sprite2D (or TextureRect) per layer in kit.json's "stack", in that order, each showing the PNG of
+the option picked for its part. Give it a ShaderMaterial with kit_ramp.gdshader, set "ramp" to the ramp for the
+layer's material (skin, shadow and lips use the skin colour's ramps; hair and eyes their own; plain uses
+plain.png) and "opacity" to the layer's opacity. A layer whose material is "ink" uses kit_ink.gdshader.
 `;
 
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
@@ -59,35 +59,44 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     "kit_ramp.gdshader": strToU8(SHADER),
     "kit_ink.gdshader": strToU8(INK_SHADER),
   };
+  const file = (o: { name: string }, l: { name: string }, p: { layers: unknown[] }) => (p.layers.length > 1 ? `${safe(o.name)}-${safe(l.name)}.png` : `${safe(o.name)}.png`);
   for (const p of doc.parts) {
     for (const o of p.options) {
-      if (painting.has(o.id)) files[`parts/${safe(p.name)}/${safe(o.name)}.png`] = await bytes(await painting.layer(o.id).png());
+      for (const l of p.layers) {
+        const key = pictureKey(o, l);
+        if (painting.has(key)) files[`parts/${safe(p.name)}/${file(o, l, p)}`] = await bytes(await painting.layer(key).png());
+      }
     }
   }
   const ramp = async (material: Material, name: string, c: Partial<Colours>) => {
     files[`ramps/${material}-${safe(name)}.png`] = await bytes(await rampPng(rampOf(material, { skin: "#000000", hair: "#000000", eyes: "#000000", ...c })));
   };
   for (const t of doc.tones) for (const m of ["skin", "shadow", "lips"] as const) await ramp(m, t.name, { skin: t.colour });
-  for (const hair of new Set([...HAIR_COLOURS, ...doc.looks.map((l) => l.hair)])) await ramp("hair", hair, { hair });
-  for (const eyes of new Set([...EYE_COLOURS, ...doc.looks.map((l) => l.eyes)])) await ramp("eyes", eyes, { eyes });
+  const characters = [{ ...doc.character, name: "Current" }, ...doc.saved];
+  for (const hair of new Set([...HAIR_COLOURS, ...characters.map((c) => c.hair)])) await ramp("hair", hair, { hair });
+  for (const eyes of new Set([...EYE_COLOURS, ...characters.map((c) => c.eyes)])) await ramp("eyes", eyes, { eyes });
   files["ramps/plain.png"] = await bytes(await rampPng(rampOf("plain", { skin: "", hair: "", eyes: "" })));
 
   const kit = {
     size: painting.w,
+    stack: doc.stack.flatMap((id) => {
+      const p = doc.parts.find((x) => x.layers.some((l) => l.id === id));
+      const l = p?.layers.find((x) => x.id === id);
+      return p && l ? [{ part: p.name, layer: l.name, material: l.material, opacity: MATERIALS[l.material].opacity, multiply: !!MATERIALS[l.material].multiply }] : [];
+    }),
     parts: doc.parts.map((p) => ({
       name: p.name,
       folder: safe(p.name),
-      material: p.material,
-      opacity: MATERIALS[p.material].opacity,
-      multiply: !!MATERIALS[p.material].multiply,
       canBeEmpty: !!p.canBeEmpty,
-      options: p.options.map((o) => ({ name: o.name, file: `${safe(o.name)}.png` })),
+      options: p.options.map((o) => ({ name: o.name, files: Object.fromEntries(p.layers.map((l) => [l.name, file(o, l, p)])) })),
     })),
     tones: doc.tones.map((t) => ({ name: t.name, colour: t.colour, ramps: safe(t.name) })),
-    looks: doc.looks.map((l) => ({
-      hair: l.hair,
-      eyes: l.eyes,
-      picks: Object.fromEntries(doc.parts.map((p) => [p.name, l.picks[p.id] === null ? null : (p.options.find((o) => o.id === l.picks[p.id]) ?? p.options[0])?.name ?? null])),
+    characters: characters.map((c) => ({
+      name: c.name,
+      skin: doc.tones.find((t) => t.id === c.toneId)?.name ?? doc.tones[0]!.name,
+      hair: c.hair,
+      eyes: c.eyes,
+      picks: Object.fromEntries(doc.parts.map((p) => [p.name, pickOf(c, p)?.name ?? null])),
     })),
   };
   files["kit.json"] = strToU8(JSON.stringify(kit, null, 2));

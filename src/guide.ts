@@ -10,7 +10,7 @@ export type GuideLine = (typeof GUIDE_LINES)[number];
  * `top`, `chin` and `cx` are parts of the canvas (0–1): where the head sits. `width` is the head's width over its
  * height; `lines` are parts of the head (0 its top, 1 the chin). All of them absent: the style's own.
  */
-export type Guide = { on: boolean; style: GuideStyle; top?: number | undefined; chin?: number | undefined; cx?: number | undefined; width?: number | undefined; lines?: Partial<Record<GuideLine, number>> | undefined; /** The preset of your own it came from, if any. */ preset?: string | undefined; /** Its lines have been moved since the style or preset was picked. */ changed?: boolean | undefined };
+export type Guide = { on: boolean; style: GuideStyle; top?: number | undefined; chin?: number | undefined; cx?: number | undefined; width?: number | undefined; /** How full the jaw is: 0 a point, 1 almost square. */ jaw?: number | undefined; /** The shoulders, in heads from the top. */ shoulders?: number | undefined; lines?: Partial<Record<GuideLine, number>> | undefined; /** The preset of your own it came from, if any. */ preset?: string | undefined; /** Its lines have been moved since the style or preset was picked. */ changed?: boolean | undefined };
 /** A guide of your own, kept in this browser to use in any kit. `shape`: the kind of canvas it was made on (its head is placed the same only on that kind). */
 export type GuidePreset = { id: string; name: string; shape: number; guide: Omit<Guide, "on" | "preset" | "changed"> };
 /** 0 a bust (about square), 1 a half body, 2 a whole body. */
@@ -43,6 +43,22 @@ export const GUIDE_STYLES: Record<GuideStyle, Style> = {
   anime: { heads: 6.5, width: 0.8, eyeGap: 0.22, shoulders: 1.3, head: [0.56, 0.32], lines: { hairline: 0.17, brows: 0.47, eyes: 0.57, nose: 0.78, mouth: 0.87 } },
   chibi: { heads: 3, width: 0.98, eyeGap: 0.24, shoulders: 1.12, head: [0.62, 0.44], lines: { hairline: 0.2, brows: 0.53, eyes: 0.65, nose: 0.79, mouth: 0.86 } },
 };
+/** The jaw of a plain oval. */
+export const JAW = 0.5;
+/** The head is widest this far down. */
+const WIDEST = 0.42;
+/** How far the chin's curve reaches out sideways, for a jaw: 0.5523 makes an oval. */
+const chinArm = (jaw: number) => jaw * 1.1046;
+/** Where the outline passes halfway round the jaw: how far out (parts of half the head's width), how far down the head. */
+export const jawSpot = (jaw: number) => ({ out: (4 + 3 * chinArm(jaw)) / 8, down: WIDEST + (1 - WIDEST) * 0.7071 });
+/** The jaw whose outline passes that far out. */
+export const jawAt = (out: number) => Math.min(1, Math.max(0, (out * 8 - 4) / 3 / 1.1046));
+/** The head's outline as an SVG path, in a box 1 wide and 1 high. */
+export function headPath(jaw: number): string {
+  const n = (v: number) => +v.toFixed(4), arm = 0.5523 / 2, up = WIDEST * (1 - 0.5523), low = WIDEST + (1 - WIDEST) * 0.5523, chin = chinArm(jaw) / 2;
+  return `M0 ${WIDEST}C0 ${n(up)} ${n(0.5 - arm)} 0 .5 0S1 ${n(up)} 1 ${WIDEST}C1 ${n(low)} ${n(0.5 + chin)} 1 .5 1S0 ${n(low)} 0 ${WIDEST}Z`;
+}
+
 export const readGuide = (v: unknown): Guide | undefined => {
   if (!v || typeof v !== "object") return undefined;
   const g = v as Guide;
@@ -56,6 +72,7 @@ export type Placed = {
   half: number;
   lines: { id: GuideLine; y: number }[];
   shoulders: number;
+  jaw: number;
   /** The eyes' middles. */
   eyes: [number, number];
   /** Where each further head of the figure's height ends, with its count (2, 3…), and the feet. */
@@ -75,7 +92,8 @@ export function placeGuide(g: Guide, width: number, height: number): Placed {
   return {
     top, chin, cx, half,
     lines: GUIDE_LINES.map((id) => ({ id, y: top + (g.lines?.[id] ?? s.lines[id]) * head })),
-    shoulders: top + s.shoulders * head,
+    shoulders: top + (g.shoulders ?? s.shoulders) * head,
+    jaw: g.jaw ?? JAW,
     eyes: [cx - s.eyeGap * 2 * half, cx + s.eyeGap * 2 * half],
     heads,
     feet: feet <= 1 ? feet : undefined,

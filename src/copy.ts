@@ -198,7 +198,7 @@ export const COPY = {
   guideIsDefault: (_name: string) => "Default",
   guideMove: "Move the lines",
   guideReset: "Reset",
-  guideLines: { top: "Top of head", hairline: "Hairline", brows: "Eyebrows", eyes: "Eyes", nose: "Nose", mouth: "Mouth", chin: "Chin", shoulders: "Shoulders", centre: "Middle", side: "Side of head" },
+  guideLines: { top: "Top of head", hairline: "Hairline", brows: "Eyebrows", eyes: "Eyes", nose: "Nose", mouth: "Mouth", chin: "Chin", shoulders: "Shoulders", centre: "Middle", side: "Side of head", jaw: "Jaw" },
   guideHeads: (n: number) => `${n} heads`,
   guideFeet: (n: number) => `Feet · ${String(n).replace(".5", "½")} heads`,
   dragGuide: (name: string) => `Drag: ${name}`,

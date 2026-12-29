@@ -213,3 +213,6 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .zoombar .num { min-width: 40px; }
 .hint { bottom: 16px; }
 .option.add > span:last-child { white-space: normal; line-height: 1.2; text-align: center; }
+.toolrow { justify-content: flex-start; gap: 6px; }
+.zoombar { justify-content: space-between; }
+.zoombar .num { flex: 1; text-align: center; }

@@ -14,7 +14,7 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
-import { BrushIcon, ClearIcon, EraserIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { BrushIcon, EraserIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -559,14 +559,12 @@ export function App() {
           <div className="toolrow">
             <button className="square" title={COPY.brush} aria-label={COPY.brush} aria-pressed={!moving && !tool.erase} onClick={() => { setMoving(false); setTool({ ...tool, erase: false }); }}><BrushIcon /></button>
             <button className="square" title={COPY.eraser} aria-label={COPY.eraser} aria-pressed={!moving && tool.erase} onClick={() => { setMoving(false); setTool({ ...tool, erase: true }); }}><EraserIcon /></button>
-            <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => setMoving(true)}><MoveIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
-            <button className="square" title={COPY.clear} aria-label={COPY.clear} disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}><ClearIcon /></button>
           </div>
           <div className="zoombar">
+            <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => setMoving(true)}><MoveIcon /></button>
             <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= 1} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
-            <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
             <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>
             <span className="num">{Math.round(zoom.z * 100)}%</span>
             <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
@@ -597,6 +595,7 @@ export function App() {
             <canvas ref={grey} className="grey" width={CELL} height={CELL} />
             <button className="small" disabled={!target} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
             <button className="small" disabled={!target} onClick={() => void saveGrey()}>{COPY.saveGrey}</button>
+            <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
           </div>
         </aside>
       )}

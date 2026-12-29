@@ -1,4 +1,5 @@
 import { isPlain, levelsTable, type Levels } from "./levels";
+import type { MyPaint } from "./mypaint";
 import { Push } from "./push";
 import { Retouch, joined, type Box } from "./retouch";
 
@@ -19,7 +20,11 @@ export type Brush = {
   strength: number;
   /** The grey painted with, 0 (deepest shadow) – 255 (highlight). */
   shade: number;
+  /** Paint with a MyPaint brush (a `.myb` file's text) in place of the round one. */
+  myPaint?: { engine: MyPaint; text: string } | undefined;
 };
+/** What a pen says besides where it is and how hard it presses: when (milliseconds), and its tilt (−1 to 1). */
+export type PenMore = { time: number; tiltX: number; tiltY: number };
 
 const TIP = 128;
 
@@ -85,13 +90,25 @@ export class Surface {
     if (s.brush.mirror !== undefined && Math.abs(x - s.brush.mirror) >= 0.5) this.ctx.drawImage(s.tip, 2 * s.brush.mirror - x - d / 2, y - d / 2, d, d);
   }
 
-  begin(brush: Brush, x: number, y: number, p: number) {
+  /** Puts what the MyPaint brush changed on the layer. */
+  private showMyPaint(engine: MyPaint) {
+    const box = engine.changed();
+    if (box) this.ctx.putImageData(new ImageData(engine.pixels(), this.w, this.h), 0, 0, box.x, box.y, box.w, box.h);
+  }
+
+  begin(brush: Brush, x: number, y: number, p: number, more?: PenMore) {
     if (brush.kind === "push") {
       if (!this.pushed) { const image = this.snapshot(); this.pushed = { on: new Push(image.data, this.w, this.h), image }; }
       this.stroke = { brush, tip: this.canvas, x, y, p, left: 0 };
       return;
     }
     this.settle();
+    if (brush.myPaint) {
+      const { engine, text } = brush.myPaint;
+      engine.begin(this.snapshot().data, this.w, this.h, text, brush, { x, y, pressure: p, time: 0, ...more });
+      this.stroke = { brush, tip: this.canvas, x, y, p, left: 0 };
+      return;
+    }
     const image = brush.kind === "dodge" || brush.kind === "burn" ? this.snapshot() : undefined;
     this.stroke = {
       brush, tip: makeTip(brush.shade, brush.soft), x, y, p, left: 0,
@@ -114,9 +131,15 @@ export class Surface {
     r.here = r.there = undefined;
   }
 
-  move(x: number, y: number, p: number) {
+  move(x: number, y: number, p: number, more?: PenMore) {
     const s = this.stroke;
     if (!s) return;
+    if (s.brush.myPaint) {
+      const { engine } = s.brush.myPaint;
+      engine.move({ x, y, pressure: p, time: 0, ...more });
+      this.showMyPaint(engine);
+      return;
+    }
     const dist = Math.hypot(x - s.x, y - s.y);
     if (dist === 0) return;
     if (s.brush.kind === "push" && this.pushed) {
@@ -143,6 +166,8 @@ export class Surface {
   }
 
   end() {
+    const engine = this.stroke?.brush.myPaint?.engine;
+    if (engine) { engine.end(); this.showMyPaint(engine); }
     this.stroke = undefined;
     this.ctx.globalAlpha = 1;
     this.ctx.globalCompositeOperation = "source-over";

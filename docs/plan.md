@@ -217,7 +217,9 @@ Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only cha
 - A glamour: a second saved look for the same character, with its own rules about what it may hide or change.
 
 **Brush engine**
-- Use an open source engine that reads MyPaint brushes (`.myb`, which Krita can also use) for textured brushes, instead of writing our own. First try: Hokusai (MIT or Apache-2.0, WebAssembly), shared with Pixel Forge. Try it with grey paint, Mirror and an iPad before deciding.
+- On trial: Pencil, Charcoal, Chalk, Ink and Soft paint, from MyPaint's own brush pack (public domain), painted by Hokusai (MIT or Apache-2.0) as WebAssembly. `engine/` builds it, `src/paint/mypaint.ts` drives it, and Pixel Forge could use both as they are.
+- Learned: greys, see-through edges, Mirror and undo all hold. The grain of the dry brushes is made of tiny dabs, so they stay fine-lined: made much bigger they turn to blobs. A big charcoal needs a brush of its own.
+- Still to find out: how it feels with a real pen on an iPad. Not made: opening a `.myb` file of your own, or making a brush.
 
 **Pixel Forge**
 - Shared code for materials and ramps, used by both apps.

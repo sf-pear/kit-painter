@@ -1,0 +1,22 @@
+# The painterly brushes: Hokusai (a Rust port of MyPaint's libmypaint, MIT or Apache-2.0) behind a few plain functions
+# the browser calls (src/paint/mypaint.ts). Build it with engine/build.sh; the result is kept in the repo, so the
+# website's own build needs no Rust.
+[package]
+name = "kit-painter-engine"
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+hokusai-core = { git = "https://github.com/reearth/hokusai", rev = "f7e998173c0e7427b95afe0b6947e3103da60f00" }
+hokusai-brush = { git = "https://github.com/reearth/hokusai", rev = "f7e998173c0e7427b95afe0b6947e3103da60f00" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

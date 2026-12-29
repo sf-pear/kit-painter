@@ -6,7 +6,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
   COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, START, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
-  randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
+  oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
 import { COPY } from "./copy";
@@ -14,7 +14,7 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
-import { BrushIcon, EraserIcon, FitIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { BrushIcon, ClearIcon, EraserIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -562,6 +562,14 @@ export function App() {
             <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => setMoving(true)}><MoveIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
+            <button className="square" title={COPY.clear} aria-label={COPY.clear} disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}><ClearIcon /></button>
+          </div>
+          <div className="zoombar">
+            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= 1} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
+            <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
+            <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>
+            <span className="num">{Math.round(zoom.z * 100)}%</span>
+            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
           </div>
           <div className="pill wide" role="group" aria-label={COPY.showAs}>
             <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
@@ -589,7 +597,6 @@ export function App() {
             <canvas ref={grey} className="grey" width={CELL} height={CELL} />
             <button className="small" disabled={!target} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
             <button className="small" disabled={!target} onClick={() => void saveGrey()}>{COPY.saveGrey}</button>
-            <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
           </div>
         </aside>
       )}
@@ -609,13 +616,6 @@ export function App() {
             onContextMenu={(e) => e.preventDefault()}
           />
           {mode === "draw" && <button className="small onstage" onClick={() => setDoc({ ...doc, character: { ...randomCharacter(doc), toneId: character.toneId, name: character.name } })}>{COPY.random}</button>}
-          <div className="zoombar">
-            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= 1} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
-            <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
-            <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>
-            <span className="num">{Math.round(zoom.z * 100)}%</span>
-            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
-          </div>
           {mode === "draw" && !target && <div className="hint">{COPY.nothingToDraw(part.name)}</div>}
         </div>
 
@@ -648,7 +648,7 @@ export function App() {
                   <canvas width={THUMB} height={THUMB} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
                 </button>
               ))}
-              <button className="option add" onClick={() => (part.options.some((o) => cropOf(part, o)) ? setStarting(true) : addOption())}><span className="empty">+</span><span>{COPY.addOption}</span></button>
+              <button className="option add" onClick={() => (part.options.some((o) => cropOf(part, o)) ? setStarting(true) : addOption())}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
               <span className="gap" />
               <div className="stackv">
                 <button className="small" disabled={!option} onClick={renameOption}>{COPY.rename}</button>
@@ -662,12 +662,13 @@ export function App() {
       {mode === "draw" ? (
         <aside className={tonesOpen ? "side" : "side strip"}>
           {tonesOpen ? (
-            <button className="heading fold" aria-expanded onClick={() => setTonesOpen(false)}>
-              <span>{COPY.tones}</span><span title={COPY.hideTones}>▸</span>
-            </button>
+            <div className="heading">
+              <span>{COPY.tones}</span>
+              <button className="square" title={COPY.hideTones} aria-label={COPY.hideTones} aria-expanded onClick={() => setTonesOpen(false)}><FoldAwayIcon /></button>
+            </div>
           ) : (
             <>
-              <button className="square" title={COPY.showTones} aria-label={COPY.showTones} aria-expanded={false} onClick={() => setTonesOpen(true)}>◂</button>
+              <button className="square" title={COPY.showTones} aria-label={COPY.showTones} aria-expanded={false} onClick={() => setTonesOpen(true)}><FoldOutIcon /></button>
               {doc.tones.map((t) => (
                 <ColourDot key={t.id} label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} selected={t.id === tone.id} onSelect={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
               ))}

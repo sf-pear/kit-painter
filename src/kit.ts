@@ -37,22 +37,25 @@ export const HAIR_COLOURS = ["#242026", "#4a3022", "#9e4324", "#c99b52", "#c9c7c
 export const EYE_COLOURS = ["#c4822e", "#3c8c5c", "#4b7cb5", "#7a5332", "#8e55b5", "#a83840"] as const;
 
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
-export const USUAL_PARTS: readonly { name: string; canBeEmpty?: true; many?: true; layers: readonly { name: string; material: Material; back?: true }[] }[] = [
-  { name: "Face", layers: [{ name: "Skin", material: "skin" }] },
-  { name: "Ears", layers: [{ name: "Skin", material: "skin" }] },
-  { name: "Nose", layers: [{ name: "Shadow", material: "shadow" }] },
-  { name: "Mouth", layers: [{ name: "Lips", material: "lips" }] },
-  { name: "Eyes", layers: [{ name: "Whites", material: "plain" }, { name: "Iris", material: "eyes" }] },
-  { name: "Hair", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true }, { name: "Front", material: "hair" }] },
-  { name: "Eyebrows", layers: [{ name: "Brows", material: "brows" }] },
-  { name: "Facial hair", canBeEmpty: true, layers: [{ name: "Hair", material: "hair" }] },
-  { name: "Face lines", many: true, layers: [{ name: "Shadow", material: "shadow" }] },
-  { name: "Freckles and marks", many: true, layers: [{ name: "Shadow", material: "shadow" }] },
-  { name: "Makeup", many: true, layers: [{ name: "Colour", material: "own" }] },
-  { name: "Tattoos", many: true, layers: [{ name: "Ink", material: "ink" }] },
-  { name: "Accessories", many: true, layers: [{ name: "Colour", material: "own" }] },
-  { name: "Clothes", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
+export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; layers: readonly { name: string; material: Material; back?: true }[] }[] = [
+  { name: "Face", one: "face shape", layers: [{ name: "Skin", material: "skin" }] },
+  { name: "Ears", one: "ears", layers: [{ name: "Skin", material: "skin" }] },
+  { name: "Nose", one: "nose", layers: [{ name: "Shadow", material: "shadow" }] },
+  { name: "Mouth", one: "mouth", layers: [{ name: "Lips", material: "lips" }] },
+  { name: "Eyes", one: "eyes", layers: [{ name: "Whites", material: "plain" }, { name: "Iris", material: "eyes" }] },
+  { name: "Hair", one: "hairstyle", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true }, { name: "Front", material: "hair" }] },
+  { name: "Eyebrows", one: "eyebrows", layers: [{ name: "Brows", material: "brows" }] },
+  { name: "Facial hair", one: "facial hair", canBeEmpty: true, layers: [{ name: "Hair", material: "hair" }] },
+  { name: "Face lines", one: "face line", many: true, layers: [{ name: "Shadow", material: "shadow" }] },
+  { name: "Freckles and marks", one: "mark", many: true, layers: [{ name: "Shadow", material: "shadow" }] },
+  { name: "Makeup", one: "makeup", many: true, layers: [{ name: "Colour", material: "own" }] },
+  { name: "Tattoos", one: "tattoo", many: true, layers: [{ name: "Ink", material: "ink" }] },
+  { name: "Accessories", one: "accessory", many: true, layers: [{ name: "Colour", material: "own" }] },
+  { name: "Clothes", one: "clothes", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
 ];
+/** What one option of a part is called: "face shape", "tattoo"; a part of your own, its name. */
+export const oneOf = (part: Part): string => USUAL_PARTS.find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase())?.one ?? part.name.trim().toLowerCase();
+
 /** A part of your own: its name and the three things asked about it. */
 export type OwnPart = { name: string; material: Material; many: boolean; canBeEmpty: boolean };
 

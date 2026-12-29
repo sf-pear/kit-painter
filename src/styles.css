@@ -97,12 +97,9 @@ select.add { height: 36px; border-style: dashed; background: #232328; }
   .top { flex-wrap: wrap; }
 }
 
-/* ----- one character: the canvas over the parts dock ----- */
+/* ----- one character: the canvas ----- */
 .middle { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .middle .stage { flex: 1; }
-.dock { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: #232328; border-top: 1px solid #34343b; }
-.tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.tabs select.add { height: 30px; }
 .gap { flex: 1; }
 .options { display: flex; align-items: flex-start; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .option { display: flex; flex: none; flex-direction: column; align-items: center; gap: 4px; width: 84px; height: auto; padding: 5px; font-size: 11px; }
@@ -110,9 +107,7 @@ select.add { height: 36px; border-style: dashed; background: #232328; }
 .option.add { border-style: dashed; background: none; }
 .option.add .empty { background: none; }
 .option > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.stackv { display: flex; flex: none; flex-direction: column; gap: 6px; }
 .group.end { margin-top: auto; }
-.tools .grey { width: 100%; }
 
 .gridwrap { overflow-x: auto; min-height: 0; }
 .colname { display: flex; align-items: center; justify-content: center; height: 18px; font-size: 11px; color: #a3a1a8; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -130,11 +125,8 @@ input[type="text"] { height: 32px; min-width: 0; padding: 0 8px; border: 1px sol
 .orderrow { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px; color: #8a8890; }
 .orderrow.mine { color: inherit; }
 .danger { color: #ff8f8f; border-color: #6b3434; }
-/* Rename and Delete stay in view while the options scroll sideways. */
-.options .stackv { position: sticky; right: 0; padding-left: 8px; background: #232328; align-self: stretch; justify-content: center; }
 /* The option being drawn, where several can be worn. */
 .option.drawing { outline: 2px solid #d9d6e0; outline-offset: -2px; }
-.tabs button.add { border-style: dashed; background: none; }
 input[aria-invalid="true"] { border-color: #c45555; }
 
 /* ----- skin tones as live pictures; the comparison in its own window ----- */
@@ -219,14 +211,6 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .zoombar.onstage { position: absolute; top: 10px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); padding: 4px 6px; border: 1px solid #34343b; border-radius: 8px; background: #232328e6; gap: 4px; }
 .zoombar.onstage .num { flex: none; min-width: 46px; }
 .zoombar.onstage input[type="range"] { flex: none; width: 120px; }
-/* The dock: categories stacked in a scrolling column on the left, the chosen one's options beside it. */
-.dock { flex-direction: row; gap: 12px; height: 196px; }
-.cats { display: flex; flex: none; flex-direction: column; gap: 4px; width: 150px; overflow-y: auto; padding-right: 4px; }
-.cats button { flex: none; text-align: left; justify-content: flex-start; }
-.cats button.add { border-style: dashed; background: none; }
-.dockmain { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
-.tabs { flex-wrap: nowrap; }
-.tabs .heading { margin: 0; }
 /* An icon to press with no box round it. */
 .bare { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: #a3a1a8; box-shadow: none; }
 .bare:hover { color: #fff; background: none; }
@@ -237,29 +221,8 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 ::-webkit-scrollbar-thumb { background: #45454e; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #5a5a65; }
 ::-webkit-scrollbar-button { display: none; }
-.cats button { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .count { flex: none; min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #3a3a42; color: #b9b6c0; font-size: 11px; text-align: center; }
-/* A category's row: what it is, what the character has on from it, how many it holds, and an eye to hide it while drawing. */
-.cats { width: 196px; }
-.cat { display: flex; flex: none; align-items: center; gap: 2px; }
-.cat > .small { flex: 1; min-width: 0; height: auto; padding: 4px 8px; }
-.cat .names { display: flex; flex-direction: column; min-width: 0; text-align: left; }
-.cat .names span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cat .on { font-size: 11px; color: #8a8890; }
-.cat .bare[aria-pressed="true"] { color: #e7a35c; }
-.cat .bare:disabled { opacity: 0.3; }
-.dock { height: 210px; }
 .withicon { display: flex; align-items: center; justify-content: center; gap: 8px; }
-.dock { flex: none; }
-.cats { width: 180px; }
-/* What the character has on, in the tools column: tap a row to go to it, its eye hides it while drawing. */
-.cats { width: 150px; }
-.dock { height: 196px; }
-.wearing { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 60px; overflow-y: auto; }
-.wearing .cat > .small { display: flex; align-items: baseline; justify-content: flex-start; gap: 8px; height: 28px; padding: 0 8px; border-color: transparent; background: none; }
-.wearing .cat > .small[aria-pressed="true"] { background: #2e2e35; }
-.wearing .kind { flex: none; }
-.wearing .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* The layer order: rows dragged by their handle. */
 .orderrow { grid-template-columns: auto 1fr; height: 32px; padding: 0 6px 0 2px; border-radius: 6px; }
 .orderrow.dragging { background: #34343b; color: #fff; }
@@ -270,11 +233,6 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 /* ----- a canvas of any shape: square for a bust, tall for a whole body (--ar: its width / height) ----- */
 .painting { width: min(100cqw, calc(100cqh * var(--arn, 1))); height: auto; aspect-ratio: var(--ar, 1); }
 .tonecards .option canvas, .comparegrid .cell canvas, .cell canvas { aspect-ratio: var(--ar, 1); }
-.tools .grey { width: auto; max-width: 100%; max-height: 200px; aspect-ratio: var(--ar, 1); align-self: center; }
-/* The option tiles scroll by themselves; Rename, Clear and Delete stay beside them and never cover one. */
-.optionsrow { display: flex; gap: 8px; min-height: 0; }
-.optionsrow .options { flex: 1; min-width: 0; }
-.optionsrow > .stackv { justify-content: center; }
 /* New kit and Canvas size. */
 .window.wide { width: 560px; }
 input[type="number"] { height: 32px; width: 84px; padding: 0 8px; border: 1px solid #3d3d45; border-radius: 6px; background: #1f1f24; color: inherit; font: inherit; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
@@ -328,12 +286,6 @@ button.quiet:hover { color: #fff; border-color: #3d3d45; }
 .window.ask p { margin: 0; font-size: 14px; line-height: 1.4; }
 button.danger { background: #5a2626; border-color: #8a3a3a; color: #ffd9d9; }
 button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
-/* The dock folded to one row, for a tall canvas. */
-.dock.folded { height: auto; }
-/* The tools column: what is equipped scrolls by itself, so the grey preview and its buttons stay in view. */
-.tools .group.end { flex: 1 1 0; min-height: 330px; margin-top: 0; }
-.tools .wearing { flex: 1 1 0; min-height: 56px; }
-.tools .grey { max-height: 120px; }
 .heading .bare { width: 24px; height: 20px; }
 /* The room the kits take in this browser, in the kit switcher once it runs out. */
 .space { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; font-size: 11px; line-height: 1.35; color: #8a8890; }
@@ -367,8 +319,6 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .option { position: relative; }
 .reftag { position: absolute; top: 8px; left: 8px; padding: 1px 5px; border-radius: 4px; background: #22d3eecc; color: #06282d; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .hint.live { display: flex; align-items: center; gap: 10px; pointer-events: auto; z-index: 2; }
-.optionsrow > .stackv { gap: 4px; }
-.optionsrow > .stackv .small { height: 28px; }
 /* The trace image: under the drawing (the canvas's own background moves to the box) or over it. */
 .sheet { background: #2f2a36; border-radius: 4px; overflow: hidden; }
 .sheet .painting { position: relative; background: none; }
@@ -488,12 +438,63 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .heading .tip { height: 28px; font-size: 13px; letter-spacing: 0; text-transform: none; }
 
 /* Categories under one heading. */
-.catgroup, .buildgroup { display: flex; flex: none; flex-direction: column; gap: 4px; }
+.buildgroup { display: flex; flex: none; flex-direction: column; gap: 4px; }
 .buildgroup { gap: 12px; }
-.catgroup > button, .buildgroup > button { display: flex; align-items: center; justify-content: space-between; }
-.catlist { display: flex; flex-direction: column; gap: 4px; margin-left: 6px; padding-left: 6px; border-left: 1px solid #3d3d45; }
+.buildgroup > button { display: flex; align-items: center; justify-content: space-between; }
 /* A choice of colour: its list, and the one worn by name. */
 .colourpick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .colourpick .heading > :nth-last-child(2):not(:first-child) { margin-left: auto; margin-right: 6px; }
 .colourname { height: 24px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 12px; }
 .strip .rule { width: 26px; height: 1px; flex: none; background: #3d3d45; }
+
+/* ----- Draw's right panel: skin tones, then every slot, the one being drawn open ----- */
+.app.draw { grid-template-columns: 224px minmax(0, 1fr) 340px; }
+.builder { overflow: hidden; gap: 8px; }
+.builder > * { flex: none; }
+.builder .heading { gap: 6px; }
+.builder .heading .small { height: 26px; }
+.builder .tonecards { grid-template-columns: repeat(5, 1fr); gap: 6px; max-height: 32%; overflow-y: auto; }
+.builder .tonecards .option { min-width: 0; padding: 3px; }
+.builder .tonecards.big { grid-template-columns: 1fr 1fr; max-height: 50%; }
+.builder .tonecards { overflow-x: hidden; }
+.builder .heading .plus { font-size: 18px; }
+.builder .tonecard { min-width: 0; }
+.builder .tonecard .dot { top: 5px; right: 5px; width: 20px; height: 20px; }
+/* The ball is small on a small card: the room round it takes the tap too. */
+.builder .tonecard .dot { overflow: visible; }
+.builder .tonecard .dot::after { content: ""; position: absolute; inset: -8px; }
+.builder > .slots { display: flex; flex: 1; flex-direction: column; gap: 2px; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+.slots > *, .slotgroup > * { flex: none; }
+.slots > .add { margin-top: 6px; border-style: dashed; background: none; }
+.slotgroup { display: flex; flex-direction: column; gap: 2px; }
+.groupname { display: flex; align-items: center; justify-content: space-between; border-color: transparent; background: none; color: #a3a1a8; }
+.slotgroup .slot { margin-left: 8px; }
+.slotrow { display: flex; align-items: center; gap: 2px; }
+.slotname { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 32px; border-color: transparent; background: none; }
+.slotname .kind { flex: none; }
+.slotname .on { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: #8a8890; }
+.slotname[aria-current] { background: #2e2e35; }
+.slotrow .bare { flex: none; width: 32px; height: 32px; }
+.slotrow .bare[aria-pressed="true"] { color: #e7a35c; background: none; }
+.slotrow .bare:disabled { opacity: 0.25; }
+.eye { touch-action: manipulation; }
+.slot.open { padding-bottom: 8px; border-radius: 8px; background: #27272d; }
+.slotbody { display: flex; flex-direction: column; gap: 10px; padding: 8px; }
+.slotbar { display: flex; flex-wrap: wrap; gap: 6px; }
+.slotbody .tiles { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
+.drawingbar { display: flex; gap: 8px; }
+.drawingbar .grey { width: 72px; align-self: flex-start; aspect-ratio: var(--ar, 1); }
+.drawingbuttons { display: grid; flex: 1; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; }
+.drawingbuttons .small { height: 28px; padding: 0 4px; font-size: 12px; white-space: nowrap; }
+/* On the canvas while slots are hidden: what shows, and the way back. */
+.seen { top: auto; right: auto; bottom: 10px; left: 10px; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid #34343b; border-radius: 8px; }
+/* Narrow and upright screens keep the panel along the bottom, scrolling as one. */
+@media (max-width: 900px) {
+  .app.draw, .app.draw.narrow { grid-template-columns: minmax(0, 1fr); }
+  .builder { overflow-y: auto; }
+  .builder > .slots { flex: none; overflow: visible; margin-right: 0; padding-right: 0; }
+  .builder .tonecards { max-height: none; }
+  .side.strip { flex-direction: row; padding: 8px 10px; overflow-x: auto; }
+}
+/* Beside the open panel on a small iPad, the zoom bar keeps clear of the buttons in the corner. */
+@media (min-width: 901px) and (max-width: 1100px) { .zoombar.onstage input[type="range"] { width: 56px; } }

@@ -100,12 +100,14 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Godot, PSD and Picrew (for the character on the canvas) show every blend. Ren'Py has only Multiply, and its file says so. PNGs name the blend in the README.
 - Later, if missed: saving your own settings by name.
 
-### Step 2. The builder in the side panel
+### Step 2. The builder in the side panel (built, being tried)
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
 - "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
 - The left side keeps only the brush.
 - The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.
-- To settle by trying it: whether the Equipped list is still needed or becomes a "worn only" filter, and whether Build stays as a view of its own.
+- One slot is open at a time, the one being drawn. "Show only this" follows it to the next slot.
+- The skin tone pictures stay big at the top, so a stroke shows in every tone. An arrow makes them small.
+- The Equipped list became a "Worn only" button. To settle by trying it: whether that is enough, and whether Build stays as a view of its own (only it has Save picture, the character's name and the kept characters).
 
 ### Step 3. Test characters
 - Four characters along the bottom that follow every stroke, at first one per skin tone. They take the place of the skin tone cards, so a stroke costs what it does now.

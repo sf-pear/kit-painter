@@ -44,13 +44,13 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 
 ## Built
 
-On `main`, not pushed yet: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, and the Ready-made faces starter kit.
+On `main`, not pushed yet: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, and dodge and burn (feature 1 below).
 
 ## Next: three features, in this order
 
-Planned, not started. Features 1 and 2 only change the greys of a drawing, so kits and exports stay as they are. Feature 3 changes what a kit can hold.
+Feature 1 is built; 2 and 3 are planned, not started. Features 1 and 2 only change the greys of a drawing, so kits and exports stay as they are. Feature 3 changes what a kit can hold.
 
-### 1. Dodge and burn
+### 1. Dodge and burn (built)
 
 **What you see**
 - Two more buttons beside the eraser: Dodge (O) and Burn (Shift+O). They are also in the canvas's right-click menu.
@@ -75,10 +75,10 @@ Planned, not started. Features 1 and 2 only change the greys of a drawing, so ki
 - Some greys have no room to move. The ends of several ramps are flat (skin above 0.94, Shadow above 0.84), so dodging there shows nothing. That is right for the material but can feel broken.
 - The same Strength looks stronger on one material than another. The 20% start needs judging by eye on skin, hair and lips.
 - With Levels on, the stored grey is changed, not the shown one. Greys that Levels cuts off to black or white may show no change.
-- A large soft brush on a 2048 canvas must keep up with the pen, so only the touched area is redrawn.
+- A large soft brush on a 2048 canvas must keep up with the pen, so only the touched area is redrawn. Measured with a mirrored 300 px brush: about 4 ms a step, and about 0.1 s once when the stroke begins.
 
 **Tests**
-- Automatic, with Node's own test runner and no new dependency: see-through pixels and alpha never change; burn never lightens and dodge never darkens; crossing your own stroke equals one pass; a mirrored stroke is symmetrical.
+- Automatic (`npm test`), with Node's own test runner and no new dependency: see-through pixels and alpha never change; burn never lightens and dodge never darkens; crossing your own stroke equals one pass; a mirrored stroke is symmetrical.
 - In the app: burn a cheek and look at all four tones, then hair and lips; undo and redo; a kit with Levels on; a second finger cancelling a stroke.
 
 ### 2. Liquify

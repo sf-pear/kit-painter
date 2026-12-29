@@ -1,4 +1,5 @@
 import { isPlain, levelsTable, type Levels } from "./levels";
+import { Retouch, joined, type Box } from "./retouch";
 
 /**
  * One painted layer: soft-edged, kept as grey + see-through (the colour comes later, from a ramp).
@@ -7,8 +8,8 @@ import { isPlain, levelsTable, type Levels } from "./levels";
 export type Brush = {
   /** Mirror: every stamp is also made on the other side of this upright line (x in picture pixels). */
   mirror?: number | undefined;
-  /** Eraser takes paint away instead of adding it. */
-  erase: boolean;
+  /** Paint adds, erase takes away, dodge and burn lighten and darken what is there. */
+  kind: "paint" | "erase" | "dodge" | "burn";
   /** Diameter in picture pixels at full pressure. */
   size: number;
   /** 0 = a crisp edge, 1 = fading out from the middle. */
@@ -50,7 +51,7 @@ export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((
 export class Surface {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number } | undefined;
+  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined } | undefined;
 
   constructor(readonly w: number, readonly h: number) {
     this.canvas = document.createElement("canvas");
@@ -66,6 +67,12 @@ export class Surface {
   private stamp(x: number, y: number, p: number) {
     const s = this.stroke!;
     const d = Math.max(1, s.brush.size * (0.15 + 0.85 * p));
+    if (s.retouch) {
+      const { on } = s.retouch;
+      s.retouch.here = joined(s.retouch.here, on.stamp(x, y, d, s.brush.soft));
+      if (s.brush.mirror !== undefined) s.retouch.there = joined(s.retouch.there, on.stamp(2 * s.brush.mirror - x, y, d, s.brush.soft));
+      return;
+    }
     this.ctx.globalAlpha = s.brush.strength;
     this.ctx.drawImage(s.tip, x - d / 2, y - d / 2, d, d);
     // Where the two sides would land on each other (on the line itself) one stamp is enough.
@@ -73,9 +80,26 @@ export class Surface {
   }
 
   begin(brush: Brush, x: number, y: number, p: number) {
-    this.stroke = { brush, tip: makeTip(brush.shade, brush.soft), x, y, p, left: 0 };
-    this.ctx.globalCompositeOperation = brush.erase ? "destination-out" : "source-over";
+    const image = brush.kind === "dodge" || brush.kind === "burn" ? this.snapshot() : undefined;
+    this.stroke = {
+      brush, tip: makeTip(brush.shade, brush.soft), x, y, p, left: 0,
+      retouch: image && { on: new Retouch(image.data, this.w, this.h, brush.kind as "dodge" | "burn", brush.strength), image },
+    };
+    this.ctx.globalCompositeOperation = brush.kind === "erase" ? "destination-out" : "source-over";
     this.stamp(x, y, p);
+    this.showRetouch();
+  }
+
+  /** Puts what dodge or burn changed on the layer: only the boxes it reached. */
+  private showRetouch() {
+    const r = this.stroke?.retouch;
+    if (!r) return;
+    for (const box of [r.here, r.there]) {
+      if (!box) continue;
+      r.on.apply(box);
+      this.ctx.putImageData(r.image, 0, 0, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    }
+    r.here = r.there = undefined;
   }
 
   move(x: number, y: number, p: number) {
@@ -94,6 +118,7 @@ export class Surface {
     }
     s.left = at - dist;
     s.x = x; s.y = y; s.p = p;
+    this.showRetouch();
   }
 
   end() {

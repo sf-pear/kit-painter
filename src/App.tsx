@@ -31,7 +31,7 @@ import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
 import { Materials, startLineup, type Shown } from "./Materials";
-import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 const CELL = 192;
@@ -42,8 +42,14 @@ const NO_ZOOM = { z: 1, x: 0, y: 0 };
 const MAX_ZOOM = 16;
 /** The grey a layer is started with: where its material shows the picked colour itself. */
 const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 255);
-type Tool = { erase: boolean; size: number; soft: number; strength: number; shade: number };
-const START_TOOL: Tool = { erase: false, size: 24, soft: 0.2, strength: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
+/** What a drag on the canvas does. */
+type Use = Brush["kind"] | "lasso" | "move";
+/** `retouch`: the strength of dodge and burn, which want far less than the brush. */
+type Tool = { use: Use; size: number; soft: number; strength: number; retouch: number; shade: number };
+const isRetouch = (use: Use) => use === "dodge" || use === "burn";
+/** A shade was picked: back to the brush from the tools that don't paint with one. The lasso and Move stay. */
+const toPaint = (use: Use): Use => (use === "lasso" || use === "move" ? use : "paint");
+const START_TOOL: Tool = { use: "paint", size: 24, soft: 0.2, strength: 1, retouch: 0.2, shade: baseShade(START, START.parts[0]!.layers[0]!) };
 
 /** A kit's name from the file or address it came from. */
 const nameFromFile = (path: string) => decodeURIComponent(path.split(/[\\/]/).pop() ?? "").replace(/(\.kit)?\.json$/i, "").replace(/[-_]+/g, " ").trim();
@@ -189,8 +195,10 @@ export function App() {
   const columns = columnsOf(doc);
   /** The swatches for what is being drawn: the steps of its own ramp. The one the brush is on, by name. */
   const shades = material.shades;
-  const shadeOn = tool.erase ? undefined : shades.find((sh) => Math.abs(tool.shade - Math.round(sh.at * 255)) < 6);
-  const shadeName = shadeOn?.name ? shadeWord(shadeOn.name) : tool.erase ? "" : COPY.shadeAt(Math.round((tool.shade / 255) * 100));
+  const strength = isRetouch(tool.use) ? tool.retouch : tool.strength;
+  const shadeless = tool.use === "erase" || isRetouch(tool.use);
+  const shadeOn = shadeless ? undefined : shades.find((sh) => Math.abs(tool.shade - Math.round(sh.at * 255)) < 6);
+  const shadeName = shadeOn?.name ? shadeWord(shadeOn.name) : shadeless ? "" : COPY.shadeAt(Math.round((tool.shade / 255) * 100));
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
   const frame = useRef(0);
@@ -371,7 +379,7 @@ export function App() {
     setDoc(d);
     setZoom(NO_ZOOM);
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
-    if (l) setTool((t) => ({ ...t, erase: false, shade: baseShade(d, l) }));
+    if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
   }, [painting, startOver]);
   /** Keeps a kit from a file in this browser, beside the others, and says what it is kept as. */
   const keepKitFile = useCallback(async (kit: KitFile): Promise<KitEntry> => {
@@ -459,7 +467,7 @@ export function App() {
     setMode("draw");
     setZoom(NO_ZOOM);
     const l = d.parts[0]!.layers.at(-1)!;
-    setTool((t) => ({ ...t, erase: false, shade: baseShade(d, l) }));
+    setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
   };
   const deleteKit = async (kit: KitEntry) => {
     if (kits.length < 2 || !(await ask.confirm(COPY.deleteKit(kit.name || COPY.unnamedKit), COPY.remove))) return;
@@ -573,9 +581,10 @@ export function App() {
   const pan = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const space = useRef(false);
   /** The Move tool: a drag moves the view and paints nothing. */
-  const [moving, setMoving] = useState(false);
+  const moving = tool.use === "move";
   /** The Lasso tool: a drag draws a loop round part of the layer, to move it to another layer. */
-  const [lasso, setLasso] = useState(false);
+  const lasso = tool.use === "lasso";
+  const choose = useCallback((use: Use) => setTool((t) => ({ ...t, use })), []);
   const [loop, setLoop] = useState<(readonly [number, number])[] | null>(null);
   const looping = useRef<{ pointer: number; points: (readonly [number, number])[] } | null>(null);
   const movingNow = useRef(moving);
@@ -664,9 +673,11 @@ export function App() {
       setLoop(null);
       return;
     }
-    drawing.current = { pointer: e.pointerId, id: target };
     // The shade picked is the one shown: with levels on, the grey under it is another.
-    const brush: Brush = { ...now.current.tool, shade: unlevelled(levels, now.current.tool.shade), mirror: mirror ? mirrorAt * painting.w : undefined };
+    const { use, size, soft, strength, retouch, shade } = now.current.tool;
+    if (use === "lasso" || use === "move") return;
+    const brush: Brush = { kind: use, size, soft, strength: isRetouch(use) ? retouch : strength, shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
+    drawing.current = { pointer: e.pointerId, id: target };
     painting.remember(target);
     painting.layer(target).begin(brush, ...at(e), pressure(e));
     stale.current.add(target);
@@ -760,9 +771,11 @@ export function App() {
       { name: COPY.undo, hint: "Ctrl Z", disabled: !steps.undo, pick: undo },
       { name: COPY.redo, hint: "Ctrl Y", disabled: !steps.redo, pick: redo },
       "-",
-      { name: COPY.brush, hint: "B", on: !moving && !lasso && !tool.erase, pick: () => { setMoving(false); setLasso(false); setTool({ ...tool, erase: false }); } },
-      { name: COPY.eraser, hint: "E", on: !moving && !lasso && tool.erase, pick: () => { setMoving(false); setLasso(false); setTool({ ...tool, erase: true }); } },
-      { name: COPY.lasso, hint: "L", on: lasso && !moving, pick: () => { setMoving(false); setLasso(true); } },
+      { name: COPY.brush, hint: "B", on: tool.use === "paint", pick: () => choose("paint") },
+      { name: COPY.eraser, hint: "E", on: tool.use === "erase", pick: () => choose("erase") },
+      { name: COPY.dodge, hint: "O", on: tool.use === "dodge", pick: () => choose("dodge") },
+      { name: COPY.burn, hint: "Shift O", on: tool.use === "burn", pick: () => choose("burn") },
+      { name: COPY.lasso, hint: "L", on: lasso, pick: () => choose("lasso") },
       "-",
       { name: COPY.mirror, hint: "M", on: mirror, pick: () => setMirror(!mirror) },
       { name: COPY.faceGuide2, hint: "G", on: !!doc.guide?.on, pick: () => setDoc((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) })) },
@@ -794,10 +807,11 @@ export function App() {
       const k = e.key.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if ((e.metaKey || e.ctrlKey) && k === "y") { e.preventDefault(); redo(); }
-      else if (k === "b") { setMoving(false); setLasso(false); setTool((t) => ({ ...t, erase: false })); }
-      else if (k === "e") { setMoving(false); setLasso(false); setTool((t) => ({ ...t, erase: true })); }
-      else if (k === "h") { setLasso(false); setMoving(true); }
-      else if (k === "l") { setMoving(false); setLasso(true); }
+      else if (k === "b") choose("paint");
+      else if (k === "e") choose("erase");
+      else if (k === "o") choose(e.shiftKey ? "burn" : "dodge");
+      else if (k === "h") choose("move");
+      else if (k === "l") choose("lasso");
       else if (k === "m") setMirror((m) => !m);
       else if (k === "[") setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) }));
       else if (k === "]") setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) }));
@@ -806,7 +820,7 @@ export function App() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [undo, redo]);
+  }, [undo, redo, choose]);
 
   // ----- the shade: where on the ramp the brush paints -----
   const pickShade = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -814,7 +828,7 @@ export function App() {
     else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
     const box = e.currentTarget.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
-    setTool((t) => ({ ...t, shade: Math.round(f * 255), erase: false }));
+    setTool((t) => ({ ...t, shade: Math.round(f * 255), use: toPaint(t.use) }));
   };
   /** A layer of another material starts on that material's own colour. */
   const shadeFor = (next: Layer) => { if (next.material !== layer.material) setTool((t) => ({ ...t, shade: baseShade(doc, next) })); };
@@ -929,7 +943,7 @@ export function App() {
     setDoc(next);
     setIncoming(undefined);
     const l = next.parts.flatMap((p) => p.layers).find((x) => x.id === next.layerId);
-    if (l) setTool((t) => ({ ...t, erase: false, shade: baseShade(next, l) }));
+    if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(next, l) }));
     for (const key of keys) changed(key);
   };
 
@@ -1049,12 +1063,14 @@ export function App() {
       {mode === "draw" && (
         <aside className="tools">
           <div className="toolrow">
-            <button className="square" title={COPY.brush} aria-label={COPY.brush} aria-pressed={!moving && !lasso && !tool.erase} onClick={() => { setMoving(false); setLasso(false); setTool({ ...tool, erase: false }); }}><BrushIcon /></button>
-            <button className="square" title={COPY.eraser} aria-label={COPY.eraser} aria-pressed={!moving && !lasso && tool.erase} onClick={() => { setMoving(false); setLasso(false); setTool({ ...tool, erase: true }); }}><EraserIcon /></button>
+            <button className="square" title={`${COPY.brush} (B)`} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
+            <button className="square" title={`${COPY.eraser} (E)`} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
+            <button className="square" title={`${COPY.dodge} (O)`} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
+            <button className="square" title={`${COPY.burn} (Shift+O)`} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
             <button className="square" title={`${COPY.mirror} (M)`} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
-            <button className="square" title={`${COPY.lasso} (L)`} aria-label={COPY.lasso} aria-pressed={lasso && !moving} onClick={() => { setMoving(false); setLasso(true); }}><LassoIcon /></button>
+            <button className="square" title={`${COPY.lasso} (L)`} aria-label={COPY.lasso} aria-pressed={lasso} onClick={() => choose("lasso")}><LassoIcon /></button>
           </div>
           <div className="pill wide" role="group" aria-label={COPY.showAs}>
             <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
@@ -1065,7 +1081,7 @@ export function App() {
             <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>
               {shades.map((sh) => {
                 const g = Math.round(sh.at * 255), label = sh.name ? shadeWord(sh.name) : COPY.shadeAt(Math.round(sh.at * 100));
-                return <button key={g} className={`swatch${sh.name ? " named" : ""}`} style={{ background: rampCss(ramp, g) }} aria-pressed={!tool.erase && Math.abs(tool.shade - g) < 6} aria-label={label} title={label} onClick={() => setTool({ ...tool, shade: g, erase: false })} />;
+                return <button key={g} className={`swatch${sh.name ? " named" : ""}`} style={{ background: rampCss(ramp, g) }} aria-pressed={!shadeless && Math.abs(tool.shade - g) < 6} aria-label={label} title={label} onClick={() => setTool({ ...tool, shade: g, use: toPaint(tool.use) })} />;
               })}
             </div>
             <div className="ramp" style={{ background: rampGradient(ramp) }} onPointerDown={pickShade} onPointerMove={pickShade}>
@@ -1077,7 +1093,7 @@ export function App() {
             <div className="heading">{COPY.brush}</div>
             {slider(COPY.size, tool.size, 1, 300, (size) => setTool({ ...tool, size }), `${tool.size}`)}
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
-            {slider(COPY.strength, Math.round(tool.strength * 100), 5, 100, (v) => setTool({ ...tool, strength: v / 100 }), `${Math.round(tool.strength * 100)}%`)}
+            {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [isRetouch(tool.use) ? "retouch" : "strength"]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div>
           <div className="group end">
             <div className="heading"><span>{COPY.wearing}</span><button className="bare" title={COPY.layerOrder} aria-label={COPY.layerOrder} onClick={() => setOrdering(true)}><LayersIcon /></button></div>
@@ -1183,7 +1199,7 @@ export function App() {
           )}
           {mode === "draw" && <button className="square onstage" title={COPY.random} aria-label={COPY.random} onClick={() => setDoc({ ...doc, character: { ...randomCharacter(doc), toneId: character.toneId, name: character.name } })}><DiceIcon /></button>}
           <div className="zoombar onstage">
-            <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => { setLasso(false); setMoving(true); }}><MoveIcon /></button>
+            <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
             <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= 1} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
             <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
             <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>

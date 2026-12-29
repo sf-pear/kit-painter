@@ -7,6 +7,8 @@ export const COPY = {
   build: "Build",
   brush: "Brush",
   eraser: "Eraser",
+  dodge: "Dodge",
+  burn: "Burn",
   undo: "Undo",
   redo: "Redo",
   clear: "Clear layer",

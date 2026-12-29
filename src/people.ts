@@ -53,7 +53,7 @@ export function rolled(doc: Doc): Cast {
 }
 
 /**
- * People for the comparison, row by row: a different one in every picture. Each choice goes to what its column has
+ * People for Compare, row by row: a different one in every picture. Each choice goes to what its column has
  * least of and its neighbour hasn't, so neither a row nor a column repeats someone while the kit has enough to choose from.
  */
 export function crowd(doc: Doc, columns: number, rows = PEOPLE): Character[] {
@@ -90,7 +90,7 @@ export function withPerson(doc: Doc, i: number, part: Part, option: Option | und
   if (!next) return doc;
   return { ...doc, cast: { people, on: i }, character: as ?? wearing(doc, next.character, part, option) };
 }
-/** Someone from the comparison on the canvas, in the place of a person who isn't pinned; who was there goes back to theirs. */
+/** Someone from Compare on the canvas, in the place of a person who isn't pinned; who was there goes back to theirs. */
 export function withGuest(doc: Doc, part: Part, guest: Character): Doc {
   const { people, on } = castOf(doc), free = people.findIndex((p, i) => i !== on && !p.kept);
   return free < 0 ? { ...doc, character: guest } : withPerson(doc, free, part, undefined, guest);

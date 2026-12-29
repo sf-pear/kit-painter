@@ -31,7 +31,7 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `cast` | the test characters: `people` (each a `character`, and `kept`), and `on`, which of them is on the canvas; for that one `character` above counts. Only for the app, a game ignores it |
 | `levels` | Levels by drawing, `<option id>:<layer id>` |
 | `imports` | which drawing an image file went to, by path |
-| `partId`, `layerId`, `compare`, `guide` | where the person was, and the drawing guide |
+| `partId`, `layerId`, `guide` | where the person was, and the drawing guide |
 
 A character: `picks` (by slot: an option's id, `null` for left off, a list where several can be worn), `toneId`, `hair`, `eyes`, `brows?`, `beard?` (absent: as the hair), `colours?` (by layer, absent: the list's first colour), `fades?` (strength by slot, 0 to 1). Every colour is the id of one in its list: `toneId` in `tones`, `hair`, `brows` and `beard` in the hair list, `eyes` in the eyes list. An id that is no longer there shows the list's first colour.
 

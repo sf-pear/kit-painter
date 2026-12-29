@@ -4,7 +4,7 @@ import type { MappedLayer } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
 import type { Cast } from "./people";
-import { axesOf, axisOf, clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, materialOf, readLists, startLists, withColour, withList, type ColourList } from "./lists";
+import { clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, materialOf, readLists, startLists, withList, type ColourList } from "./lists";
 
 export { hasOwnColour, materialOf } from "./lists";
 
@@ -22,10 +22,6 @@ export type Part = { id: string; name: string; layers: Layer[]; options: Option[
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours. */
 export type Character = { picks: Record<string, string | null | string[]>; hair: string; eyes: string; /** Absent: the eyebrows match the hair. */ brows?: string | undefined; /** Absent: the beard matches the hair. */ beard?: string | undefined; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; toneId: string; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined };
 export type Saved = Character & { id: string; name: string };
-/** What the grid's columns go through: a part's options (its id), or a choice of colour ("colour:" and its axis, see lists.ts). */
-export type Compare = string;
-export const compareColour = (axis: string): Compare => `colour:${axis}`;
-export const comparedAxis = (doc: Doc): string | undefined => { const axis = doc.compare.startsWith("colour:") ? doc.compare.slice(7) : undefined; return axis && axesOf(doc).includes(axis) ? axis : undefined; };
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
 /** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
@@ -35,7 +31,7 @@ export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v[
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "name", "colours", "toneId", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "stack", "partId", "layerId", "character", "compare", "levels", "imports", "guide", "saved", "cast"];
+const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "saved", "cast"];
 export type Doc = {
   format: typeof FORMAT;
   /** What the kit is called; empty until it has a name. */
@@ -58,7 +54,6 @@ export type Doc = {
   character: Character;
   /** The test characters shown while drawing; absent until they are first rolled. */
   cast?: Cast | undefined;
-  compare: Compare;
   /** Characters kept in Build. */
   saved: Saved[];
   /** Levels by drawing (its pictureKey), where they aren't as drawn. */
@@ -167,7 +162,6 @@ export const START: Doc = {
   partId: "face",
   layerId: "face-skin",
   character: { picks: {}, hair: startLists()[0]!.colours[0]!.id, eyes: startLists()[1]!.colours[0]!.id, toneId: "medium" },
-  compare: "face",
   saved: [],
 };
 
@@ -177,7 +171,7 @@ export function newKit(width: number, height: number, names: readonly string[], 
   for (const u of USUAL_PARTS) if (names.includes(u.name)) doc = newPart(doc, u.name);
   if (!doc.parts.length) doc = newPart(doc, "Face");
   const first = doc.parts[0]!;
-  return { ...doc, partId: first.id, layerId: first.layers[first.layers.length - 1]!.id, compare: first.id };
+  return { ...doc, partId: first.id, layerId: first.layers[first.layers.length - 1]!.id };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
@@ -233,7 +227,6 @@ export function readDoc(v: unknown): Doc | undefined {
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
     character: character(c),
     ...(cast && people[cast.on] ? { cast: { people, on: cast.on } } : {}),
-    compare: typeof v["compare"] === "string" ? v["compare"] : parts[0]!.id,
     levels: isObj(v["levels"]) ? Object.fromEntries(Object.entries(v["levels"]).flatMap(([key, l]) => { const read = readLevels(l); return read ? [[key, read]] : []; })) : undefined,
     imports: isObj(v["imports"]) ? Object.fromEntries(Object.entries(v["imports"] as Record<string, { optionId: string; layerId: string }>).filter(([, p]) => isObj(p) && typeof p.optionId === "string" && typeof p.layerId === "string")) : undefined,
     guide: readGuide(v["guide"]),
@@ -323,18 +316,6 @@ export function withLevels(doc: Doc, key: string, levels: Levels | undefined): D
   return { ...doc, levels: levels ? { ...rest, [key]: levels } : rest };
 }
 
-/** The comparison's columns: one thing changed per column, on whoever a row is (`of`). */
-export function columnsOf(doc: Doc): { key: string; name: string; /** What it is a column of, when that is a colour. */ colour?: string; of: (c: Character) => Character }[] {
-  const axis = comparedAxis(doc);
-  if (axis) {
-    // A colour needs something to be seen on: who wears nothing of it gets what the canvas has, or the first there is.
-    const having = doc.parts.filter((p) => p.layers.some((l) => axisOf(doc, l) === axis)), first = having[0];
-    const dressed = (c: Character) => (!first || having.some((p) => wornOf(c, p).length) ? c : wearingOnly(c, first, (pickOf(doc.character, first) ?? first.options[0]!).id));
-    return listFor(doc, axis).colours.map(({ id, name, colour }) => ({ key: id, name, colour, of: (c) => withColour(dressed(c), axis, id) }));
-  }
-  const part = doc.parts.find((p) => p.id === doc.compare) ?? doc.parts[0]!;
-  return part.options.map((o) => ({ key: o.id, name: o.name, of: (c) => wearingOnly(c, part, o.id) }));
-}
 
 const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 /** Another character: an option by chance for every part, sometimes nothing where it can be left off, other colours. */

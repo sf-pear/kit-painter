@@ -249,7 +249,7 @@ const parts = PARTS.map(({ layers, options, ...part }) => {
 const doc = {
   name: "Ready-made faces", width: SIDE, height: SIDE,
   tones: [["pale", "Pale", "#f4d8c8"], ["medium", "Medium", "#c89068"], ["deep", "Deep", "#45271b"], ["green", "Green", "#7ea38e"]].map(([id, name, colour]) => ({ id, name, colour })),
-  parts, stack: STACK, partId: "face", layerId: "face-skin", compare: "face", saved: [],
+  parts, stack: STACK, partId: "face", layerId: "face-skin", saved: [],
   character: { toneId: "medium", hair: "#9e4324", eyes: "#3c8c5c", picks: { hair: "hair-wavy", beard: null, tattoos: [], accessories: [] } },
 };
 const work = mkdtempSync(join(tmpdir(), "starter-"));

@@ -74,7 +74,7 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
     setDoc((d) => {
       const parts = d.parts.filter((p) => p.id !== part.id);
       const next = parts[0]!;
-      return { ...d, parts, stack: d.stack.filter((id) => !part.layers.some((l) => l.id === id)), partId: next.id, layerId: next.layers[next.layers.length - 1]!.id, compare: d.compare === part.id ? next.id : d.compare };
+      return { ...d, parts, stack: d.stack.filter((id) => !part.layers.some((l) => l.id === id)), partId: next.id, layerId: next.layers[next.layers.length - 1]!.id };
     });
   };
   return (

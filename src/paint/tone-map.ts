@@ -18,6 +18,8 @@ uniform sampler2D src;
 uniform sampler2D ramp;
 uniform float opacity;
 void main() {
+  // A crop may reach past the picture's edge (a tall body in a square tile): nothing is there.
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
   vec4 s = texture2D(src, uv);
   if (s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   float grey = clamp(s.r / s.a, 0.0, 1.0);
@@ -36,11 +38,14 @@ export type ToneMapper = {
   dropLayer: (id: string) => void;
   /** Draws the layers, back to front, each through its ramp, onto `target` at the target's own size. */
   render: (layers: MappedLayer[], target: HTMLCanvasElement, crop?: Crop) => void;
+  /** Another picture size: every layer it holds goes, send them again. */
+  resize: (w: number, h: number) => void;
 };
 
-export function createToneMapper(size: number): ToneMapper {
+export function createToneMapper(width: number, height: number): ToneMapper {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   const options = { premultipliedAlpha: true, preserveDrawingBuffer: true };
   // WebGL 2 where there is one: it makes smaller copies (mipmaps) of a picture of any size, which keep the small previews smooth.
   const gl2 = canvas.getContext("webgl2", options) as WebGL2RenderingContext | null;
@@ -66,7 +71,8 @@ export function createToneMapper(size: number): ToneMapper {
   gl.enableVertexAttribArray(pos);
   gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
 
-  const mips = !!gl2 || (size & (size - 1)) === 0;
+  const pow2 = (n: number) => (n & (n - 1)) === 0;
+  const mips = () => !!gl2 || (pow2(canvas.width) && pow2(canvas.height));
   const texture = (unit: number, filter: number) => {
     const t = gl.createTexture()!;
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -90,13 +96,13 @@ export function createToneMapper(size: number): ToneMapper {
   return {
     setLayer(id, layer) {
       let t = layers.get(id);
-      if (!t) layers.set(id, (t = texture(0, mips ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)));
+      if (!t) layers.set(id, (t = texture(0, mips() ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)));
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, layer);
-      if (mips) gl.generateMipmap(gl.TEXTURE_2D);
+      if (mips()) gl.generateMipmap(gl.TEXTURE_2D);
     },
     dropLayer(id) {
       const t = layers.get(id);
@@ -107,7 +113,7 @@ export function createToneMapper(size: number): ToneMapper {
       // The picture's rows were turned over when it was sent, so "top" is counted from the other end here.
       if (crop) gl.uniform4f(rectAt, crop[0], 1 - crop[1] - crop[3], crop[2], crop[3]);
       else gl.uniform4f(rectAt, 0, 0, 1, 1);
-      const w = Math.min(size, target.width), h = Math.min(size, target.height);
+      const w = Math.min(canvas.width, target.width), h = Math.min(canvas.height, target.height);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.viewport(0, 0, w, h);
@@ -128,7 +134,13 @@ export function createToneMapper(size: number): ToneMapper {
       const ctx = target.getContext("2d")!;
       ctx.clearRect(0, 0, target.width, target.height);
       // WebGL counts rows from the bottom, so what was just drawn sits in the hidden canvas's bottom-left corner.
-      ctx.drawImage(canvas, 0, size - h, w, h, 0, 0, target.width, target.height);
+      ctx.drawImage(canvas, 0, canvas.height - h, w, h, 0, 0, target.width, target.height);
+    },
+    resize(w, h) {
+      for (const t of layers.values()) gl.deleteTexture(t);
+      layers.clear();
+      canvas.width = w;
+      canvas.height = h;
     },
   };
 }

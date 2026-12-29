@@ -39,8 +39,14 @@ kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
 In Godot: one Sprite2D (or TextureRect) per layer in kit.json's "stack", in that order, each showing the PNG of
 the option picked for its part. Give it a ShaderMaterial with kit_ramp.gdshader, set "ramp" to the ramp for the
 layer's material (skin, shadow and lips use the skin colour's ramps; hair and eyes their own; plain uses
-plain.png; a layer with its own colour names its ramp in the stack). A part marked "many" can show several of
+plain.png; a layer with its own colour names its ramp in the stack, and a character that wears it in another
+colour says so under "colours": use ramps/own-<that colour>.png). A part marked "many" can show several of
 its options at once: one sprite per option worn. A "brows" layer uses the hair ramp of the character's "brows" colour and "opacity" to the layer's opacity. A layer whose material is "ink" uses kit_ink.gdshader.
+
+Checked in Godot 4.7 (Forward+ and Compatibility): with the PNGs imported as Godot imports them by default, the
+result matches the app except for the faintest edge pixels, which you won't see. For a match to the last pixel,
+turn off "Fix Alpha Border" in the PNGs' import settings; keep it on if the sprites are shown scaled. Leave
+"HDR 2D" off in the project settings: it changes how the greys are read.
 `;
 
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
@@ -79,10 +85,14 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   for (const l of doc.parts.flatMap((p) => p.layers)) {
     if (l.material === "own") files[`ramps/own-${safe(l.colour ?? OWN_COLOUR)}.png`] = await bytes(await rampPng(rampOf("own", { skin: "", hair: "", eyes: "" }, l.colour)));
   }
+  // A character's own colour for a layer (a red top where the kit's is blue) gets its ramp too.
+  for (const colour of new Set(characters.flatMap((c) => Object.values(c.colours ?? {})))) files[`ramps/own-${safe(colour)}.png`] = await bytes(await rampPng(rampOf("own", { skin: "", hair: "", eyes: "" }, colour)));
   files["ramps/plain.png"] = await bytes(await rampPng(rampOf("plain", { skin: "", hair: "", eyes: "" })));
 
   const kit = {
     size: painting.w,
+    width: painting.w,
+    height: painting.h,
     stack: doc.stack.flatMap((id) => {
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === id));
       const l = p?.layers.find((x) => x.id === id);
@@ -102,6 +112,8 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       hair: c.hair,
       eyes: c.eyes,
       brows: c.brows ?? c.hair,
+      // "<part>/<layer>": the colour this character wears it in, where it isn't the kit's.
+      colours: Object.fromEntries(doc.parts.flatMap((p) => p.layers.filter((l) => c.colours?.[l.id]).map((l) => [`${p.name}/${l.name}`, c.colours![l.id]!]))),
       picks: Object.fromEntries(doc.parts.map((p) => [p.name, p.many ? wornOf(c, p).map((o) => o.name) : pickOf(c, p)?.name ?? null])),
     })),
   };

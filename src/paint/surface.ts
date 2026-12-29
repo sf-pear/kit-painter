@@ -3,6 +3,8 @@
  * A stroke is a row of round stamps whose size follows the pen's pressure. No screens or React in here.
  */
 export type Brush = {
+  /** Mirror: every stamp is also made on the other side of this upright line (x in picture pixels). */
+  mirror?: number | undefined;
   /** Eraser takes paint away instead of adding it. */
   erase: boolean;
   /** Diameter in picture pixels at full pressure. */
@@ -52,6 +54,8 @@ export class Surface {
     const d = Math.max(1, s.brush.size * (0.15 + 0.85 * p));
     this.ctx.globalAlpha = s.brush.strength;
     this.ctx.drawImage(s.tip, x - d / 2, y - d / 2, d, d);
+    // Where the two sides would land on each other (on the line itself) one stamp is enough.
+    if (s.brush.mirror !== undefined && Math.abs(x - s.brush.mirror) >= 0.5) this.ctx.drawImage(s.tip, 2 * s.brush.mirror - x - d / 2, y - d / 2, d, d);
   }
 
   begin(brush: Brush, x: number, y: number, p: number) {
@@ -86,10 +90,38 @@ export class Surface {
 
   clear() { this.ctx.clearRect(0, 0, this.w, this.h); }
 
+  private trace(loop: readonly (readonly [number, number])[]) {
+    this.ctx.beginPath();
+    loop.forEach(([x, y], i) => (i ? this.ctx.lineTo(x, y) : this.ctx.moveTo(x, y)));
+    this.ctx.closePath();
+  }
+  /** Adds what another layer has inside a loop (a lasso), where it is. */
+  takeInside(loop: readonly (readonly [number, number])[], from: CanvasImageSource) {
+    this.ctx.save();
+    this.trace(loop);
+    this.ctx.clip();
+    this.ctx.drawImage(from, 0, 0);
+    this.ctx.restore();
+  }
+  /** Takes away what is inside a loop. */
+  cutInside(loop: readonly (readonly [number, number])[]) {
+    this.ctx.save();
+    this.ctx.globalCompositeOperation = "destination-out";
+    this.trace(loop);
+    this.ctx.fill();
+    this.ctx.restore();
+  }
+
   /** Puts a picture in (a saved one, or one brought in), stretched to the layer's size. */
   load(picture: CanvasImageSource) {
     this.clear();
     this.ctx.drawImage(picture, 0, 0, this.w, this.h);
+  }
+
+  /** Puts a picture in at a place and size of its own (a drawing kept when the canvas changes size). */
+  place(picture: CanvasImageSource, x: number, y: number, w: number, h: number) {
+    this.clear();
+    this.ctx.drawImage(picture, x, y, w, h);
   }
 
   /**

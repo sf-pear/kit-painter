@@ -1,5 +1,6 @@
 import { GREY, MATERIALS, OWN_COLOUR, rampOf, type Colours, type Material, type Tone } from "./paint/ramp";
 import type { MappedLayer } from "./paint/tone-map";
+import { readGuide, type Guide } from "./guide";
 
 /**
  * A kit, shaped like Pixel Forge's: **parts** (Face, Eyes, Hair…), each with several **options** (every face,
@@ -13,12 +14,19 @@ export type Option = { id: string; name: string };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and its colours. */
-export type Character = { picks: Record<string, string | null | string[]>; hair: string; eyes: string; /** Absent: the eyebrows match the hair. */ brows?: string | undefined; toneId: string; /** What the character is called, once it has a name. */ name?: string | undefined };
+export type Character = { picks: Record<string, string | null | string[]>; hair: string; eyes: string; /** Absent: the eyebrows match the hair. */ brows?: string | undefined; toneId: string; /** What the character is called, once it has a name. */ name?: string | undefined; /** Its own colour for a layer coloured "a colour you pick" (a top, a hat), by the layer's id; absent: the kit's colour for it. */ colours?: Record<string, string> | undefined };
 export type Saved = Character & { id: string; name: string };
 /** What the grid's columns go through: a part's options (its id), or the hair or eye colours. */
 export type Compare = string;
 export const COMPARE_HAIR = "colour:hair", COMPARE_EYES = "colour:eyes";
+/** A kit kept in this browser, as the list of kits shows it. */
+export type KitEntry = { id: string; name: string; width: number; height: number };
 export type Doc = {
+  /** What the kit is called; empty until it has a name. */
+  name: string;
+  /** Every drawing's size in pixels: square for a bust, tall for a whole body. */
+  width: number;
+  height: number;
   /** The skin colours everything is checked against. */
   tones: Tone[];
   parts: Part[];
@@ -31,27 +39,40 @@ export type Doc = {
   compare: Compare;
   /** Characters kept in Build. */
   saved: Saved[];
+  /** The drawing guide over the canvas, once one has been chosen. */
+  guide?: Guide | undefined;
 };
 
 export const HAIR_COLOURS = ["#242026", "#4a3022", "#9e4324", "#c99b52", "#c9c7cf", "#2e3d66", "#3d6952", "#6d3b69"] as const;
+/** Colours offered for clothes and other things with a colour of their own. */
+export const OWN_COLOURS = ["#e8e4dc", "#2b2b33", "#a83840", "#c9803a", "#b9a063", "#3d6952", "#35507f", "#6d3b69"] as const;
+/** The colour a character shows a layer in, when the layer has a colour of its own. */
+export const ownColourOf = (c: Character, layer: Layer): string => c.colours?.[layer.id] ?? layer.colour ?? OWN_COLOUR;
 export const EYE_COLOURS = ["#c4822e", "#3c8c5c", "#4b7cb5", "#7a5332", "#8e55b5", "#a83840"] as const;
 
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
 export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; layers: readonly { name: string; material: Material; back?: true }[] }[] = [
+  { name: "Body", one: "body", layers: [{ name: "Skin", material: "skin" }] },
   { name: "Face", one: "face shape", layers: [{ name: "Skin", material: "skin" }] },
   { name: "Ears", one: "ears", layers: [{ name: "Skin", material: "skin" }] },
   { name: "Nose", one: "nose", layers: [{ name: "Shadow", material: "shadow" }] },
   { name: "Mouth", one: "mouth", layers: [{ name: "Lips", material: "lips" }] },
-  { name: "Eyes", one: "eyes", layers: [{ name: "Whites", material: "plain" }, { name: "Iris", material: "eyes" }] },
-  { name: "Hair", one: "hairstyle", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true }, { name: "Front", material: "hair" }] },
+  // The eyeball is drawn once and shared: only its Iris takes the eye colour. An eye shape is drawn over it: lids in skin, with the opening left clear. Lashes are their own category, in ink, so any shape goes with any lashes.
+  { name: "Eyeball", one: "eyeball", layers: [{ name: "Whites", material: "plain" }, { name: "Iris", material: "eyes" }] },
+  { name: "Eyes", one: "eye shape", layers: [{ name: "Lids", material: "skin" }] },
+  { name: "Eyelashes", one: "eyelashes", canBeEmpty: true, layers: [{ name: "Lashes", material: "ink" }] },
   { name: "Eyebrows", one: "eyebrows", layers: [{ name: "Brows", material: "brows" }] },
   { name: "Facial hair", one: "facial hair", canBeEmpty: true, layers: [{ name: "Hair", material: "hair" }] },
   { name: "Face lines", one: "face line", many: true, layers: [{ name: "Shadow", material: "shadow" }] },
   { name: "Freckles and marks", one: "mark", many: true, layers: [{ name: "Shadow", material: "shadow" }] },
   { name: "Makeup", one: "makeup", many: true, layers: [{ name: "Colour", material: "own" }] },
   { name: "Tattoos", one: "tattoo", many: true, layers: [{ name: "Ink", material: "ink" }] },
-  { name: "Accessories", one: "accessory", many: true, layers: [{ name: "Colour", material: "own" }] },
+  { name: "Shoes", one: "shoes", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
+  { name: "Bottoms", one: "bottom", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
+  { name: "Tops", one: "top", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
   { name: "Clothes", one: "clothes", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
+  { name: "Hair", one: "hairstyle", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true }, { name: "Front", material: "hair" }] },
+  { name: "Accessories", one: "accessory", many: true, layers: [{ name: "Colour", material: "own" }] },
 ];
 /** What one option of a part is called: "face shape", "tattoo"; a part of your own, its name. */
 export const oneOf = (part: Part): string => USUAL_PARTS.find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase())?.one ?? part.name.trim().toLowerCase();
@@ -81,7 +102,23 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
 
 const MATERIAL_LAYER: Record<Material, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", own: "Colour", brows: "Brows" };
 
+/** A drawing's side is kept between these, in pixels. */
+export const MIN_SIDE = 64, MAX_SIDE = 2048, USUAL_SIDE = 768;
+export const sideOf = (v: unknown, otherwise = USUAL_SIDE): number => {
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n > 0 ? Math.min(MAX_SIDE, Math.max(MIN_SIDE, n)) : otherwise;
+};
+/** The canvases offered by name: how much of the character is drawn, its size, and the categories it starts with. */
+export const CANVASES: readonly { id: string; name: string; about: string; width: number; height: number; parts: readonly string[] }[] = [
+  { id: "bust", name: "Bust", about: "Head and shoulders", width: 768, height: 768, parts: ["Face", "Ears", "Eyeball", "Eyes", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Hair"] },
+  { id: "half", name: "Half body", about: "Head to waist", width: 768, height: 1024, parts: ["Body", "Face", "Ears", "Eyeball", "Eyes", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Tops", "Hair"] },
+  { id: "full", name: "Full body", about: "Head to toe, with clothes", width: 1024, height: 1536, parts: ["Body", "Face", "Ears", "Eyeball", "Eyes", "Eyelashes", "Eyebrows", "Nose", "Mouth", "Shoes", "Bottoms", "Tops", "Hair"] },
+];
+
 export const START: Doc = {
+  name: "",
+  width: USUAL_SIDE,
+  height: USUAL_SIDE,
   tones: [
     { id: "pale", name: "Pale", colour: "#f4d8c8" },
     { id: "medium", name: "Medium", colour: "#c89068" },
@@ -96,6 +133,15 @@ export const START: Doc = {
   compare: "face",
   saved: [],
 };
+
+/** A new, empty kit: a canvas of a size, with the usual categories named, stacked in the usual order. */
+export function newKit(width: number, height: number, names: readonly string[], name = ""): Doc {
+  let doc: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], stack: [], character: { ...START.character, picks: {} } };
+  for (const u of USUAL_PARTS) if (names.includes(u.name)) doc = newPart(doc, u.name);
+  if (!doc.parts.length) doc = newPart(doc, "Face");
+  const first = doc.parts[0]!;
+  return { ...doc, partId: first.id, layerId: first.layers[first.layers.length - 1]!.id, compare: first.id };
+}
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
 /** Saved or opened data as a kit, or nothing when it isn't one. */
@@ -117,9 +163,13 @@ export function readDoc(v: unknown): Doc | undefined {
     eyes: typeof x.eyes === "string" ? x.eyes : EYE_COLOURS[1],
     brows: typeof x.brows === "string" ? x.brows : undefined,
     name: typeof x.name === "string" && x.name ? x.name : undefined,
+    colours: isObj(x.colours) ? (x.colours as Record<string, string>) : undefined,
     toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
   });
   return {
+    name: typeof v["name"] === "string" ? v["name"].trim() : "",
+    width: sideOf(v["width"]),
+    height: sideOf(v["height"]),
     tones,
     parts,
     stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],
@@ -127,6 +177,7 @@ export function readDoc(v: unknown): Doc | undefined {
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
     character: character(c),
     compare: typeof v["compare"] === "string" ? v["compare"] : parts[0]!.id,
+    guide: readGuide(v["guide"]),
     saved: (Array.isArray(v["saved"]) ? (v["saved"] as Saved[]) : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ ...character(s), id: s.id, name: String(s.name) })),
   };
 }
@@ -165,7 +216,7 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     if (!part || (only && part.id !== only.id)) return [];
     const layer = part.layers.find((l) => l.id === layerId)!;
     const m = MATERIALS[layer.material];
-    return wornOf(c, part).map((option) => ({ id: pictureKey(option, layer), ramp: rampOf(layer.material, colours, layer.colour ?? OWN_COLOUR), opacity: m.opacity, multiply: !!m.multiply }));
+    return wornOf(c, part).map((option) => ({ id: pictureKey(option, layer), ramp: rampOf(layer.material, colours, ownColourOf(c, layer)), opacity: m.opacity, multiply: !!m.multiply }));
   });
 }
 /** One option's layer alone, as the grey it is kept as. */
@@ -186,8 +237,11 @@ export function randomCharacter(doc: Doc): Character {
   const picks: Character["picks"] = {};
   for (const p of doc.parts) picks[p.id] = p.many ? p.options.filter(() => Math.random() < 0.3).map((o) => o.id) : p.canBeEmpty && Math.random() < 1 / (p.options.length + 1) ? null : any(p.options).id;
   const hair = any(HAIR_COLOURS);
+  // Half the clothes in the kit's own colour, half in another.
+  const colours: Record<string, string> = {};
+  for (const l of doc.parts.flatMap((p) => p.layers)) if (l.material === "own" && Math.random() < 0.5) colours[l.id] = any(OWN_COLOURS);
   // Mostly matching brows, now and then their own colour.
-  return { picks, hair, eyes: any(EYE_COLOURS), brows: Math.random() < 0.25 ? any(HAIR_COLOURS) : undefined, toneId: any(doc.tones).id };
+  return { colours, picks, hair, eyes: any(EYE_COLOURS), brows: Math.random() < 0.25 ? any(HAIR_COLOURS) : undefined, toneId: any(doc.tones).id };
 }
 
 /** A kit as one file: everything about it and every grey picture, to keep, move to another device or share. */
@@ -196,7 +250,8 @@ export function readKitFile(text: string): KitFile | undefined {
   try {
     const v: unknown = JSON.parse(text);
     if (!isObj(v) || v["kit"] !== 2 || !isObj(v["pictures"])) return undefined;
-    const doc = readDoc(v["doc"]);
+    // A kit from before canvases had two sides says its one size beside the doc.
+    const doc = readDoc(isObj(v["doc"]) ? { width: v["size"], height: v["size"], ...v["doc"] } : undefined);
     return doc ? { kit: 2, size: Number(v["size"]) || 0, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
   } catch {
     return undefined;

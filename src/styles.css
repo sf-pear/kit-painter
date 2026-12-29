@@ -267,3 +267,157 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .grip { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; background: none; color: #8a8890; box-shadow: none; cursor: grab; touch-action: none; }
 .grip:hover { color: #fff; background: none; }
 .orderrow.dragging .grip { cursor: grabbing; }
+
+/* ----- a canvas of any shape: square for a bust, tall for a whole body (--ar: its width / height) ----- */
+.painting { width: min(100cqw, calc(100cqh * var(--arn, 1))); height: auto; aspect-ratio: var(--ar, 1); }
+.tonecards .option canvas, .comparegrid .cell canvas, .cell canvas { aspect-ratio: var(--ar, 1); }
+.tools .grey { width: auto; max-width: 100%; max-height: 200px; aspect-ratio: var(--ar, 1); align-self: center; }
+/* The option tiles scroll by themselves; Rename, Clear and Delete stay beside them and never cover one. */
+.optionsrow { display: flex; gap: 8px; min-height: 0; }
+.optionsrow .options { flex: 1; min-width: 0; }
+.optionsrow > .stackv { justify-content: center; }
+/* New kit and Canvas size. */
+.window.wide { width: 560px; }
+input[type="number"] { height: 32px; width: 84px; padding: 0 8px; border: 1px solid #3d3d45; border-radius: 6px; background: #1f1f24; color: inherit; font: inherit; font-variant-numeric: tabular-nums; -webkit-user-select: text; user-select: text; }
+.canvases { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.canvascard { display: flex; flex-direction: column; align-items: center; gap: 3px; height: auto; padding: 10px 6px; font-size: 11px; color: #a3a1a8; text-align: center; }
+.canvascard strong { font-size: 13px; color: #e8e6e3; }
+.canvascard[aria-pressed="true"] { border-color: #d9d6e0; box-shadow: inset 0 0 0 1px #d9d6e0; }
+.shapebox { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 2px; }
+.shapebox i { display: block; border: 2px solid #b9b6c0; border-radius: 3px; background: #2f2a36; }
+.sides { display: flex; align-items: center; gap: 8px; }
+.sides label { display: flex; align-items: center; gap: 8px; }
+.sides .times { color: #8a8890; }
+.notice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #6b5a34; border-radius: 6px; background: #2e2a20; color: #ecd9a8; font-size: 12px; line-height: 1.35; }
+.notice span { flex: 1; }
+.about.warn { color: #ecd9a8; }
+.status.plain { text-transform: none; letter-spacing: 0; }
+.chip { border-radius: 999px; }
+.chip[aria-pressed="true"] { background: #44444e; border-color: #b9b6c0; }
+.chip:not([aria-pressed="true"]) { color: #a3a1a8; }
+button.primary { background: #d9d6e0; border-color: #d9d6e0; color: #1b1b1f; font-weight: 600; }
+button.primary:active:not(:disabled) { background: #c4c1cc; }
+button.quiet { border-color: transparent; background: none; color: #a3a1a8; padding: 0 6px; }
+button.quiet:hover { color: #fff; border-color: #3d3d45; }
+@media (max-width: 1240px) { .credit { display: none; } }
+@media (max-width: 560px) { .canvases { grid-template-columns: repeat(2, 1fr); } }
+/* Build: a part's own colour (a top, a hat), picked per character. */
+.ownrow { display: flex; align-items: center; gap: 8px; }
+/* The kit's name in the header opens a menu: your kits, and everything done to a kit as a whole. */
+.menuwrap { position: relative; }
+.kitname { max-width: 240px; gap: 4px; font-weight: 600; }
+.kitname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kitname svg { flex: none; width: 14px; height: 14px; color: #a3a1a8; }
+.menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 11; display: flex; flex-direction: column; gap: 2px; width: 300px; max-height: calc(100vh - 70px); overflow-y: auto; padding: 8px; border: 1px solid #3d3d45; border-radius: 10px; background: #232328; box-shadow: 0 8px 30px #000a; }
+.menu .heading { padding: 2px 8px; }
+.menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid #34343b; }
+.menuitem { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none; width: 100%; height: 32px; padding: 0 8px; border-color: transparent; background: none; text-align: left; }
+.menuitem:hover { background: #2e2e35; }
+.kitlist { display: flex; flex-direction: column; gap: 2px; max-height: 240px; overflow-y: auto; }
+.kitrow { display: flex; align-items: center; gap: 2px; flex: none; }
+.kitrow .menuitem { flex: 1; min-width: 0; justify-content: flex-start; }
+.kitrow .tick { flex: none; width: 12px; font-size: 9px; color: #d9d6e0; }
+.kitrow .kitlabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kitrow .menuitem[aria-checked="true"] .kitlabel { font-weight: 600; }
+.kitrow .bare:disabled { opacity: 0.25; }
+@media (max-width: 1240px) { .credit { display: inline; } }
+@media (max-width: 900px) { .credit { display: none; } }
+/* A question in the app's own window. */
+.window.ask { width: 340px; gap: 14px; }
+.window.ask p { margin: 0; font-size: 14px; line-height: 1.4; }
+button.danger { background: #5a2626; border-color: #8a3a3a; color: #ffd9d9; }
+button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
+/* The dock folded to one row, for a tall canvas. */
+.dock.folded { height: auto; }
+/* The tools column: what is equipped scrolls by itself, so the grey preview and its buttons stay in view. */
+.tools .group.end { flex: 1 1 0; min-height: 330px; margin-top: 0; }
+.tools .wearing { flex: 1 1 0; min-height: 56px; }
+.tools .grey { max-height: 120px; }
+.heading .bare { width: 24px; height: 20px; }
+/* The room the kits take in this browser, in the kit menu. */
+.menu { width: 360px; }
+.space { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; font-size: 11px; line-height: 1.35; color: #8a8890; }
+.spacebar { height: 5px; border-radius: 3px; background: #1b1b1f; overflow: hidden; }
+.spacebar i { display: block; height: 100%; border-radius: 3px; background: #b9b6c0; }
+.spacebar i.full { background: #e7a35c; }
+.kitrow .status { flex: none; }
+/* The canvas and what rides on it (the drawing guide) in one box, zoomed and moved together. */
+.sheet { position: relative; flex: none; width: min(100cqw, calc(100cqh * var(--arn, 1))); aspect-ratio: var(--ar, 1); }
+.sheet .painting { display: block; width: 100%; height: 100%; aspect-ratio: auto; }
+/* The drawing guide: thin lines that stay one screen pixel whatever the zoom (--z). */
+.guides { position: absolute; inset: 0; overflow: hidden; border-radius: 4px; pointer-events: none; }
+.guides.move { pointer-events: auto; cursor: default; }
+.gl { position: absolute; left: 0; right: 0; height: calc(1px / var(--z)); background: rgb(34 211 238 / 0.6); }
+.gl.soft { background: rgb(34 211 238 / 0.28); }
+.gl.v { top: 0; bottom: 0; right: auto; width: calc(1px / var(--z)); height: auto; background: rgb(34 211 238 / 0.35); }
+.gl .tag { position: absolute; left: calc(5px / var(--z)); bottom: 100%; font-size: 10px; line-height: 1.3; color: #a5f3fc; text-shadow: 0 0 2px #000, 0 0 2px #000; white-space: nowrap; transform: scale(calc(1 / var(--z))); transform-origin: left bottom; }
+.gl.soft .tag { color: #67c5d1; }
+.gl .grab { position: absolute; left: 0; right: 0; top: calc(-7px / var(--z)); bottom: calc(-7px / var(--z)); cursor: ns-resize; touch-action: none; }
+.gl.v .grab { top: 0; bottom: 0; left: calc(-7px / var(--z)); right: calc(-7px / var(--z)); cursor: ew-resize; }
+.guides.move .gl:hover { background: rgb(34 211 238); }
+.ghead { position: absolute; border: calc(1px / var(--z)) solid rgb(34 211 238 / 0.6); border-radius: 50% 50% 50% 50% / 42% 42% 58% 58%; }
+.gtick { position: absolute; width: calc(1px / var(--z)); background: rgb(34 211 238 / 0.9); }
+.onstage.second { right: 48px; }
+.guidepanel { position: absolute; top: 48px; right: 10px; z-index: 2; display: flex; flex-direction: column; gap: 8px; width: 290px; padding: 12px; border: 1px solid #3d3d45; border-radius: 10px; background: #232328; box-shadow: 0 8px 30px #000a; }
+.guidepanel .about { margin: 0; }
+.option { position: relative; }
+.reftag { position: absolute; top: 8px; left: 8px; padding: 1px 5px; border-radius: 4px; background: #22d3eecc; color: #06282d; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.hint.live { display: flex; align-items: center; gap: 10px; pointer-events: auto; z-index: 2; }
+.optionsrow > .stackv { gap: 4px; }
+.optionsrow > .stackv .small { height: 28px; }
+/* The trace image: under the drawing (the canvas's own background moves to the box) or over it. */
+.sheet { background: #2f2a36; border-radius: 4px; overflow: hidden; }
+.sheet .painting { position: relative; background: none; }
+.trace { position: absolute; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+.tracemove { position: absolute; inset: 0; cursor: move; touch-action: none; }
+.guidepanel { max-height: calc(100% - 58px); overflow-y: auto; }
+.guidepanel .row { grid-template-columns: 56px 1fr 40px; }
+.tracename { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guidepanel > * { flex: none; }
+.guidepanel { width: 320px; }
+.presetchip { display: inline-flex; align-items: center; }
+.presetchip .bare { width: 20px; height: 24px; margin-left: -2px; font-size: 15px; }
+/* The face guide's style as a list that drops down, with a star for your default. */
+.picker { display: flex; flex-direction: column; gap: 4px; }
+.pickbutton { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.pickbutton svg { width: 14px; height: 14px; color: #a3a1a8; }
+.picklist { display: flex; flex-direction: column; gap: 1px; max-height: 260px; overflow-y: auto; padding: 4px; border: 1px solid #3d3d45; border-radius: 8px; background: #1f1f24; }
+.picklist hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid #34343b; }
+.pickrow { display: flex; align-items: center; flex: none; }
+.pickrow .menuitem { flex: 1; min-width: 0; justify-content: flex-start; height: 28px; }
+.pickrow .tick { flex: none; width: 12px; font-size: 9px; }
+.pickrow .kitlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pickrow .bare { width: 24px; height: 24px; font-size: 14px; }
+.pickrow .star { opacity: 0; }
+.pickrow:hover .star, .pickrow .star:focus-visible, .pickrow .star.on { opacity: 1; }
+.pickrow .star.on { color: #f5c451; }
+.picksep { padding: 4px 8px 2px; }
+@media (hover: none) { .pickrow .star { opacity: 1; } }
+/* The picker's head: what is chosen, and Save as preset beside it once the lines have been moved. */
+.pickhead { display: flex; gap: 6px; }
+.pickhead .pickbutton { flex: 1; min-width: 0; }
+/* The star is only a star: an outline, filled in gold when it is your default. Never a boxed button. */
+.pickrow .star, .pickrow .star[aria-pressed="true"], .pickrow .star:active { border: 0; background: none; box-shadow: none; color: #8a8890; }
+.pickrow .star:hover { color: #e8e6e3; }
+.pickrow .star.on, .pickrow .star.on:hover { color: #f5c451; }
+/* Shade swatches follow the material's own steps; the ones with a job (line, base, highlight) are marked with a dot. */
+.shades .swatch { position: relative; }
+.shades .swatch.named::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: #8a8890; }
+.shades { margin-bottom: 4px; }
+/* Mirror: the line strokes are mirrored across. */
+.mirrorline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgb(244 114 182 / 0.9); pointer-events: none; }
+/* Lasso: the loop drawn round part of a layer. */
+.toolrow { flex-wrap: wrap; }
+.lassoloop { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.lassoloop polygon { fill: rgb(255 255 255 / 0.08); stroke: #fff; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.lassoloop polygon.under { fill: none; stroke: #000; stroke-dasharray: none; }
+.hint.live select { height: 28px; }
+/* The right-click menu: where the pointer is, over everything. */
+.ctxmenu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 1px; min-width: 200px; padding: 5px; border: 1px solid #3d3d45; border-radius: 9px; background: #1f1f24; box-shadow: 0 12px 32px #0009; }
+.ctxmenu hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid #34343b; }
+.ctxmenu .menuitem { height: 28px; font-size: 13px; }
+.ctxmenu .menuitem:focus-visible { outline: none; background: #2e2e35; }
+.ctxmenu .menuitem:disabled { opacity: 0.4; }
+.ctxmenu .menuitem.risky { color: #f0857d; }
+.ctxmenu .tick { display: inline-block; width: 16px; font-size: 11px; }
+.ctxmenu .keyhint { color: #8a8890; font-size: 11px; }

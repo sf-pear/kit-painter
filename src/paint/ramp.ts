@@ -116,9 +116,21 @@ function lighter(base: Rgb, up: number, rich: number, turn: number): Rgb {
   return labRgb([L + (1 - L) * up, C * Math.cos(h), C * Math.sin(h)]);
 }
 
+/**
+ * A step lit harder, in the colour's own hue: lightness up by `k` and `up` of the way to white, and its
+ * colourfulness up with it (at most `cap` times), then `rich` of that. Unlike mixing in white, a highlight made
+ * this way stays the colour it is on: dark, red or purple hair doesn't go chalky, dark skin doesn't go ashy.
+ */
+function lit(base: Rgb, k: number, up: number, rich: number, turn: number, cap = 1.3): Rgb {
+  const [L, a, b] = rgbLab(base);
+  const L2 = Math.min(0.97, L * k + (1 - L) * up);
+  const C = Math.hypot(a, b) * Math.min(cap, L > 0 ? L2 / L : 1) * rich, h = Math.atan2(b, a) + (turn * Math.PI) / 180;
+  return labRgb([L2, C * Math.cos(h), C * Math.sin(h)]);
+}
+
 // Where each ramp's steps sit on the grey scale is fixed: it is what the grey in a drawing means.
 function skinRamp(base: Rgb): Stop[] {
-  const hi = lighter(base, 0.22, 0.8, 8);
+  const hi = lit(base, 1.06, 0.16, 0.9, 8);
   return [
     [0, darker(base, 0.2, 0.9, -28)],
     [0.32, darker(base, 0.35, 1.1, -22)],
@@ -148,12 +160,12 @@ function lipRamp(skin: Rgb): Stop[] {
   return [[0, mul(lip, 0.3)], [0.35, mul(lip, 0.64)], [0.68, lip], [0.92, gloss], [1, gloss]];
 }
 function hairRamp(base: Rgb): Stop[] {
-  const spec = lighter(base, 0.5, 0.6, 10);
+  const spec = lit(base, 1.3, 0.3, 0.75, 10, 1.25);
   return [
     [0, darker(base, 0.24, 0.9, -16)],
     [0.24, darker(base, 0.56, 1.1, -8)],
     [0.54, base],
-    [0.76, lighter(base, 0.22, 1.05, 6)],
+    [0.76, lit(base, 1.15, 0.1, 1, 6, 1.5)],
     [0.94, spec],
     [1, spec],
   ];
@@ -164,6 +176,25 @@ function irisRamp(base: Rgb): Stop[] {
   return [[0, dark], [0.35, dark], [0.62, base], [0.88, hslRgb(h + 0.02, s * 0.95, Math.min(0.95, l + (1 - l) * 0.45))], [1, [255, 255, 255]]];
 }
 const PLAIN: Stop[] = [[0, [15, 13, 15]], [0.35, [41, 36, 38]], [0.6, [107, 99, 97]], [0.84, [214, 207, 201]], [0.96, [237, 230, 224]], [1, [250, 247, 242]]];
+
+/**
+ * The shades offered as swatches for each material, dark to light (0–1 on the grey scale): the ramp's own steps,
+ * where its colours are decided, and a few between them. A named one is a step with a job (the line, the base).
+ */
+export type ShadeName = "line" | "deepShadow" | "shadow" | "softShadow" | "base" | "light" | "highlight" | "shine" | "darkest" | "gloss" | "catchlight" | "white";
+export type Shade = { at: number; name?: ShadeName };
+const HAIR_SHADES: readonly Shade[] = [{ at: 0.04, name: "darkest" }, { at: 0.24, name: "shadow" }, { at: 0.39 }, { at: 0.54, name: "base" }, { at: 0.65 }, { at: 0.76, name: "light" }, { at: 0.85 }, { at: 0.94, name: "shine" }];
+export const SHADES: Record<Material, readonly Shade[]> = {
+  skin: [{ at: 0.32, name: "line" }, { at: 0.44 }, { at: 0.55, name: "deepShadow" }, { at: 0.63 }, { at: 0.7, name: "shadow" }, { at: 0.79, name: "softShadow" }, { at: 0.86, name: "base" }, { at: 0.9 }, { at: 0.94, name: "highlight" }],
+  shadow: [{ at: 0.04, name: "line" }, { at: 0.21 }, { at: 0.42, name: "shadow" }, { at: 0.56 }, { at: 0.7 }, { at: 0.84, name: "softShadow" }],
+  lips: [{ at: 0.08, name: "line" }, { at: 0.35, name: "shadow" }, { at: 0.52 }, { at: 0.68, name: "base" }, { at: 0.8 }, { at: 0.92, name: "gloss" }],
+  hair: HAIR_SHADES,
+  brows: HAIR_SHADES,
+  own: HAIR_SHADES,
+  eyes: [{ at: 0.2, name: "darkest" }, { at: 0.48 }, { at: 0.62, name: "base" }, { at: 0.75 }, { at: 0.88, name: "light" }, { at: 1, name: "catchlight" }],
+  plain: [{ at: 0.02, name: "line" }, { at: 0.35, name: "shadow" }, { at: 0.6 }, { at: 0.72 }, { at: 0.84, name: "base" }, { at: 0.96, name: "light" }, { at: 1, name: "white" }],
+  ink: [{ at: 0.05, name: "darkest" }, { at: 0.2, name: "base" }, { at: 0.4 }, { at: 0.6 }, { at: 0.8, name: "light" }],
+};
 
 /** Grey shown as it is kept: the "ramp" of ink, and of the plain grey view. */
 export const GREY = build([[0, [0, 0, 0]], [1, [255, 255, 255]]]);

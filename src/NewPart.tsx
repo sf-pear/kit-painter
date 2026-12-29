@@ -25,11 +25,10 @@ export function NewPart({ doc, add, close }: { doc: Doc; add: (name: string, own
         </label>
         <label className="row two">
           <span>{COPY.material}</span>
-          <select value={own.material} onChange={(e) => setOwn({ ...own, material: e.target.value as Material })}>
+          <select value={own.material} title={MATERIAL_ABOUT[own.material]} onChange={(e) => setOwn({ ...own, material: e.target.value as Material })}>
             {(Object.keys(MATERIALS) as Material[]).map((m) => <option key={m} value={m}>{MATERIAL_NAMES[m]}</option>)}
           </select>
         </label>
-        <p className="about">{MATERIAL_ABOUT[own.material]}</p>
         <label className="check">
           <input type="checkbox" checked={own.many} onChange={(e) => setOwn({ ...own, many: e.target.checked })} />
           {COPY.many}

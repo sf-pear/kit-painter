@@ -17,7 +17,7 @@ export const cropOfView = (v: View): Crop => [v.x - 0.5 / v.z, v.y - 0.5 / v.z, 
  * The comparison, in a window of its own: the character across what Compare says (a part's options, hair or eye
  * colours), on every skin tone. All the pictures share one view: zooming or dragging one moves them all.
  */
-export function Compare({ doc, columns, view, setView, setCompare, wear, small, focus, close }: {
+export function Compare({ doc, columns, view, setView, setCompare, wear, small, ratio, focus, close }: {
   doc: Doc;
   columns: { key: string; name: string; character: Character }[];
   view: View;
@@ -26,6 +26,8 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
   /** Puts a picture's combination on the canvas. */
   wear: (c: Character) => void;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
+  /** The canvas's width over its height: every picture has its shape. */
+  ratio: number;
   /** Zooms to what is being compared. */
   focus: () => void;
   close: () => void;
@@ -63,7 +65,7 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     if (!d.moved && Math.hypot(dx, dy) < 6) return;
     d.moved = true;
-    setView(clampView({ z: d.from.z, x: d.from.x - dx / d.width / d.from.z, y: d.from.y - dy / d.width / d.from.z }));
+    setView(clampView({ z: d.from.z, x: d.from.x - dx / d.width / d.from.z, y: d.from.y - dy / (d.width / ratio) / d.from.z }));
   };
   const up = (e: ReactPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -92,14 +94,14 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
           <span className="num">{Math.round(view.z * 100)}%</span>
           <button className="small" onClick={close}>{COPY.done}</button>
         </div>
-        <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${columns.length} / ${doc.tones.length})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${(columns.length * ratio) / doc.tones.length})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {columns.map((c) => (
             <div key={c.key} className="colname">{c.name || <i style={{ background: c.key }} />}</div>
           ))}
           {doc.tones.map((t) =>
             columns.map((c) => (
               <button key={`${c.key}:${t.id}`} className="cell" data-cell={`${c.key}|${t.id}`} aria-label={`${c.name || c.key} · ${t.name}`}>
-                <canvas width={320} height={320} ref={small(`cell:${c.key}:${t.id}`)} />
+                <canvas width={320} height={Math.max(1, Math.round(320 / ratio))} ref={small(`cell:${c.key}:${t.id}`)} />
               </button>
             )),
           )}

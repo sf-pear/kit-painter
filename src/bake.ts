@@ -2,7 +2,7 @@
 import { OWN_COLOUR, rampOf, type Colours, type Material, type Source } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
 import type { Painting } from "./paint/painting";
-import { EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, materialOf, ownColourOf, pictureKey, skinOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, materialOf, ownColourOf, pictureKey, skinOf, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
 
 export const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -58,24 +58,69 @@ export function drawingOf(painting: Painting, o: Option, l: Layer): string | und
   const key = pictureKey(o, l);
   return painting.has(key) && painting.layer(key).bounds() ? key : undefined;
 }
-/** The drawing's pixels in colour. `whole`: opacity and darkening are in the pixels too, for a file that is simply laid on top. */
-export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean): ImageData {
+const rampFor = (doc: Doc, key: string, m: Material, colour: string) => {
   const all: Colours = { skin: colour, hair: colour, eyes: colour, brows: colour }, levels = doc.levels?.[key];
-  const ramp = levelledRamp(rampOf(m, all, colour || undefined), isPlain(levels) ? undefined : levels);
-  const data = painting.layer(key).snapshot(), d = data.data;
+  return levelledRamp(rampOf(m, all, colour || undefined), isPlain(levels) ? undefined : levels);
+};
+/** Whether a layer darkens in a colour, not only toward black. Black laid on top does the same as darkening by a grey; a colour needs Multiply. */
+export function tinted(doc: Doc, layer: Layer): boolean {
+  const m = materialOf(doc, layer);
+  if (!m.multiply) return false;
+  const colours = shadesOf(doc, layer).map((s) => s.colour);
+  return (colours.length ? colours : [""]).some((c) => {
+    const r = rampFor(doc, "", m, c);
+    for (let i = 0; i < r.length; i += 4) if (r[i] !== r[i + 1] || r[i] !== r[i + 2]) return true;
+    return false;
+  });
+}
+
+/**
+ * The drawing's pixels in colour. `whole`: opacity is in the pixels too, for a file that is simply laid on top.
+ * A layer that darkens is then as see-through as it can be: right with Multiply, and nearest to right without it
+ * (exactly right where it darkens by a grey). `under`: what it will lie on, to look right on that without Multiply.
+ */
+export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData): ImageData {
+  const ramp = rampFor(doc, key, m, colour);
+  const data = painting.layer(key).snapshot(), d = data.data, u = under?.data;
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     const g = d[i]! * 4, r = ramp[g]!, gr = ramp[g + 1]!, b = ramp[g + 2]!;
     if (whole && m.multiply) {
-      // Darkening by a grey is the same as black laid on top, more solid the darker that grey is.
-      d[i] = d[i + 1] = d[i + 2] = 0;
-      d[i + 3] = Math.round(d[i + 3]! * m.opacity * (1 - (0.299 * r + 0.587 * gr + 0.114 * b) / 255));
+      const low = Math.min(r, gr, b), k = low < 255 ? 255 / (255 - low) : 0;
+      // How much of each colour is left where the most is taken away: none of that one, more of the others.
+      for (let n = 0; n < 3; n++) d[i + n] = Math.round((ramp[g + n]! - low) * k * (u?.[i + 3] ? u[i + n]! / 255 : 1));
+      d[i + 3] = Math.round(d[i + 3]! * m.opacity * (1 - low / 255));
     } else {
       d[i] = r; d[i + 1] = gr; d[i + 2] = b;
       if (whole) d[i + 3] = Math.round(d[i + 3]! * m.opacity);
     }
   }
   return data;
+}
+/** The character as one picture, the way the app shows it. `below`: only what is behind that layer. */
+export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = painting.w;
+  canvas.height = painting.h;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  for (const { part, layer } of stacked(doc)) {
+    if (layer.id === below?.id) break;
+    const m = materialOf(doc, layer), colour = shadeNow(doc, layer, c)?.colour ?? "";
+    for (const o of wornOf(c, part)) {
+      const key = drawingOf(painting, o, layer);
+      if (!key) continue;
+      const top = coloured(doc, painting, key, m, colour, !m.multiply);
+      if (!m.multiply) { ctx.drawImage(canvasOf(top), 0, 0); continue; }
+      // Not the canvas's own "multiply": that also paints where there is nothing underneath.
+      const all = ctx.getImageData(0, 0, painting.w, painting.h), d = all.data, t = top.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const a = (t[i + 3]! / 255) * m.opacity;
+        if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a * (1 - t[i + n]! / 255)));
+      }
+      ctx.putImageData(all, 0, 0);
+    }
+  }
+  return ctx.getImageData(0, 0, painting.w, painting.h);
 }
 export function canvasOf(data: ImageData): HTMLCanvasElement {
   const c = document.createElement("canvas");

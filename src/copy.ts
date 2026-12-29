@@ -14,6 +14,8 @@ export const COPY = {
   soft: "Soft edge",
   strength: "Strength",
   shade: "Shade",
+  move: "Move the view (or hold Space and drag)",
+  fit: (percent: number) => `Fit the whole picture (now ${percent}%)`,
   nothingToDraw: (part: string) => `Nothing of ${part} is on. Tap one below to draw on it.`,
   hue: "Hue",
   saturation: "Rich",

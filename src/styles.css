@@ -11,7 +11,7 @@ body {
 }
 
 .app { display: grid; grid-template-rows: auto 1fr; height: 100%; }
-.app.draw { grid-template-columns: 210px 1fr 320px; }
+.app.draw { grid-template-columns: 224px 1fr 320px; }
 .app.build { grid-template-columns: 1fr 340px; }
 .top { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: #232328; border-bottom: 1px solid #34343b; }
 .top .gap { flex: 1; }
@@ -172,3 +172,17 @@ input[aria-invalid="true"] { border-color: #c45555; }
 .colourslider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid #222; }
 .stage { position: relative; }
 .hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 12px; border-radius: 8px; background: #000c; color: #fff; font-size: 13px; pointer-events: none; white-space: nowrap; }
+/* The tools as one row of small squares. */
+.toolrow { display: flex; align-items: center; gap: 6px; }
+.square { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; flex: none; }
+.stage { overflow: hidden; touch-action: none; }
+.painting { touch-action: none; }
+.toolrow { gap: 5px; justify-content: space-between; }
+.square { width: 32px; height: 32px; }
+.tools { overflow-x: hidden; }
+button.heading.fold { display: flex; justify-content: space-between; width: 100%; height: auto; padding: 0; border: 0; background: none; cursor: pointer; }
+.dot[aria-pressed="true"] { box-shadow: 0 0 0 2px #1c1c20, 0 0 0 4px #fff; }
+.dot.plus { display: inline-flex; align-items: center; justify-content: center; border-style: dashed; background: none; color: inherit; font-size: 16px; line-height: 1; box-shadow: none; }
+.toolrow { gap: 4px; }
+.square { width: 30px; height: 30px; }
+.painting.moving { cursor: grab; }

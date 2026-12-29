@@ -14,6 +14,7 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
+import { BrushIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -22,6 +23,8 @@ const CELL = 192;
 const THUMB = 144;
 
 type Mode = "draw" | "build";
+const NO_ZOOM = { z: 1, x: 0, y: 0 };
+const MAX_ZOOM = 16;
 /** The shades offered as swatches, dark to light, as greys (0–255). */
 const SHADES = [20, 54, 88, 122, 150, 178, 204, 226, 244] as const;
 type Tool = { erase: boolean; size: number; soft: number; strength: number; shade: number };
@@ -50,6 +53,7 @@ export function App() {
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
   const [comparing, setComparing] = useState(false);
+  const [tonesOpen, setTonesOpen] = useState(true);
   /** Asking what a new option starts from. */
   const [starting, setStarting] = useState(false);
   /** The canvas as the plain grey that is really painted, instead of through the colour ramps. */
@@ -243,6 +247,99 @@ export function App() {
   const undo = useCallback(() => changed(painting.undo()), [painting, changed]);
   const redo = useCallback(() => changed(painting.redo()), [painting, changed]);
 
+  // ----- the view: the canvas zoomed and moved on screen; the picture and where strokes land are untouched -----
+  const [zoom, setZoom] = useState(NO_ZOOM);
+  const stage = useRef<HTMLDivElement>(null);
+  const kept = (v: { z: number; x: number; y: number }) => {
+    const z = Math.min(MAX_ZOOM, Math.max(1, v.z));
+    if (z === 1) return NO_ZOOM;
+    const limit = ((main.current?.offsetWidth ?? 0) * z) / 2;
+    return { z, x: Math.min(limit, Math.max(-limit, v.x)), y: Math.min(limit, Math.max(-limit, v.y)) };
+  };
+  /** Zooms by a factor, the point at (mx, my) on screen staying where it is. */
+  const zoomAt = useCallback((mx: number, my: number, factor: number) => {
+    const r = stage.current?.getBoundingClientRect();
+    if (!r) return;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    setZoom((v) => {
+      const z = Math.min(MAX_ZOOM, Math.max(1, v.z * factor)), k = z / v.z;
+      return kept({ z, x: v.x + (mx - cx - v.x) * (1 - k), y: v.y + (my - cy - v.y) * (1 - k) });
+    });
+  }, []);
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0015)); };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [zoomAt]);
+  // bounded: the fingers on the screen
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; cx: number; cy: number } | null>(null);
+  const pan = useRef<{ pointer: number; x: number; y: number } | null>(null);
+  const space = useRef(false);
+  /** The Move tool: a drag moves the view and paints nothing. */
+  const [moving, setMoving] = useState(false);
+  const movingNow = useRef(moving);
+  movingNow.current = moving;
+  const measure = () => {
+    const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
+  };
+  const stageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch") {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.current.size !== 2) {
+        // The Move tool: one finger moves the view.
+        if (movingNow.current && touches.current.size === 1) { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); pan.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY }; }
+        return;
+      }
+      pan.current = null;
+      // A second finger: the first one wasn't drawing after all.
+      const d = drawing.current;
+      if (d) { drawing.current = null; painting.layer(d.id).end(); changed(painting.undo()); }
+      pinch.current = measure();
+    } else if (e.button === 1 || space.current || (movingNow.current && e.button === 0)) {
+      e.stopPropagation();
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      pan.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY };
+    }
+  };
+  const stageMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const p = pan.current;
+    if (p?.pointer === e.pointerId) {
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      pan.current = { ...p, x: e.clientX, y: e.clientY };
+      setZoom((v) => kept({ ...v, x: v.x + dx, y: v.y + dy }));
+      return;
+    }
+    if (!touches.current.has(e.pointerId)) return;
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = pinch.current;
+    if (!g || touches.current.size < 2) return;
+    e.stopPropagation();
+    const m = measure();
+    zoomAt(m.cx, m.cy, m.d / g.d);
+    setZoom((v) => kept({ ...v, x: v.x + m.cx - g.cx, y: v.y + m.cy - g.cy }));
+    pinch.current = m;
+  };
+  const stageUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (pan.current?.pointer === e.pointerId) pan.current = null;
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+  };
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || (e.target instanceof HTMLInputElement && e.target.type === "text") || e.target instanceof HTMLSelectElement) return;
+      e.preventDefault();
+      space.current = e.type === "keydown";
+    };
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("keyup", key); };
+  }, []);
+
   // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
   const drawing = useRef<{ pointer: number; id: string } | null>(null);
   const penSeen = useRef(false);
@@ -256,7 +353,7 @@ export function App() {
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
-    if (mode !== "draw" || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current) return;
+    if (mode !== "draw" || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.current.size > 1) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drawing.current = { pointer: e.pointerId, id: target };
     const brush: Brush = { ...now.current.tool };
@@ -288,10 +385,12 @@ export function App() {
       const k = e.key.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if ((e.metaKey || e.ctrlKey) && k === "y") { e.preventDefault(); redo(); }
-      else if (k === "b") setTool((t) => ({ ...t, erase: false }));
-      else if (k === "e") setTool((t) => ({ ...t, erase: true }));
+      else if (k === "b") { setMoving(false); setTool((t) => ({ ...t, erase: false })); }
+      else if (k === "e") { setMoving(false); setTool((t) => ({ ...t, erase: true })); }
+      else if (k === "h") setMoving(true);
       else if (k === "[") setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) }));
       else if (k === "]") setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) }));
+      else if (k === "0") setZoom(NO_ZOOM);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -444,13 +543,13 @@ export function App() {
 
       {mode === "draw" && (
         <aside className="tools">
-          <div className="pair">
-            <button aria-pressed={!tool.erase} onClick={() => setTool({ ...tool, erase: false })}>{COPY.brush}</button>
-            <button aria-pressed={tool.erase} onClick={() => setTool({ ...tool, erase: true })}>{COPY.eraser}</button>
-          </div>
-          <div className="pair">
-            <button disabled={!steps.undo} onClick={undo}>{COPY.undo}</button>
-            <button disabled={!steps.redo} onClick={redo}>{COPY.redo}</button>
+          <div className="toolrow">
+            <button className="square" title={COPY.brush} aria-label={COPY.brush} aria-pressed={!moving && !tool.erase} onClick={() => { setMoving(false); setTool({ ...tool, erase: false }); }}><BrushIcon /></button>
+            <button className="square" title={COPY.eraser} aria-label={COPY.eraser} aria-pressed={!moving && tool.erase} onClick={() => { setMoving(false); setTool({ ...tool, erase: true }); }}><EraserIcon /></button>
+            <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => setMoving(true)}><MoveIcon /></button>
+            <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
+            <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
+            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
           </div>
           <div className="pill wide" role="group" aria-label={COPY.showAs}>
             <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
@@ -484,10 +583,11 @@ export function App() {
       )}
 
       <main className="middle">
-        <div className="stage">
+        <div className="stage" ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
           <canvas
             ref={main}
-            className="painting"
+            className={`painting${moving ? " moving" : ""}`}
+            style={{ transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}
             width={SIZE}
             height={SIZE}
             onPointerDown={down}
@@ -541,7 +641,19 @@ export function App() {
 
       {mode === "draw" ? (
         <aside className="side">
-          <div className="heading">{COPY.tones}</div>
+          <button className="heading fold" aria-expanded={tonesOpen} onClick={() => setTonesOpen(!tonesOpen)}>
+            <span>{COPY.tones}</span><span>{tonesOpen ? "▾" : "▸"}</span>
+          </button>
+          {!tonesOpen && (
+            <div className="swatches">
+              {doc.tones.map((t) => (
+                <ColourDot key={t.id} label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} selected={t.id === tone.id} onSelect={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
+              ))}
+              <button className="dot plus" title={COPY.addTone} aria-label={COPY.addTone} onClick={addTone}>+</button>
+            </div>
+          )}
+          {tonesOpen && (
+            <>
           <div className="tonecards">
             {doc.tones.map((t) => (
               <div className="tonecard" key={t.id}>
@@ -554,6 +666,8 @@ export function App() {
             <button className="option add" onClick={addTone}><span className="empty">+</span><span>{COPY.addTone}</span></button>
           </div>
           <button className="small" disabled={doc.tones.length < 2} onClick={removeTone}>{COPY.deleteTone(tone.name)}</button>
+            </>
+          )}
           <button onClick={openCompare}>{COPY.openCompare}</button>
         </aside>
       ) : (

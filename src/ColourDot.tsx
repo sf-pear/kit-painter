@@ -24,7 +24,15 @@ function toHex(h: number, s0: number, l0: number): string {
  * The app's own panel, placed so it is always whole inside the window (the browser's colour dialog was cut off
  * at the window's edge).
  */
-export function ColourDot({ value, onChange, label, className }: { value: string; onChange: (hex: string) => void; label: string; className?: string }) {
+export function ColourDot({ value, onChange, label, className, selected, onSelect }: {
+  value: string;
+  onChange: (hex: string) => void;
+  label: string;
+  className?: string;
+  /** With onSelect: a tap on a ball that isn't the chosen one chooses it; a tap on the chosen one opens its picker. */
+  selected?: boolean;
+  onSelect?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const dot = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -51,7 +59,7 @@ export function ColourDot({ value, onChange, label, className }: { value: string
   );
   return (
     <>
-      <button ref={dot} type="button" className={`dot ${className ?? ""}`} style={{ background: value }} aria-label={label} title={label} onClick={show} />
+      <button ref={dot} type="button" className={`dot ${className ?? ""}`} style={{ background: value }} aria-label={label} title={label} aria-pressed={onSelect ? !!selected : undefined} onClick={() => (onSelect && !selected ? onSelect() : show())} />
       {open && (
         <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
           <div ref={panel} className="window colourpanel" role="dialog" aria-label={label} style={at}>

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, MATERIALS, SHADES, hexRgb, rampCss, rampGradient, rampOf } from "./paint/ramp";
+import { GREY, hexRgb, rampCss, rampGradient, rampOf } from "./paint/ramp";
 import { Painting } from "./paint/painting";
 import type { Brush } from "./paint/surface";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
-  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, START, ownColourOf, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
+  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, START, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
   oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -18,7 +18,7 @@ import { GuidePicker, styleKey } from "./GuidePicker";
 import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
-import { COPY } from "./copy";
+import { COPY, shadeWord } from "./copy";
 import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
@@ -32,8 +32,10 @@ const THUMB = 144;
 type Mode = "draw" | "build";
 const NO_ZOOM = { z: 1, x: 0, y: 0 };
 const MAX_ZOOM = 16;
+/** The grey a layer is started with: where its material shows the picked colour itself. */
+const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 255);
 type Tool = { erase: boolean; size: number; soft: number; strength: number; shade: number };
-const START_TOOL: Tool = { erase: false, size: 24, soft: 0.2, strength: 1, shade: Math.round(MATERIALS.skin.base * 255) };
+const START_TOOL: Tool = { erase: false, size: 24, soft: 0.2, strength: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
 
 /** A kit's name from the file or address it came from. */
 const nameFromFile = (path: string) => decodeURIComponent(path.split(/[\\/]/).pop() ?? "").replace(/(\.kit)?\.json$/i, "").replace(/[-_]+/g, " ").trim();
@@ -153,19 +155,20 @@ export function App() {
   const option = worn.find((o) => o.id === drawnId) ?? pickOf(character, part);
   const target = option ? pictureKey(option, layer) : undefined;
   const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
-  const colourRamp = rampOf(layer.material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, ownColourOf(character, layer));
-  // Ink has no colour of its own: its shades are shown as they look on the skin.
-  const inkOnSkin = useMemo(() => {
+  const material = materialOf(doc, layer);
+  const colourRamp = rampOf(material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, ownColourOf(character, layer));
+  // Ink darkens what is under it: its shades are shown as they look on the skin.
+  const onSkin = useMemo(() => {
     const [r, g, b] = hexRgb(tone.colour), out = new Uint8Array(256 * 4);
-    for (let i = 0; i < 256; i++) out.set([(r * i) / 255, (g * i) / 255, (b * i) / 255, 255], i * 4);
+    for (let i = 0; i < 256; i++) out.set([(r * colourRamp[i * 4]!) / 255, (g * colourRamp[i * 4 + 1]!) / 255, (b * colourRamp[i * 4 + 2]!) / 255, 255], i * 4);
     return out;
-  }, [tone.colour]);
-  const ramp = greyView ? GREY : layer.material === "ink" ? inkOnSkin : colourRamp;
+  }, [tone.colour, colourRamp]);
+  const ramp = greyView ? GREY : material.multiply ? onSkin : colourRamp;
   const columns = columnsOf(doc);
   /** The swatches for what is being drawn: the steps of its own ramp. The one the brush is on, by name. */
-  const shades = SHADES[layer.material];
+  const shades = material.shades;
   const shadeOn = tool.erase ? undefined : shades.find((sh) => Math.abs(tool.shade - Math.round(sh.at * 255)) < 6);
-  const shadeName = shadeOn?.name ? COPY.shadeNames[shadeOn.name] : tool.erase ? "" : COPY.shadeAt(Math.round((tool.shade / 255) * 100));
+  const shadeName = shadeOn?.name ? shadeWord(shadeOn.name) : tool.erase ? "" : COPY.shadeAt(Math.round((tool.shade / 255) * 100));
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
   const frame = useRef(0);
@@ -252,13 +255,13 @@ export function App() {
 
   /** The view that fills the pictures with what is being compared (a part's drawings, the hair, the irises). */
   const focusOn = useCallback((d: Doc, compare: string): View => {
-    const material = compare === COMPARE_HAIR ? "hair" : compare === COMPARE_EYES ? "eyes" : undefined;
+    const source = compare === COMPARE_HAIR ? "hair" : compare === COMPARE_EYES ? "eyes" : undefined;
     const W = painting.w, H = painting.h;
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     for (const p of d.parts) {
-      if (!material && p.id !== compare) continue;
+      if (!source && p.id !== compare) continue;
       for (const l of p.layers) {
-        if (material && l.material !== material) continue;
+        if (source && materialOf(d, l).source !== source) continue;
         for (const o of p.options) {
           const key = pictureKey(o, l);
           if (!painting.has(key)) continue;
@@ -332,7 +335,7 @@ export function App() {
     setDoc(d);
     setZoom(NO_ZOOM);
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
-    if (l) setTool((t) => ({ ...t, erase: false, shade: Math.round(MATERIALS[l.material].base * 255) }));
+    if (l) setTool((t) => ({ ...t, erase: false, shade: baseShade(d, l) }));
   }, [painting, startOver]);
   /** Keeps a kit from a file in this browser, beside the others, and says what it is kept as. */
   const keepKitFile = useCallback(async (kit: KitFile): Promise<KitEntry> => {
@@ -420,7 +423,7 @@ export function App() {
     setMode("draw");
     setZoom(NO_ZOOM);
     const l = d.parts[0]!.layers.at(-1)!;
-    setTool((t) => ({ ...t, erase: false, shade: Math.round(MATERIALS[l.material].base * 255) }));
+    setTool((t) => ({ ...t, erase: false, shade: baseShade(d, l) }));
   };
   const deleteKit = async (kit: KitEntry) => {
     if (kits.length < 2 || !(await ask.confirm(COPY.deleteKit(kit.name || COPY.unnamedKit), COPY.remove))) return;
@@ -770,7 +773,7 @@ export function App() {
     setTool((t) => ({ ...t, shade: Math.round(f * 255), erase: false }));
   };
   /** A layer of another material starts on that material's own colour. */
-  const shadeFor = (next: Layer) => { if (next.material !== layer.material) setTool((t) => ({ ...t, shade: Math.round(MATERIALS[next.material].base * 255) })); };
+  const shadeFor = (next: Layer) => { if (next.material !== layer.material) setTool((t) => ({ ...t, shade: baseShade(doc, next) })); };
 
   // ----- the character, parts and options -----
   const setCharacter = (change: (c: Character) => Character) => setDoc((d) => ({ ...d, character: change(d.character) }));
@@ -945,7 +948,7 @@ export function App() {
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span></div>
             <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>
               {shades.map((sh) => {
-                const g = Math.round(sh.at * 255), label = sh.name ? COPY.shadeNames[sh.name] : COPY.shadeAt(Math.round(sh.at * 100));
+                const g = Math.round(sh.at * 255), label = sh.name ? shadeWord(sh.name) : COPY.shadeAt(Math.round(sh.at * 100));
                 return <button key={g} className={`swatch${sh.name ? " named" : ""}`} style={{ background: rampCss(ramp, g) }} aria-pressed={!tool.erase && Math.abs(tool.shade - g) < 6} aria-label={label} title={label} onClick={() => setTool({ ...tool, shade: g, erase: false })} />;
               })}
             </div>
@@ -1177,7 +1180,7 @@ export function App() {
           {swatches(HAIR_COLOURS, character.hair, (hair) => setCharacter((c) => ({ ...c, hair })))}
           <div className="heading">{COPY.eyeColour}</div>
           {swatches(EYE_COLOURS, character.eyes, (eyes) => setCharacter((c) => ({ ...c, eyes })))}
-          {doc.parts.some((p) => p.layers.some((l) => l.material === "brows")) && (
+          {doc.parts.some((p) => p.layers.some((l) => materialOf(doc, l).source === "brows")) && (
             <>
               <div className="heading">
                 <span>{COPY.browColour}</span>
@@ -1190,7 +1193,7 @@ export function App() {
           {doc.parts.map((p) => (
             <div className="group" key={p.id}>
               <div className="heading">{p.name}</div>
-              {p.layers.filter((l) => l.material === "own").map((l, _, own) => (
+              {p.layers.filter((l) => hasOwnColour(doc, l)).map((l, _, own) => (
                 <div className="ownrow" key={l.id}>
                   {own.length > 1 && <span className="status">{l.name}</span>}
                   {swatches(OWN_COLOURS, ownColourOf(character, l), (colour) => setCharacter((c) => ({ ...c, colours: { ...c.colours, [l.id]: colour } })))}

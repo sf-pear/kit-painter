@@ -209,7 +209,7 @@ export const COPY = {
   saved: "Saved",
 } as const;
 
-export const MATERIAL_NAMES: Record<Material, string> = {
+const MATERIAL_NAMES: Record<string, string> = {
   skin: "Skin colour",
   shadow: "Shading on skin",
   lips: "Lip colour",
@@ -221,7 +221,7 @@ export const MATERIAL_NAMES: Record<Material, string> = {
   ink: "Tattoo ink",
 };
 /** What each way of colouring is for, said under the choice. */
-export const MATERIAL_ABOUT: Record<Material, string> = {
+const MATERIAL_ABOUT: Record<string, string> = {
   skin: "Takes the skin tone: a face, ears, a body.",
   shadow: "Lines and shadows that sit on the skin, in a darker shade of it: a nose, wrinkles, freckles.",
   lips: "A rosier shade worked out from the skin tone.",
@@ -232,3 +232,8 @@ export const MATERIAL_ABOUT: Record<Material, string> = {
   plain: "Never changes with skin or hair: eye whites, lashes, teeth.",
   ink: "Dark ink that lets the skin's shading show through.",
 };
+/** What a material is called: its own name, or the app's for one every kit starts with. */
+export const materialName = (m: Material): string => m.name ?? MATERIAL_NAMES[m.id] ?? m.id;
+export const materialAbout = (m: Material): string | undefined => MATERIAL_ABOUT[m.id];
+/** A swatch's name in words; one a kit brings itself is shown as it is. */
+export const shadeWord = (name: string): string => (COPY.shadeNames as Record<string, string>)[name] ?? name;

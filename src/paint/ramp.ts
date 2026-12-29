@@ -1,42 +1,45 @@
 /**
  * Colour ramps: a layer is kept as grey (dark = shadow, light = highlight) and shown through a ramp worked out from
  * ONE picked colour, so any skin, hair or eye colour gets painted-looking shadows and highlights instead of a flat
- * tint. What a layer's grey means is its **material**; where each step sits on the grey scale follows the
- * character-builder prototype (so its layers read right); the colours of skin and hair shadows are worked out in
- * OKLab, drifting toward red and plum as they darken instead of only getting darker.
+ * tint. What a layer's grey means is its **material**, and a material is data, kept in the kit: which colour it
+ * takes, and steps along the grey scale, each that colour shifted in OKLab or a fixed colour. DEFAULT_MATERIALS is
+ * what a kit starts with; nothing in here knows one material from another.
  * No screens or React in here: Pixel Forge can take this file as it is.
  */
 export type Tone = { id: string; name: string; colour: string };
 /** The colours a character is shown in. */
 export type Colours = { skin: string; hair: string; eyes: string; /** The eyebrows' own colour; absent: the hair's. */ brows?: string | undefined };
 
-export type Material = "skin" | "shadow" | "lips" | "hair" | "eyes" | "plain" | "ink" | "own" | "brows";
-type MaterialInfo = {
-  /** Where on the grey scale (0–1) the picked colour itself sits: the grey to start painting with. */
+/** Where a material's colour comes from: one of the character's, one of the layer's own, or nowhere (only fixed steps). */
+export const SOURCES = ["skin", "hair", "eyes", "brows", "own", "none"] as const;
+export type Source = (typeof SOURCES)[number];
+/**
+ * The source colour changed, in OKLab. Lightness becomes `light` times what it was, then `white` of the way to
+ * white. Its colourfulness follows the lightness, at most `limit` times up, times `chroma`; its hue turns by
+ * `hue` degrees. Following the lightness keeps a highlight the colour it is on: dark, red or purple hair doesn't
+ * go chalky, dark skin doesn't go ashy. Shadows with a hue turn drift toward red and plum, as painted skin does.
+ */
+export type Shift = { light: number; white: number; chroma: number; hue: number; limit: number };
+/** One step of a material: `at` is its place on the grey scale, 0 (black) to 1 (white). */
+export type Step = { at: number } & (Shift | { fixed: string });
+export type Material = {
+  id: string;
+  /** Absent for the ones every kit starts with, until renamed: the app has the words for those. */
+  name?: string | undefined;
+  source: Source;
+  /** In order along the grey scale. Colours between two steps are mixed. */
+  steps: Step[];
+  /** Where on the grey scale the picked colour itself sits: the grey to start painting with. */
   base: number;
   /** How see-through the whole layer is shown. */
   opacity: number;
   /** Darkens what is under it (ink on skin) instead of covering it. */
-  multiply?: true;
+  multiply?: boolean | undefined;
+  /** The greys offered as swatches, dark to light. A named one has a job (the line, the base). */
+  shades: Shade[];
 };
-export const MATERIALS: Record<Material, MaterialInfo> = {
-  skin: { base: 0.86, opacity: 1 },
-  /** Shadows and lines laid over skin (a nose): its lightest grey is still a soft shadow, so it never leaves a seam. */
-  shadow: { base: 0.84, opacity: 0.88 },
-  /** A lip colour worked out from the skin's. */
-  lips: { base: 0.68, opacity: 0.94 },
-  hair: { base: 0.54, opacity: 1 },
-  /** The iris: the eye colour, its lightest grey a white catchlight. */
-  eyes: { base: 0.62, opacity: 0.92 },
-  /** Never coloured: eye whites and lashes, from near black to warm white. */
-  plain: { base: 0.84, opacity: 1 },
-  /** Ink on the skin (a tattoo): the skin's shading shows through. */
-  ink: { base: 0.2, opacity: 0.78, multiply: true },
-  /** A colour of the layer's own (an earring, a hat), the same whatever the skin or hair: shaded like hair. */
-  own: { base: 0.54, opacity: 1 },
-  /** Eyebrows: shaded like hair, in their own colour (the hair's until one is picked). */
-  brows: { base: 0.54, opacity: 1 },
-};
+export type Shade = { at: number; name?: string | undefined };
+export const isFixed = (s: Step): s is { at: number; fixed: string } => "fixed" in s;
 
 type Rgb = [number, number, number];
 type Stop = [at: number, colour: Rgb];
@@ -47,27 +50,6 @@ export function hexRgb(hex: string): Rgb {
 }
 const byte = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [byte(a[0] + (b[0] - a[0]) * t), byte(a[1] + (b[1] - a[1]) * t), byte(a[2] + (b[2] - a[2]) * t)];
-const mul = (a: Rgb, f: number, add = 0): Rgb => [byte(a[0] * f + add), byte(a[1] * f + add), byte(a[2] * f + add)];
-
-function rgbHsl([r8, g8, b8]: Rgb): Rgb {
-  const r = r8 / 255, g = g8 / 255, b = b8 / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h / 6, s, l];
-}
-function hslRgb(h0: number, s0: number, l0: number): Rgb {
-  const h = ((h0 % 1) + 1) % 1, s = Math.min(1, Math.max(0, s0)), l = Math.min(1, Math.max(0, l0));
-  if (s === 0) return [byte(l * 255), byte(l * 255), byte(l * 255)];
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
-  const part = (t0: number) => {
-    const t = t0 < 0 ? t0 + 1 : t0 > 1 ? t0 - 1 : t0;
-    return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p;
-  };
-  return [byte(part(h + 1 / 3) * 255), byte(part(h) * 255), byte(part(h - 1 / 3) * 255)];
-}
 
 /** A ramp's fixed points filled in to 256 colours (RGBA bytes), grey 0 first: what the shader looks colours up in. */
 function build(stops: Stop[]): Uint8Array {
@@ -100,120 +82,118 @@ function labRgb([L, a, b]: Lab): Rgb {
   const out = (v: number) => byte(toGamma(Math.min(1, Math.max(0, v))) * 255);
   return [out(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s), out(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s), out(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)];
 }
-/**
- * A darker step of a colour: `light` of its lightness, a little richer than plain darkening would leave it
- * (`rich`), its hue turned by `turn` degrees (shadows drift toward red and plum, as painted skin does).
- */
-function darker(base: Rgb, light: number, rich: number, turn: number): Rgb {
+/** The source colour after a step's changes. */
+function shifted(base: Rgb, s: Shift): Rgb {
+  if (s.light === 1 && s.white === 0 && s.chroma === 1 && s.hue === 0) return base;
   const [L, a, b] = rgbLab(base);
-  const C = Math.hypot(a, b) * light * rich, h = Math.atan2(b, a) + (turn * Math.PI) / 180;
-  return labRgb([L * light, C * Math.cos(h), C * Math.sin(h)]);
-}
-/** A lighter step: `up` of the way to white, `rich` of its colourfulness, hue turned toward warm light. */
-function lighter(base: Rgb, up: number, rich: number, turn: number): Rgb {
-  const [L, a, b] = rgbLab(base);
-  const C = Math.hypot(a, b) * rich, h = Math.atan2(b, a) + (turn * Math.PI) / 180;
-  return labRgb([L + (1 - L) * up, C * Math.cos(h), C * Math.sin(h)]);
-}
-
-/**
- * A step lit harder, in the colour's own hue: lightness up by `k` and `up` of the way to white, and its
- * colourfulness up with it (at most `cap` times), then `rich` of that. Unlike mixing in white, a highlight made
- * this way stays the colour it is on: dark, red or purple hair doesn't go chalky, dark skin doesn't go ashy.
- */
-function lit(base: Rgb, k: number, up: number, rich: number, turn: number, cap = 1.3): Rgb {
-  const [L, a, b] = rgbLab(base);
-  const L2 = Math.min(0.97, L * k + (1 - L) * up);
-  const C = Math.hypot(a, b) * Math.min(cap, L > 0 ? L2 / L : 1) * rich, h = Math.atan2(b, a) + (turn * Math.PI) / 180;
+  const L2 = Math.min(0.97, L * s.light + (1 - L) * s.white);
+  const grown = s.white === 0 ? s.light : L > 0 ? L2 / L : 1;
+  const C = Math.hypot(a, b) * Math.min(s.limit, grown) * s.chroma, h = Math.atan2(b, a) + (s.hue * Math.PI) / 180;
   return labRgb([L2, C * Math.cos(h), C * Math.sin(h)]);
 }
 
-// Where each ramp's steps sit on the grey scale is fixed: it is what the grey in a drawing means.
-function skinRamp(base: Rgb): Stop[] {
-  const hi = lit(base, 1.06, 0.16, 0.9, 8);
-  return [
-    [0, darker(base, 0.2, 0.9, -28)],
-    [0.32, darker(base, 0.35, 1.1, -22)],
-    [0.55, darker(base, 0.58, 1.2, -14)],
-    [0.7, darker(base, 0.79, 1.18, -8)],
-    [0.79, darker(base, 0.9, 1.1, -4)],
-    [0.86, base],
-    [0.94, hi],
-    [1, hi],
-  ];
-}
-function shadowRamp(base: Rgb): Stop[] {
-  const soft = darker(base, 0.84, 1.14, -6);
-  return [[0, darker(base, 0.35, 1.1, -22)], [0.42, darker(base, 0.65, 1.2, -12)], [0.84, soft], [1, soft]];
-}
-function lipRamp(skin: Rgb): Stop[] {
-  const [h] = rgbHsl(skin);
-  let lip: Rgb;
-  if (h < 0.14 || h > 0.92) {
-    // Warm skin: a rosier, slightly darker lip.
-    const lum = 0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2];
-    lip = mul(mix(skin, [byte(lum * 0.96), byte(lum * 0.48), byte(lum * 0.48)], 0.28), 0.88);
-  } else {
-    lip = mix(mul(skin, 0.76), [46, 36, 56], 0.14);
-  }
-  const gloss = mix(lip, mul(skin, 1.12), 0.35);
-  return [[0, mul(lip, 0.3)], [0.35, mul(lip, 0.64)], [0.68, lip], [0.92, gloss], [1, gloss]];
-}
-function hairRamp(base: Rgb): Stop[] {
-  const spec = lit(base, 1.3, 0.3, 0.75, 10, 1.25);
-  return [
-    [0, darker(base, 0.24, 0.9, -16)],
-    [0.24, darker(base, 0.56, 1.1, -8)],
-    [0.54, base],
-    [0.76, lit(base, 1.15, 0.1, 1, 6, 1.5)],
-    [0.94, spec],
-    [1, spec],
-  ];
-}
-function irisRamp(base: Rgb): Stop[] {
-  const [h, s, l] = rgbHsl(base);
-  const dark = hslRgb(h - 0.02, Math.min(1, s * 1.1), Math.max(0.06, l * 0.28));
-  return [[0, dark], [0.35, dark], [0.62, base], [0.88, hslRgb(h + 0.02, s * 0.95, Math.min(0.95, l + (1 - l) * 0.45))], [1, [255, 255, 255]]];
-}
-const PLAIN: Stop[] = [[0, [15, 13, 15]], [0.35, [41, 36, 38]], [0.6, [107, 99, 97]], [0.84, [214, 207, 201]], [0.96, [237, 230, 224]], [1, [250, 247, 242]]];
+const LIMIT = 1.3;
+const step = (at: number, light: number, chroma: number, hue: number, white = 0, limit = LIMIT): Step => ({ at, light, white, chroma, hue, limit });
+/** The picked colour as it is. */
+const picked = (at: number): Step => step(at, 1, 1, 0);
+const fixed = (at: number, colour: string): Step => ({ at, fixed: colour });
+const shades = (...list: [at: number, name?: string][]): Shade[] => list.map(([at, name]) => (name ? { at, name } : { at }));
 
-/**
- * The shades offered as swatches for each material, dark to light (0–1 on the grey scale): the ramp's own steps,
- * where its colours are decided, and a few between them. A named one is a step with a job (the line, the base).
- */
-export type ShadeName = "line" | "deepShadow" | "shadow" | "softShadow" | "base" | "light" | "highlight" | "shine" | "darkest" | "gloss" | "catchlight" | "white";
-export type Shade = { at: number; name?: ShadeName };
-const HAIR_SHADES: readonly Shade[] = [{ at: 0.04, name: "darkest" }, { at: 0.24, name: "shadow" }, { at: 0.39 }, { at: 0.54, name: "base" }, { at: 0.65 }, { at: 0.76, name: "light" }, { at: 0.85 }, { at: 0.94, name: "shine" }];
-export const SHADES: Record<Material, readonly Shade[]> = {
-  skin: [{ at: 0.32, name: "line" }, { at: 0.44 }, { at: 0.55, name: "deepShadow" }, { at: 0.63 }, { at: 0.7, name: "shadow" }, { at: 0.79, name: "softShadow" }, { at: 0.86, name: "base" }, { at: 0.9 }, { at: 0.94, name: "highlight" }],
-  shadow: [{ at: 0.04, name: "line" }, { at: 0.21 }, { at: 0.42, name: "shadow" }, { at: 0.56 }, { at: 0.7 }, { at: 0.84, name: "softShadow" }],
-  lips: [{ at: 0.08, name: "line" }, { at: 0.35, name: "shadow" }, { at: 0.52 }, { at: 0.68, name: "base" }, { at: 0.8 }, { at: 0.92, name: "gloss" }],
-  hair: HAIR_SHADES,
-  brows: HAIR_SHADES,
-  own: HAIR_SHADES,
-  eyes: [{ at: 0.2, name: "darkest" }, { at: 0.48 }, { at: 0.62, name: "base" }, { at: 0.75 }, { at: 0.88, name: "light" }, { at: 1, name: "catchlight" }],
-  plain: [{ at: 0.02, name: "line" }, { at: 0.35, name: "shadow" }, { at: 0.6 }, { at: 0.72 }, { at: 0.84, name: "base" }, { at: 0.96, name: "light" }, { at: 1, name: "white" }],
-  ink: [{ at: 0.05, name: "darkest" }, { at: 0.2, name: "base" }, { at: 0.4 }, { at: 0.6 }, { at: 0.8, name: "light" }],
+/** Hair's steps, which eyebrows and a layer's own colour start from too. */
+const HAIR = {
+  steps: [step(0, 0.24, 0.9, -16), step(0.24, 0.56, 1.1, -8), picked(0.54), step(0.76, 1.15, 1, 6, 0.1, 1.5), step(0.94, 1.3, 0.75, 10, 0.3, 1.25), step(1, 1.3, 0.75, 10, 0.3, 1.25)],
+  base: 0.54,
+  opacity: 1,
+  shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.39], [0.54, "base"], [0.65], [0.76, "light"], [0.85], [0.94, "shine"]),
 };
+/** The materials every kit starts with. A step's place is what the grey in a drawing means, so places are best left alone. */
+export const DEFAULT_MATERIALS: readonly Material[] = [
+  {
+    id: "skin", source: "skin", base: 0.86, opacity: 1,
+    steps: [step(0, 0.2, 0.9, -28), step(0.32, 0.35, 1.1, -22), step(0.55, 0.58, 1.2, -14), step(0.7, 0.79, 1.18, -8), step(0.79, 0.9, 1.1, -4), picked(0.86), step(0.94, 1.06, 0.9, 8, 0.16), step(1, 1.06, 0.9, 8, 0.16)],
+    shades: shades([0.32, "line"], [0.44], [0.55, "deepShadow"], [0.63], [0.7, "shadow"], [0.79, "softShadow"], [0.86, "base"], [0.9], [0.94, "highlight"]),
+  },
+  {
+    // Shadows and lines laid over skin (a nose): its lightest grey is still a soft shadow, so it never leaves a seam.
+    id: "shadow", source: "skin", base: 0.84, opacity: 0.88,
+    steps: [step(0, 0.35, 1.1, -22), step(0.42, 0.65, 1.2, -12), step(0.84, 0.84, 1.14, -6), step(1, 0.84, 1.14, -6)],
+    shades: shades([0.04, "line"], [0.21], [0.42, "shadow"], [0.56], [0.7], [0.84, "softShadow"]),
+  },
+  {
+    // A rosier, slightly darker shade of the skin.
+    id: "lips", source: "skin", base: 0.68, opacity: 0.94,
+    steps: [step(0, 0.356, 0.981, -14, 0.039), step(0.35, 0.599, 1.162, -20, 0.007), step(0.68, 0.826, 1.194, -16.3), step(0.92, 0.91, 1.082, -10, 0.003), step(1, 0.91, 1.082, -10, 0.003)],
+    shades: shades([0.08, "line"], [0.35, "shadow"], [0.52], [0.68, "base"], [0.8], [0.92, "gloss"]),
+  },
+  { id: "hair", source: "hair", ...HAIR },
+  { id: "brows", source: "brows", ...HAIR },
+  {
+    // The iris: its lightest grey is a white catchlight.
+    id: "eyes", source: "eyes", base: 0.62, opacity: 0.92,
+    steps: [step(0, 0.388, 0.93, -6.4, 0.064), step(0.35, 0.388, 0.93, -6.4, 0.064), picked(0.62), step(0.88, 0.967, 0.449, 7, 0.508, 1.5), fixed(1, "#ffffff")],
+    shades: shades([0.2, "darkest"], [0.48], [0.62, "base"], [0.75], [0.88, "light"], [1, "catchlight"]),
+  },
+  { id: "own", source: "own", ...HAIR },
+  {
+    // Never coloured: eye whites and lashes, from near black to warm white.
+    id: "plain", source: "none", base: 0.84, opacity: 1,
+    steps: [fixed(0, "#0f0d0f"), fixed(0.35, "#292426"), fixed(0.6, "#6b6361"), fixed(0.84, "#d6cfc9"), fixed(0.96, "#ede6e0"), fixed(1, "#faf7f2")],
+    shades: shades([0.02, "line"], [0.35, "shadow"], [0.6], [0.72], [0.84, "base"], [0.96, "light"], [1, "white"]),
+  },
+  {
+    // Ink on the skin (a tattoo): the skin's shading shows through.
+    id: "ink", source: "none", base: 0.2, opacity: 0.78, multiply: true,
+    steps: [fixed(0, "#000000"), fixed(1, "#ffffff")],
+    shades: shades([0.05, "darkest"], [0.2, "base"], [0.4], [0.6], [0.8, "light"]),
+  },
+];
 
-/** Grey shown as it is kept: the "ramp" of ink, and of the plain grey view. */
+const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Saved materials, made whole: what can't be read is left out, and every default that is missing is put back. */
+export function readMaterials(v: unknown): Material[] {
+  const read = (Array.isArray(v) ? (v as Partial<Material>[]) : []).flatMap((m): Material[] => {
+    if (!m || typeof m !== "object" || typeof m.id !== "string" || !m.id || !SOURCES.includes(m.source as Source) || !Array.isArray(m.steps)) return [];
+    const steps = (m.steps as (Partial<Shift> & { at?: unknown; fixed?: unknown })[]).filter((s) => !!s && typeof s === "object" && typeof s.at === "number").map((s): Step => {
+      const at = num(s.at, 0, 1, 0);
+      if (typeof s.fixed === "string" && HEX.test(s.fixed)) return { at, fixed: s.fixed };
+      return { at, light: num(s.light, 0, 4, 1), white: num(s.white, 0, 1, 0), chroma: num(s.chroma, 0, 4, 1), hue: num(s.hue, -180, 180, 0), limit: num(s.limit, 0, 10, LIMIT) };
+    }).sort((a, b) => a.at - b.at);
+    if (steps.length < 2) return [];
+    const base = num(m.base, 0, 1, 0.5);
+    const list = (Array.isArray(m.shades) ? m.shades : []).filter((s) => !!s && typeof s.at === "number").map((s): Shade => ({ at: num(s.at, 0, 1, 0), ...(typeof s.name === "string" ? { name: s.name } : {}) }));
+    return [{ id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
+  });
+  const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
+  return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];
+}
+
+/** Grey shown as it is kept: the "ramp" of the plain grey view. */
 export const GREY = build([[0, [0, 0, 0]], [1, [255, 255, 255]]]);
 
-// bounded: emptied once it holds 300 ramps (dragging in a colour picker makes one per colour passed)
-const cache = new Map<string, Uint8Array>();
-/** The ramp a material is shown through, for a character's colours. */
+/** The colour a layer with a colour of its own has until one is picked. */
 export const OWN_COLOUR = "#b9a063";
+/** The colour a material is worked out from; nothing for one that takes none. */
+export const sourceColour = (material: Material, c: Colours, own?: string): string => {
+  switch (material.source) {
+    case "own": return own ?? OWN_COLOUR;
+    case "brows": return c.brows ?? c.hair;
+    case "none": return "";
+    default: return c[material.source];
+  }
+};
+// bounded: a material's ramps go with it when it is changed, and are emptied at 300 (dragging in a colour picker makes one per colour passed)
+const cache = new WeakMap<Material, Map<string, Uint8Array>>();
+/** The ramp a material is shown through, for a character's colours. Never change a material in place: a changed one is a new object. */
 export function rampOf(material: Material, c: Colours, own?: string): Uint8Array {
-  if (material === "ink") return GREY;
-  const colour = material === "own" ? own ?? OWN_COLOUR : material === "brows" ? c.brows ?? c.hair : material === "hair" ? c.hair : material === "eyes" ? c.eyes : material === "plain" ? "" : c.skin;
-  const key = `${material}:${colour}`;
-  let r = cache.get(key);
+  const colour = sourceColour(material, c, own);
+  let known = cache.get(material);
+  if (!known) cache.set(material, (known = new Map()));
+  let r = known.get(colour);
   if (!r) {
     const base = colour ? hexRgb(colour) : ([0, 0, 0] as Rgb);
-    const stops = material === "skin" ? skinRamp(base) : material === "shadow" ? shadowRamp(base) : material === "lips" ? lipRamp(base)
-      : material === "hair" || material === "own" || material === "brows" ? hairRamp(base) : material === "eyes" ? irisRamp(base) : PLAIN;
-    if (cache.size >= 300) cache.clear();
-    cache.set(key, (r = build(stops)));
+    if (known.size >= 300) known.clear();
+    known.set(colour, (r = build(material.steps.map((s) => [s.at, isFixed(s) ? hexRgb(s.fixed) : shifted(base, s)]))));
   }
   return r;
 }

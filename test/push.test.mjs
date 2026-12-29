@@ -58,3 +58,9 @@ test("edges never go dark, and the canvas's edge holds", () => {
   const full = push(layer(() => [150, 255]), [[48, H - 4, 48, H - 30, 40, 0.5, 1], [2, 40, 30, 40, 40, 0.5, 1]]);
   for (let i = 3; i < full.length; i += 4) assert.equal(full[i], 255);
 });
+test("hurrying takes longer steps, and still never tears", () => {
+  const wide = push(layer((x) => [x * 2, 255]), []), fast = new Push(wide, W, H);
+  for (const box of fast.drag(30, 40, 66, 40, 40, 0.2, 1, undefined, true)) fast.apply(box);
+  // A picture that only gets lighter to the right still does: nothing was folded over.
+  for (let x = 1; x < W; x++) assert.ok(wide[(40 * W + x) * 4] >= wide[(40 * W + x - 1) * 4] - 2, `at ${x}`);
+});

@@ -52,13 +52,15 @@ const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 2
 /** What a drag on the canvas does. */
 type Use = Brush["kind"] | "lasso" | "move";
 /** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
-/** `tip`: the brush's own kind: the round one, or a painterly one with a grain of its own. */
-type Tool = { use: Use; tip: "round" | TipId; size: number; soft: number; strength: number; retouch: number; push: number; shade: number };
+/** `tip`: which of the brushes. */
+type Tool = { use: Use; tip: TipId; size: number; soft: number; strength: number; retouch: number; push: number; shade: number };
 /** Which of its strengths a tool uses. */
 const strengthOf = (use: Use) => (use === "dodge" || use === "burn" ? "retouch" : use === "push" ? "push" : "strength");
 /** A shade was picked: back to the brush from the tools that don't paint with one. The lasso and Move stay. */
 const toPaint = (use: Use): Use => (use === "lasso" || use === "move" ? use : "paint");
-const START_TOOL: Tool = { use: "paint", tip: "round", size: 24, soft: 0.2, strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
+/** How long one frame may spend on a stroke (liquify with a big brush): the rest waits for the next. */
+const WORK_MS = 6;
+const START_TOOL: Tool = { use: "paint", tip: "ink", size: TIPS.ink.size, soft: 0.2, strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
 
 /** A kit's name from the file or address it came from. */
 const nameFromFile = (path: string) => decodeURIComponent(path.split(/[\\/]/).pop() ?? "").replace(/(\.kit)?\.json$/i, "").replace(/[-_]+/g, " ").trim();
@@ -211,6 +213,9 @@ export function App() {
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
   const frame = useRef(0);
+  /** The layer a stroke is on, and whether the pen has lifted: a frame does a little of what the stroke still needs. */
+  const working = useRef<{ id: string; lifted: boolean } | null>(null);
+  const lifted = useRef<() => void>(() => undefined);
   /** Pictures that changed since the graphics card last got them. */
   const stale = useRef(new Set<string>());
   // bounded: one per picture of the kit, removed when its picture changes or goes
@@ -244,6 +249,12 @@ export function App() {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
       frame.current = 0;
+      const job = working.current;
+      if (job) {
+        const more = painting.has(job.id) && painting.layer(job.id).work(WORK_MS);
+        stale.current.add(job.id);
+        if (more) show(); else if (job.lifted) lifted.current();
+      }
       for (const id of stale.current) if (painting.has(id)) mapper.setLayer(id, painting.layer(id).canvas);
       stale.current.clear();
       const d = now.current.doc;
@@ -553,7 +564,7 @@ export function App() {
     saveSoon(id);
   }, [painting, show, saveSoon]);
   const stepped = useCallback((ids: string[]) => { changed(undefined); for (const id of ids) changed(id); }, [changed]);
-  const undo = useCallback(() => stepped(painting.undo()), [painting, stepped]);
+  const undo = useCallback(() => { if (working.current?.lifted) { painting.layer(working.current.id).forget(); lifted.current(); } stepped(painting.undo()); }, [painting, stepped]);
   const redo = useCallback(() => stepped(painting.redo()), [painting, stepped]);
 
   // ----- the view: the canvas zoomed and moved on screen; the picture and where strokes land are untouched -----
@@ -594,21 +605,14 @@ export function App() {
   /** The Lasso tool: a drag draws a loop round part of the layer, to move it to another layer. */
   const lasso = tool.use === "lasso";
   const choose = useCallback((use: Use) => setTool((t) => ({ ...t, use })), []);
-  /** The painterly brushes' engine, once one has been picked, and the size each kind was last used at. */
+  /** The brushes' engine, there a moment after the app opens, and the size each brush was last used at. */
   const engine = useRef<MyPaint | null>(null);
-  const tipSizes = useRef<Partial<Record<Tool["tip"], number>>>({});
-  const chooseTip = async (tip: Tool["tip"]) => {
-    if (tip !== "round") {
-      try { engine.current ??= await myPaint(); } catch { await ask.tell(COPY.brushFailed); return; }
-    }
-    setTool((t) => {
-      if (t.tip === tip) return t;
-      tipSizes.current[t.tip] = t.size;
-      return { ...t, use: "paint", tip, size: tipSizes.current[tip] ?? (tip === "round" ? START_TOOL.size : TIPS[tip].size) };
-    });
+  useEffect(() => { myPaint().then((e) => { engine.current = e; }, () => void ask.tell(COPY.brushFailed)); }, []);
+  const tipSizes = useRef<Partial<Record<TipId, number>>>({});
+  const chooseTip = (tip: TipId) => {
+    tipSizes.current[tool.tip] = tool.size;
+    setTool({ ...tool, tip, size: tipSizes.current[tip] ?? TIPS[tip].size });
   };
-  /** The painterly brush in hand, if that is what a drag paints with. */
-  const painterly = tool.use === "paint" && tool.tip !== "round";
   const [loop, setLoop] = useState<(readonly [number, number])[] | null>(null);
   const looping = useRef<{ pointer: number; points: (readonly [number, number])[] } | null>(null);
   const movingNow = useRef(moving);
@@ -626,10 +630,21 @@ export function App() {
     return () => { window.removeEventListener("pointerup", lifted); window.removeEventListener("pointercancel", lifted); };
   }, []);
   const isPalm = (e: ReactPointerEvent) => e.pointerType === "touch" && (e.width > PALM_PX || e.height > PALM_PX);
+  /** The pen has lifted and the picture has caught up with it: the stroke is done. */
+  const finishStroke = () => {
+    const job = working.current;
+    working.current = null;
+    if (!job) return;
+    painting.layer(job.id).end();
+    changed(job.id);
+  };
+  lifted.current = finishStroke;
   /** The stroke under way was never meant: as if it hadn't been. */
   const dropStroke = () => {
     const d = drawing.current;
     drawing.current = null;
+    if (d) working.current = null;
+    if (d && !d.begin) painting.layer(d.id).forget();
     if (d && !d.begin) { painting.layer(d.id).end(); stepped(painting.takeBack()); }
     if (looping.current) { looping.current = null; setLoop(null); }
   };
@@ -700,16 +715,14 @@ export function App() {
   }, []);
 
   // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
-  const drawing = useRef<{ pointer: number; id: string; painterly: boolean; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined } | null>(null);
+  const drawing = useRef<{ pointer: number; id: string; /** How hard a mouse presses with this brush. */ mouse?: number | undefined; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined } | null>(null);
   const penSeen = useRef(false);
   const at = (e: { clientX: number; clientY: number }) => {
     const box = main.current!.getBoundingClientRect();
     return [((e.clientX - box.left) / box.width) * painting.w, ((e.clientY - box.top) / box.height) * painting.h] as const;
   };
-  // Only a pen says how hard it is pressed; a mouse or finger paints at full size.
-  const pressure = (e: { pointerType: string; pressure: number }) => (e.pointerType === "pen" ? e.pressure : 1);
-  // The painterly brushes answer to pressure in their grain too: a mouse or finger is a fairly firm hand.
-  const painterlyPressure = (e: { pointerType: string; pressure: number }) => (e.pointerType === "pen" ? e.pressure : 0.7);
+  // Only a pen says how hard it is pressed; a mouse or finger always presses the same.
+  const pressure = (e: { pointerType: string; pressure: number }, mouse = 1) => (e.pointerType === "pen" ? e.pressure : mouse);
   const penMore = (e: { timeStamp: number; tiltX: number; tiltY: number }) => ({ time: e.timeStamp, tiltX: (e.tiltX || 0) / 90, tiltY: (e.tiltY || 0) / 90 });
 
   /** Mirror: what is drawn on one side of the middle line is drawn on the other too. The line is the face guide's middle when a guide is on, else the canvas's. */
@@ -724,7 +737,7 @@ export function App() {
     const spot = ringAt.current, el = main.current, on = !!spot && !!el && mode === "draw" && !!target && !lasso && !moving;
     let across = 0;
     if (on) {
-      const [x, y] = at(spot), d = Math.max(1, tool.size * (painterly ? 1 : 0.15 + 0.85 * spot.p));
+      const [x, y] = at(spot), d = Math.max(1, tool.size * (tool.use === "paint" ? 1 : 0.15 + 0.85 * spot.p));
       across = (d / painting.w) * el.getBoundingClientRect().width;
       rings.current.forEach((ring, i) => {
         if (!ring) return;
@@ -749,6 +762,8 @@ export function App() {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
     if (mode !== "draw" || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.current.size > 1) return;
+    // The stroke before is still catching up: it is finished first.
+    if (working.current) finishStroke();
     // Capture can be refused (the pointer already gone); the stroke still works while it stays over the canvas.
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* no capture */ }
     if (lasso) {
@@ -762,14 +777,17 @@ export function App() {
     const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
     if (use === "lasso" || use === "move") return;
     const brush: Brush = { kind: use, size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
-    if (use === "paint" && tip !== "round" && engine.current) brush.myPaint = { engine: engine.current, text: TIPS[tip].text };
-    const [x, y] = at(e), p = brush.myPaint ? painterlyPressure(e) : pressure(e), more = penMore(e);
+    if (use === "paint") {
+      if (!engine.current) return;
+      brush.myPaint = { engine: engine.current, text: TIPS[tip].text };
+    }
+    const [x, y] = at(e), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
     const begin = () => { painting.remember(target); painting.layer(target).begin(brush, x, y, p, more); };
     // A tap with liquify changes nothing, so it is no undo step: it begins with the first drag.
-    drawing.current = { pointer: e.pointerId, id: target, painterly: !!brush.myPaint, begin: use === "push" ? begin : undefined };
+    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && TIPS[tip].mouse, begin: use === "push" ? begin : undefined };
+    working.current = { id: target, lifted: false };
     if (use === "push") return;
     begin();
-    stale.current.add(target);
     show();
   };
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -784,8 +802,7 @@ export function App() {
     if (d.begin) { d.begin(); d.begin = undefined; }
     const native = e.nativeEvent;
     const points = native.getCoalescedEvents?.() ?? [];
-    for (const p of points.length ? points : [native]) painting.layer(d.id).move(...at(p), d.painterly ? painterlyPressure(p) : pressure(p), penMore(p));
-    stale.current.add(d.id);
+    for (const p of points.length ? points : [native]) painting.layer(d.id).move(...at(p), pressure(p, d.mouse), penMore(p));
     show();
   };
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -799,9 +816,9 @@ export function App() {
     if (d?.pointer !== e.pointerId) return;
     if (e.type === "pointercancel") { dropStroke(); return; }
     drawing.current = null;
-    if (d.begin) return;
-    painting.layer(d.id).end();
-    changed(d.id);
+    if (d.begin) { working.current = null; return; }
+    // A liquify that is behind catches up over the next frames; anything else is done now.
+    if (working.current && painting.layer(d.id).busy) { working.current.lifted = true; show(); } else finishStroke();
   };
 
   // A loop belongs to the layer it was drawn on.
@@ -1190,13 +1207,13 @@ export function App() {
             <div className="heading">
               <span>{COPY.brush}</span>
               {tool.use === "paint" && (
-                <select className="tip" aria-label={COPY.brushKind} value={tool.tip} onChange={(e) => void chooseTip(e.target.value as Tool["tip"])}>
-                  {(["round", ...Object.keys(TIPS)] as Tool["tip"][]).map((id) => <option key={id} value={id}>{COPY.brushKinds[id]}</option>)}
+                <select className="tip" aria-label={COPY.brushKind} value={tool.tip} onChange={(e) => chooseTip(e.target.value as TipId)}>
+                  {(Object.keys(TIPS) as TipId[]).map((id) => <option key={id} value={id}>{COPY.brushKinds[id]}</option>)}
                 </select>
               )}
             </div>
             {slider(COPY.size, tool.size, 1, 300, (size) => setTool({ ...tool, size }), `${tool.size}`)}
-            {!painterly && slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
+            {tool.use !== "paint" && slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div>
           <div className="group end">

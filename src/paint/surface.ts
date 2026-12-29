@@ -27,6 +27,8 @@ export type Brush = {
 export type PenMore = { time: number; tiltX: number; tiltY: number };
 
 const TIP = 128;
+/** Liquify: how many long steps the picture may be behind the pen. */
+const MOST_BEHIND = 6;
 
 function makeTip(shade: number, soft: number): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -61,6 +63,8 @@ export class Surface {
 
   /** Liquify: the drawing as it was before the first push, kept from push to push so none of them blurs the last. */
   private pushed: { on: Push; image: ImageData } | undefined;
+  /** Where the liquify brush still has to go: `work` takes it there. */
+  private ahead: { x: number; y: number; p: number }[] = [];
 
   constructor(readonly w: number, readonly h: number) {
     this.canvas = document.createElement("canvas");
@@ -70,10 +74,52 @@ export class Surface {
   }
 
   /** The layer as it is now, to go back to later (`restore`). */
-  snapshot() { return this.ctx.getImageData(0, 0, this.w, this.h); }
+  snapshot() { this.work(Infinity); return this.ctx.getImageData(0, 0, this.w, this.h); }
   restore(data: ImageData) { this.settle(); this.ctx.putImageData(data, 0, 0); }
   /** What was pushed is the drawing now: the next push starts from it. For anything else that changes the layer. */
-  settle() { this.pushed = undefined; }
+  settle() { this.work(Infinity); this.pushed = undefined; }
+
+  /**
+   * Brings the picture up to date with the stroke: once for each frame shown, however many times the pen moved.
+   * Liquify stops after `ms` and says whether there is more to do, so a big brush falls behind the pen and catches
+   * up, and never holds up the app. Anything that reads or changes the layer first finishes it all.
+   */
+  work(ms: number): boolean {
+    const s = this.stroke;
+    if (!s) return false;
+    if (s.brush.myPaint) { this.showMyPaint(s.brush.myPaint.engine); return false; }
+    if (s.brush.kind !== "push" || !this.pushed) { this.showRetouch(); return false; }
+    if (!this.ahead.length) return false;
+    const { on, image } = this.pushed, { size, soft, strength, mirror } = s.brush, until = performance.now() + ms;
+    const boxes: (Box | undefined)[] = [];
+    // How far behind the pen is. Too far, and it cuts the corner to where the pen was more lately.
+    const longest = Push.reach(size * (0.15 + 0.85 * this.ahead.at(-1)!.p), soft, true);
+    let behind = 0;
+    for (let i = this.ahead.length - 1; i > 0; i--) {
+      behind += Math.hypot(this.ahead[i]!.x - this.ahead[i - 1]!.x, this.ahead[i]!.y - this.ahead[i - 1]!.y);
+      if (behind > longest * MOST_BEHIND) { this.ahead.splice(0, i); break; }
+    }
+    const hurry = behind > longest * 2;
+    do {
+      const next = this.ahead[0]!, d = size * (0.15 + 0.85 * next.p), step = Push.reach(d, soft, hurry), far = Math.hypot(next.x - s.x, next.y - s.y);
+      // A pen says where it is every pixel or so: points far closer than a step are passed over for the next one.
+      if (far < step * 0.5 && this.ahead.length > 1) { this.ahead.shift(); continue; }
+      const f = far > step ? step / far : 1, x = s.x + (next.x - s.x) * f, y = s.y + (next.y - s.y) * f;
+      on.drag(s.x, s.y, x, y, d, soft, strength, mirror, hurry).forEach((box, i) => { boxes[i] = joined(boxes[i], box); });
+      s.x = x; s.y = y; s.p = next.p;
+      if (f === 1) this.ahead.shift();
+    } while (this.ahead.length && performance.now() < until);
+    for (const box of boxes) {
+      if (!box) continue;
+      on.apply(box);
+      this.ctx.putImageData(image, 0, 0, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+    }
+    return this.ahead.length > 0;
+  }
+  /** Liquify still has some way to go. */
+  get busy() { return this.ahead.length > 0; }
+  /** The stroke was never meant: what is left of it isn't done. */
+  forget() { this.ahead = []; }
 
   private stamp(x: number, y: number, p: number) {
     const s = this.stroke!;
@@ -100,6 +146,7 @@ export class Surface {
     if (brush.kind === "push") {
       if (!this.pushed) { const image = this.snapshot(); this.pushed = { on: new Push(image.data, this.w, this.h), image }; }
       this.stroke = { brush, tip: this.canvas, x, y, p, left: 0 };
+      this.ahead = [];
       return;
     }
     this.settle();
@@ -131,26 +178,17 @@ export class Surface {
     r.here = r.there = undefined;
   }
 
+  /** The pen went on. Only the round brush shows at once: the rest waits for `work`. */
   move(x: number, y: number, p: number, more?: PenMore) {
     const s = this.stroke;
     if (!s) return;
     if (s.brush.myPaint) {
-      const { engine } = s.brush.myPaint;
-      engine.move({ x, y, pressure: p, time: 0, ...more });
-      this.showMyPaint(engine);
+      s.brush.myPaint.engine.move({ x, y, pressure: p, time: 0, ...more });
       return;
     }
+    if (s.brush.kind === "push") { this.ahead.push({ x, y, p }); return; }
     const dist = Math.hypot(x - s.x, y - s.y);
     if (dist === 0) return;
-    if (s.brush.kind === "push" && this.pushed) {
-      const { on, image } = this.pushed, { size, soft, strength, mirror } = s.brush;
-      for (const box of on.drag(s.x, s.y, x, y, size * (0.15 + 0.85 * p), soft, strength, mirror)) {
-        on.apply(box);
-        this.ctx.putImageData(image, 0, 0, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
-      }
-      s.x = x; s.y = y; s.p = p;
-      return;
-    }
     // Stamps sit a small part of the brush's width apart, so the line is even whatever the speed of the hand.
     let at = s.left;
     for (;;) {
@@ -162,12 +200,11 @@ export class Surface {
     }
     s.left = at - dist;
     s.x = x; s.y = y; s.p = p;
-    this.showRetouch();
   }
 
   end() {
-    const engine = this.stroke?.brush.myPaint?.engine;
-    if (engine) { engine.end(); this.showMyPaint(engine); }
+    this.stroke?.brush.myPaint?.engine.end();
+    this.work(Infinity);
     this.stroke = undefined;
     this.ctx.globalAlpha = 1;
     this.ctx.globalCompositeOperation = "source-over";

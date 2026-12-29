@@ -17,7 +17,7 @@ function line(engine, layer, name, s = settings, from = 30, to = 80) {
 const empty = () => new Uint8ClampedArray(W * H * 4);
 const ink = (d) => { let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return n; };
 
-for (const name of ["pencil", "charcoal", "chalk", "ink", "soft-paint"]) {
+for (const name of ["ink", "solid", "soft-paint", "airbrush", "pencil", "charcoal", "chalk"]) {
   test(`${name}: paints greys only, in the shade picked`, () => {
     const { out, box } = line(new MyPaint(instance.exports), empty(), name);
     assert.ok(box && ink(out) > 0);

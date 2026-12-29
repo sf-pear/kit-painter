@@ -212,6 +212,13 @@ Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only cha
 - Move, scale, rotate and flip the lasso selection; fill.
 - Stabiliser, pressure to opacity, more undo steps.
 
+**What a player may change in the game**
+- Each category carries a label the export passes on; the game enforces it. For example: set at creation (eye shape), can change (hairstyle, earrings, beard), permanent once gained (scars earned in play, tattoos).
+- A glamour: a second saved look for the same character, with its own rules about what it may hide or change.
+
+**Brush engine**
+- Use an open source engine that reads MyPaint brushes (`.myb`, which Krita can also use) for textured brushes, instead of writing our own. First try: Hokusai (MIT or Apache-2.0, WebAssembly), shared with Pixel Forge. Try it with grey paint, Mirror and an iPad before deciding.
+
 **Pixel Forge**
 - Shared code for materials and ramps, used by both apps.
 - "Open in Pixel Forge" for a kit.

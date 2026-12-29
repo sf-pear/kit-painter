@@ -26,6 +26,8 @@ export type Material = {
   id: string;
   /** Absent for the ones every kit starts with, until renamed: the app has the words for those. */
   name?: string | undefined;
+  /** One of your own: the starting material it was made from, which Reset goes back to. */
+  from?: string | undefined;
   source: Source;
   /** In order along the grey scale. Colours between two steps are mixed. */
   steps: Step[];
@@ -134,6 +136,25 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
     shades: shades([0.2, "darkest"], [0.48], [0.62, "base"], [0.75], [0.88, "light"], [1, "catchlight"]),
   },
   { id: "own", source: "own", ...HAIR },
+  // Three for clothes. They share the own colour's base, so a drawing can go from one to another.
+  {
+    // Matte: the light spreads and never shines.
+    id: "fabric", source: "own", base: 0.54, opacity: 1,
+    steps: [step(0, 0.3, 1, -8), step(0.24, 0.64, 1.05, -5), picked(0.54), step(0.76, 1.05, 0.97, 2, 0.04), step(1, 1.09, 0.92, 4, 0.09)],
+    shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.39], [0.54, "base"], [0.65], [0.76, "light"], [1, "highlight"]),
+  },
+  {
+    // Deep folds and a soft shine.
+    id: "leather", source: "own", base: 0.54, opacity: 1,
+    steps: [step(0, 0.16, 0.8, -10), step(0.24, 0.46, 1.08, -8), picked(0.54), step(0.76, 1.1, 1, 4, 0.05), step(0.88, 1.2, 0.85, 6, 0.18), step(0.96, 1.3, 0.55, 8, 0.4), step(1, 1.3, 0.55, 8, 0.4)],
+    shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.39], [0.54, "base"], [0.65], [0.76, "light"], [0.88, "highlight"], [0.96, "shine"]),
+  },
+  {
+    // Near black to near white, the shine losing the metal's colour.
+    id: "metal", source: "own", base: 0.54, opacity: 1,
+    steps: [step(0, 0.1, 0.7, -6), step(0.24, 0.4, 0.85, -6), step(0.4, 0.7, 0.95, -3), picked(0.54), step(0.7, 1.15, 0.9, 3, 0.15), step(0.84, 1.25, 0.6, 5, 0.5), step(0.94, 1.3, 0.25, 6, 0.85), step(1, 1.3, 0.25, 6, 0.85)],
+    shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.4, "softShadow"], [0.54, "base"], [0.7, "light"], [0.84, "highlight"], [0.94, "shine"]),
+  },
   {
     // Never coloured: eye whites and lashes, from near black to warm white.
     id: "plain", source: "none", base: 0.84, opacity: 1,
@@ -162,7 +183,7 @@ export function readMaterials(v: unknown): Material[] {
     if (steps.length < 2) return [];
     const base = num(m.base, 0, 1, 0.5);
     const list = (Array.isArray(m.shades) ? m.shades : []).filter((s) => !!s && typeof s.at === "number").map((s): Shade => ({ at: num(s.at, 0, 1, 0), ...(typeof s.name === "string" ? { name: s.name } : {}) }));
-    return [{ id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
+    return [{ id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
   });
   const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
   return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];
@@ -203,6 +224,12 @@ export function rampCss(ramp: Uint8Array, grey: number): string {
   const i = Math.min(255, Math.max(0, Math.round(grey))) * 4;
   return `rgb(${ramp[i]},${ramp[i + 1]},${ramp[i + 2]})`;
 }
+
+/** One colour of a ramp, as "#rrggbb". */
+export const rampHex = (ramp: Uint8Array, grey: number): string => {
+  const i = Math.min(255, Math.max(0, Math.round(grey))) * 4;
+  return `#${[ramp[i]!, ramp[i + 1]!, ramp[i + 2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+};
 
 /** The whole ramp as a CSS gradient, left = shadow. */
 export function rampGradient(ramp: Uint8Array): string {

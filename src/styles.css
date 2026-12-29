@@ -420,3 +420,30 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .ctxmenu .menuitem.risky { color: #f0857d; }
 .ctxmenu .tick { display: inline-block; width: 16px; font-size: 11px; }
 .ctxmenu .keyhint { color: #8a8890; font-size: 11px; }
+/* Materials: the sliders beside four characters that follow them. */
+.window.tuning { width: min(1240px, 100%); height: auto; max-height: min(860px, 100%); overflow: hidden; }
+.tunebody { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
+.tuneside { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 8px; }
+.tuneside > * { flex: none; }
+.tuneside .row:not(.two) { grid-template-columns: 124px 1fr 42px; }
+.tuneside .about { margin: 0; }
+.tunepick { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+.fold { border-top: 1px solid #34343b; padding-top: 10px; }
+.fold[open] { display: flex; flex-direction: column; }
+.fold > * + * { margin-top: 10px !important; }
+.fold summary { cursor: pointer; color: #a3a1a8; }
+.strips { display: flex; flex-direction: column; gap: 4px; padding: 0 7px; }
+.strip { position: relative; height: 16px; border-radius: 3px; }
+.strips .strip { height: 24px; }
+.stepmark { position: absolute; top: -3px; bottom: -3px; width: 12px; height: auto; margin-left: -6px; padding: 0; border: 2px solid #a3a1a8; border-radius: 4px; box-shadow: 0 0 0 1px #000; }
+.stepmark[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #000, 0 0 0 3px #fff; z-index: 1; }
+.stepmark:active:not(:disabled) { transform: none; }
+.tuneview { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.lineup { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.shown { display: flex; flex-direction: column; gap: 6px; }
+.shown canvas { display: block; width: 100%; height: auto; border-radius: 5px; background: #2f2a36; }
+@media (max-width: 900px) {
+  .window.tuning { overflow-y: auto; height: 100%; }
+  .tunebody { display: flex; flex-direction: column-reverse; justify-content: flex-end; flex: none; }
+  .tuneside, .tuneview { overflow: visible; }
+}

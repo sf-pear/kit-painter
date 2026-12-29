@@ -2,14 +2,14 @@ import type { Dispatch, SetStateAction } from "react";
 import { OWN_COLOUR } from "./paint/ramp";
 import { hasOwnColour, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { Fragment } from "react";
-import { LayersIcon } from "./icons";
+import { LayersIcon, SlidersIcon } from "./icons";
 import { COPY, materialAbout, materialName } from "./copy";
 
 /**
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
  * left off, the layers it is drawn on (and how each is coloured), and where those layers sit among all the others.
  */
-export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, close }: {
+export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, openMaterials, close }: {
   doc: Doc;
   part: Part;
   setDoc: Dispatch<SetStateAction<Doc>>;
@@ -19,6 +19,8 @@ export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, cl
   confirm: (text: string) => Promise<boolean>;
   /** Opens the list of what is in front of what. */
   openOrder: () => void;
+  /** Opens the materials, on a layer's. */
+  openMaterials: (id: string) => void;
   close: () => void;
 }) {
   const edit = (change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? change(p) : p)) }));
@@ -87,6 +89,7 @@ export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, cl
           </Fragment>
         ))}
 
+        <button className="small withicon" onClick={() => openMaterials((part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!).material)}><SlidersIcon /><span>{COPY.materialsOpen}</span></button>
         <button className="small withicon" onClick={openOrder}><LayersIcon /><span>{COPY.layerOrderOpen}</span></button>
 
         <button className="small danger" disabled={doc.parts.length < 2} onClick={() => void deletePart()}>{COPY.deleteThisPart(part.name)}</button>

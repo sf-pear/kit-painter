@@ -23,7 +23,8 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
-import { LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { Materials, startLineup, type Shown } from "./Materials";
+import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 const CELL = 192;
@@ -70,6 +71,11 @@ export function App() {
   /** A picture of the open kit, as it is kept in this browser. */
   const stored = (key: string) => `picture:${kitId.current}:${key}`;
   const [menu, setMenu] = useState(false);
+  /** The Materials window: which material it is on, the characters it shows, and whether they are zoomed to it. */
+  const [tuning, setTuning] = useState<string>();
+  const [lineup, setLineup] = useState<Shown[]>([]);
+  const [tuneClose, setTuneClose] = useState(false);
+  const openMaterials = (id: string) => { setSettings(false); setLineup(startLineup(doc)); setTuneClose(false); setTuning(id); };
   const [ordering, setOrdering] = useState(false);
   /** The categories under the canvas, folded away to give a tall canvas the room. */
   const [dockOpen, setDockOpen] = useState(true);
@@ -145,8 +151,8 @@ export function App() {
   const small = (key: string) => (el: HTMLCanvasElement | null) => { if (el) smalls.current.set(key, el); else smalls.current.delete(key); };
   /** Categories hidden from the drawing canvas while you work: only a view, the character still wears them. */
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  const now = useRef({ doc, tool, drawnId, view, greyView, flash, hidden, mode, reference });
-  now.current = { doc, tool, drawnId, view, greyView, flash, hidden, mode, reference };
+  const now = useRef({ doc, tool, drawnId, view, greyView, flash, hidden, mode, reference, tuning, lineup, tuneClose });
+  now.current = { doc, tool, drawnId, view, greyView, flash, hidden, mode, reference, tuning, lineup, tuneClose };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
@@ -200,6 +206,7 @@ export function App() {
     return [(W - side) / 2 / W, (H - side) / 2 / H, side / W, side / H];
   }, [painting]);
 
+  const viewOfRef = useRef<(d: Doc, wanted: (p: Part, l: Layer) => boolean) => View>(() => WHOLE);
   const show = useCallback(() => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
@@ -238,6 +245,14 @@ export function App() {
           if (cell) mapper.render(stackOf(d, column.character, t.colour), cell, crop);
         }
       }
+      // The Materials window's characters.
+      if (now.current.tuning) {
+        const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => x.material === now.current.tuning)) : undefined;
+        now.current.lineup.forEach((one, i) => {
+          const card = smalls.current.get(`tune:${i}`);
+          if (card) mapper.render(stackOf(d, one.character, skinOf(d, one.character)), card, close);
+        });
+      }
       // Build's tiles: every part's options, each on the character and zoomed to the option.
       for (const bp of d.parts) {
         for (const o of bp.options) {
@@ -251,17 +266,15 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash, hidden, reference]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, view, greyView, flash, hidden, reference, tuning, lineup, tuneClose]);
 
-  /** The view that fills the pictures with what is being compared (a part's drawings, the hair, the irises). */
-  const focusOn = useCallback((d: Doc, compare: string): View => {
-    const source = compare === COMPARE_HAIR ? "hair" : compare === COMPARE_EYES ? "eyes" : undefined;
+  /** The view that fills the pictures with everything drawn on the layers asked for. */
+  const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
     const W = painting.w, H = painting.h;
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     for (const p of d.parts) {
-      if (!source && p.id !== compare) continue;
       for (const l of p.layers) {
-        if (source && materialOf(d, l).source !== source) continue;
+        if (!wanted(p, l)) continue;
         for (const o of p.options) {
           const key = pictureKey(o, l);
           if (!painting.has(key)) continue;
@@ -276,6 +289,12 @@ export function App() {
     const z = Math.min(W / (x1 - x0), H / (y1 - y0)) / 1.25;
     return z < 1.25 ? WHOLE : clampView({ x: (x0 + x1) / 2 / W, y: (y0 + y1) / 2 / H, z });
   }, [painting]);
+  viewOfRef.current = viewOf;
+  /** The view of what is being compared (a part's drawings, the hair, the irises). */
+  const focusOn = (d: Doc, compare: string): View => {
+    const source = compare === COMPARE_HAIR ? "hair" : compare === COMPARE_EYES ? "eyes" : undefined;
+    return viewOf(d, (p, l) => (source ? materialOf(d, l).source === source : p.id === compare));
+  };
   const openCompare = () => { setView(focusOn(doc, doc.compare)); setComparing(true); };
 
   // ----- saving: in this browser, a moment after the last change; each picture is its own file -----
@@ -706,6 +725,7 @@ export function App() {
       { name: COPY.newOne(oneOf(part)), pick: () => (part.options.some((o) => cropOf(part, o)) ? setStarting(true) : addOption()) },
       "-",
       { name: COPY.settingsShort, pick: () => setSettings(true) },
+      { name: COPY.materialsOpen, pick: () => openMaterials(layer.material) },
       { name: COPY.layerOrderOpen, pick: () => setOrdering(true) },
     ];
     if (ctx.kind === "tone") return [
@@ -735,12 +755,12 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setLoop(null);
-      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setGuideMove(false); setTraceMove(false);
+      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || menu || ordering || !!askWindow;
+  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || menu || ordering || !!tuning || !!askWindow;
   const windowOpenNow = useRef(windowOpen);
   windowOpenNow.current = windowOpen;
 
@@ -945,7 +965,7 @@ export function App() {
             <button className="small" aria-pressed={greyView} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
           </div>
           <div className="group">
-            <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span></div>
+            <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
             <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>
               {shades.map((sh) => {
                 const g = Math.round(sh.at * 255), label = sh.name ? shadeWord(sh.name) : COPY.shadeAt(Math.round(sh.at * 100));
@@ -1243,6 +1263,12 @@ export function App() {
           close={() => setComparing(false)}
         />
       )}
+      {tuning && (
+        <Materials
+          doc={doc} setDoc={setDoc} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
+          lineup={lineup} setLineup={setLineup} zoomed={tuneClose} setZoomed={setTuneClose} close={() => setTuning(undefined)}
+        />
+      )}
       {starting && (
         <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) setStarting(false); }}>
           <div className="window" role="dialog" aria-label={COPY.startFrom}>
@@ -1256,7 +1282,7 @@ export function App() {
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
       {adding && <NewPart doc={doc} add={addPart} close={() => setAdding(false)} />}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
-      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} forget={forget} confirm={(text) => ask.confirm(text, COPY.remove)} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
+      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} forget={forget} confirm={(text) => ask.confirm(text, COPY.remove)} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
       {ordering && <LayerOrder doc={doc} setDoc={setDoc} partId={part.id} close={() => setOrdering(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}

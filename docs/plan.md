@@ -63,13 +63,13 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Code moves, colours and fades what is painted. It never adds drawing: no shadows or marks made by code.
 - One step at a time, each tried before the next.
 
-### Step 0. Groundwork (small)
+### Step 0. Groundwork (small, built)
 - `kit.json` gets a format number, an id beside every name, and the words slot, option and preset.
 - A kit file from a newer app is refused with a message, so an older copy never drops part of it without a word.
 - `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
 - The pupil and its shine stay two slots, as they are now (the owner's choice, after looking at other builders). The shine is drawn once and sits on every pupil, so a kit can offer round, slit or goat pupils without redrawing it. A kit with one shine simply has one option.
 
-### Step 1. Colour lists
+### Step 1. Colour lists (built, being tried)
 - The kit has its own lists: skin, hair, eyes, eyeball, pupil, clothes, accessories. A layer points at the list it uses, and a slot can be given a list of its own.
 - A slot with several coloured layers has a colour for each layer: a jacket and its trim.
 - A colour is an id, a name and a colour, as a skin tone is. Characters keep the id, so changing a colour changes everyone who wears it.

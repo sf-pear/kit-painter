@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
 
-let server, kit, names;
+let server, kit, names, lists;
 before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   kit = await server.ssrLoadModule("/src/kit.ts");
+  lists = await server.ssrLoadModule("/src/lists.ts");
   names = await server.ssrLoadModule("/src/import-names.ts");
 });
 after(() => server.close());
@@ -37,8 +38,9 @@ test("a layer whose opening is gone, or no opening any more, is whole", () => {
 test("a beard follows the hair until it has its own colour", () => {
   const doc = kit.newKit(768, 768, ["Facial hair", "Hair"]);
   const ramp = (c) => kit.stackOf(doc, { ...doc.character, ...c }, "#c89068").find((x) => x.id.endsWith(layerOf(doc, "Facial hair", "Hair").id)).ramp;
-  assert.deepEqual(ramp({ hair: "#9e4324" }), ramp({ hair: "#242026", beard: "#9e4324" }));
-  assert.notDeepEqual(ramp({ hair: "#242026" }), ramp({ hair: "#242026", beard: "#9e4324" }));
+  const [one, two] = lists.listFor(doc, "hair").colours.map((c) => c.id);
+  assert.deepEqual(ramp({ hair: one }), ramp({ hair: two, beard: one }));
+  assert.notDeepEqual(ramp({ hair: two }), ramp({ hair: two, beard: one }));
 });
 test("random characters have matching hair, eyebrows and beard", () => {
   const doc = kit.newKit(768, 768, ["Facial hair", "Eyebrows", "Hair", "Freckles and marks"]);

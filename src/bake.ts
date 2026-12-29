@@ -1,22 +1,14 @@
 /** Drawings as finished colour pictures: what the shader shows, worked out pixel by pixel for files that go elsewhere. */
-import { OWN_COLOUR, rampOf, type Colours, type Material, type Source } from "./paint/ramp";
+import { rampOf, type Colours, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
 import type { Painting } from "./paint/painting";
-import { EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, PUPIL_COLOURS, WHITE_COLOURS, clipOf, fadeOf, openingOf, materialOf, ownColourOf, pictureKey, skinOf, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { axisOf, colourOf, listFor } from "./lists";
+import { clipOf, fadeOf, openingOf, materialOf, pictureKey, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
 
 export const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
-/** A colour a layer can be had in: what it is called in file names, and the character's colours that give it. */
-export type Shade = { name: string; colour: string };
-const NAMES: Partial<Record<Source, Record<string, string>>> = {
-  hair: named(HAIR_COLOURS, ["black", "brown", "auburn", "blonde", "silver", "blue", "green", "purple"]),
-  eyes: named(EYE_COLOURS, ["amber", "green", "blue", "brown", "violet", "red"]),
-  own: {
-    ...named(OWN_COLOURS, ["cream", "charcoal", "red", "orange", "gold", "green", "blue", "purple"]),
-    ...named(WHITE_COLOURS, ["natural", "bloodshot", "amber", "black"]), ...named(PUPIL_COLOURS, ["dark", "crimson", "golden", "violet", "pale"]),
-  },
-};
-function named(colours: readonly string[], names: readonly string[]) { return Object.fromEntries(colours.map((c, i) => [c, names[i]!])); }
+/** A colour a layer can be had in, and what it is called in file names. */
+export type Shade = { id: string; name: string; colour: string };
 
 /** Names made safe for files, none twice: words joined by `by`. */
 export function fileNames(names: readonly string[], by: string): string[] {
@@ -31,30 +23,17 @@ export function fileNames(names: readonly string[], by: string): string[] {
   });
 }
 
-/** The characters whose colours an export covers: the one on the canvas and the ones kept in Build. */
-const characters = (doc: Doc): Character[] => [doc.character, ...doc.saved];
-/** Every colour a layer is needed in: all skin tones, the colours offered and any a character has. None: it has one look. */
+/** Every colour a layer is had in: its list. None: it has one look. */
 export function shadesOf(doc: Doc, layer: Layer): Shade[] {
-  const { source } = materialOf(doc, layer), all = characters(doc);
-  if (source === "none") return [];
-  if (source === "skin") { const names = fileNames(doc.tones.map((t) => t.name), "_"); return doc.tones.map((t, i) => ({ name: names[i]!, colour: t.colour })); }
-  const list = source === "hair" ? [...HAIR_COLOURS, ...all.map((c) => c.hair)]
-    : source === "brows" ? [...HAIR_COLOURS, ...all.map((c) => c.brows ?? c.hair)]
-    : source === "beard" ? [...HAIR_COLOURS, ...all.map((c) => c.beard ?? c.hair)]
-    : source === "eyes" ? [...EYE_COLOURS, ...all.map((c) => c.eyes)]
-    : [layer.colour ?? OWN_COLOUR, ...all.flatMap((c) => c.colours?.[layer.id] ?? [])];
-  const names = NAMES[source === "brows" || source === "beard" ? "hair" : source] ?? {};
-  return [...new Set(list.map((c) => c.toLowerCase()))].map((colour) => ({ colour, name: names[colour] ?? `c${colour.slice(1)}` }));
+  const axis = axisOf(doc, layer);
+  if (!axis) return [];
+  const { colours } = listFor(doc, axis), names = fileNames(colours.map((c) => c.name), "_");
+  return colours.map((c, i) => ({ id: c.id, name: names[i]!, colour: c.colour }));
 }
 /** The colour a character shows a layer in. */
 export function shadeNow(doc: Doc, layer: Layer, c: Character = doc.character): Shade | undefined {
-  const { source } = materialOf(doc, layer);
-  if (source === "none") return undefined;
-  const colour = source === "skin" ? skinOf(doc, c) : source === "hair" ? c.hair : source === "brows" ? c.brows ?? c.hair : source === "beard" ? c.beard ?? c.hair : source === "eyes" ? c.eyes : ownColourOf(c, layer);
-  const all = shadesOf(doc, layer);
-  // Two tones may share a colour: the one the character has.
-  const tone = source === "skin" ? all[doc.tones.findIndex((t) => t.id === c.toneId)] : undefined;
-  return tone ?? all.find((s) => s.colour.toLowerCase() === colour.toLowerCase());
+  const axis = axisOf(doc, layer), id = axis && colourOf(doc, c, axis).id;
+  return shadesOf(doc, layer).find((s) => s.id === id);
 }
 
 /** An option's drawing on a layer, if there is anything on it. */

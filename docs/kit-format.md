@@ -20,9 +20,10 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `format` | the number of this format |
 | `name`, `width`, `height` | the kit's name and its canvas in pixels |
 | `tones` | skin tones: `{ id, name, colour }` |
+| `lists` | the other colour lists: `{ id, name, colours }`, each colour `{ id, name, colour }` as a skin tone is. Every kit has `hair`, `eyes`, `eyeball`, `pupil`, `clothes` and `accessories`; a kit with a Makeup slot has `makeup`; a layer's own list has an id of its own. A list always has a colour |
 | `materials` | how grey becomes colour, see `src/paint/ramp.ts` |
 | `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades? }` |
-| `parts[].layers` | `{ id, name, material, mask?, clip? }`. `mask`: it is an opening. `clip`: the id of the opening that cuts it |
+| `parts[].layers` | `{ id, name, material, list?, mask?, clip? }`. `list`: the colour list it uses, for a layer whose material takes "a colour list" (absent: the usual one for its material). `mask`: it is an opening. `clip`: the id of the opening that cuts it |
 | `parts[].options` | `{ id, name }` |
 | `stack` | every layer's id, back to front |
 | `character` | the character on the canvas |
@@ -31,8 +32,15 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `imports` | which drawing an image file went to, by path |
 | `partId`, `layerId`, `compare`, `guide` | where the person was, and the drawing guide |
 
-A character: `picks` (by slot: an option's id, `null` for left off, a list where several can be worn), `toneId`, `hair`, `eyes`, `brows?`, `beard?` (absent: as the hair), `colours?` (by layer), `fades?` (strength by slot, 0 to 1).
+A character: `picks` (by slot: an option's id, `null` for left off, a list where several can be worn), `toneId`, `hair`, `eyes`, `brows?`, `beard?` (absent: as the hair), `colours?` (by layer, absent: the list's first colour), `fades?` (strength by slot, 0 to 1). Every colour is the id of one in its list: `toneId` in `tones`, `hair`, `brows` and `beard` in the hair list, `eyes` in the eyes list. An id that is no longer there shows the list's first colour.
+
+## Formats
+
+- **2**: characters and layers kept the colours themselves (`"hair": "#9e4324"`, and `colour` on a layer), and there were no lists.
+- **3**: colour lists. A kit of format 2 gets them when it is opened: the colours that were offered, then the ones its layers and characters have. Their ids are the list's id and the colour, `hair-9e4324`, so the same file always gives the same ids. A colour added in the app gets a random id.
+
+In the browser, kits of format 3 are kept under `doc:<id>`; `kit:<id>` is what an older app kept, read once and left alone.
 
 ## The game file (`kit.json` in the Godot export)
 
-It has a `format` of its own, now 1, and says `slots`, `options` and `presets`. What each field is for is in the README beside it.
+It has a `format` of its own, now 1, and says `slots`, `options` and `presets`. What each field is for is in the README beside it. It has the colour lists that are used, and characters and ramps go by colour id.

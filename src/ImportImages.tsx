@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { rampOf, type Colours } from "./paint/ramp";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GREY } from "./paint/ramp";
 import { Surface } from "./paint/surface";
 import { fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
-import { USUAL_PARTS, coloursOf, materialOf, ownColourOf, pictureKey, skinOf, toggled, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
+import { layerRamp } from "./lists";
+import { USUAL_PARTS, materialOf, pictureKey, toggled, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
 import { guessAll, partOfPlace, placeKey, pruned, remembered, settle, withOption, withPart, type Incoming, type Place } from "./import-names";
 import type { Ask } from "./Ask";
 import { LevelsPanel } from "./LevelsPanel";
@@ -79,12 +80,10 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
   }, [doc, files]);
 
   const c = draft.character;
-  const colours: Colours = useMemo(() => coloursOf(c, skinOf(draft, c)), [draft, c]);
   const rampFor = (item: Item) => {
     const layer = item.place && partOfPlace(draft, item.place)?.layers.find((l) => l.id === item.place!.layerId);
-    // Not placed yet: grey, through the ink's straight black to white.
-    const plain = draft.materials.find((m) => m.id === "ink")!;
-    return levelledRamp(layer ? rampOf(materialOf(draft, layer), colours, ownColourOf(c, layer)) : rampOf(plain, colours), item.levels);
+    // Not placed yet: grey.
+    return levelledRamp(layer ? layerRamp(draft, c, layer) : GREY, item.levels);
   };
   const list = items ?? [];
   const item = list[picked];

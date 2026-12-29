@@ -6,14 +6,23 @@ import { strToU8, zipSync } from "fflate";
 import { pngOf } from "./paint/surface";
 import type { Painting } from "./paint/painting";
 import { materialOf, wearingOnly, wornOf, type Character, openingOf, type Doc, type Layer, type Part } from "./kit";
+import { axisOf, withColour } from "./lists";
 import { bytes, canvasOf, coloured, cutNow, cutsOf, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade } from "./bake";
 import { download } from "./App";
 
 type Files = Record<string, Uint8Array>;
 const zipped = (files: Files, name: string) => download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" }), name);
 const kitName = (doc: Doc) => fileNames([doc.name || "character kit"], "-")[0]!;
-const png = async (doc: Doc, painting: Painting, key: string, l: Layer, colour: string, cut?: string) =>
-  bytes(await pngOf(canvasOf(coloured(doc, painting, key, materialOf(doc, l), colour, true, undefined, cut))));
+/** A picture still to be made. */
+type Job = { key: string; layer: Layer; colour: string; cut: string | undefined };
+/** An export worked out but not made: its pictures by file name, and its texts. Counting them costs nothing. */
+export type Plan = { name: string; pictures: Map<string, Job>; texts: Record<string, string> };
+export async function make(doc: Doc, painting: Painting, plan: Plan) {
+  const files: Files = {};
+  for (const [name, { key, layer, colour, cut }] of plan.pictures) files[name] = await bytes(await pngOf(canvasOf(coloured(doc, painting, key, materialOf(doc, layer), colour, true, undefined, cut))));
+  for (const [name, text] of Object.entries(plan.texts)) files[name] = strToU8(text);
+  zipped(files, plan.name);
+}
 /** A list of names by the thing named. */
 const naming = <T extends { id: string; name: string }>(list: readonly T[], by: string) => {
   const names = fileNames(list.map((x) => x.name), by);
@@ -21,8 +30,8 @@ const naming = <T extends { id: string; name: string }>(list: readonly T[], by: 
 };
 
 /** Coloured PNGs: a folder per part, a file per option, layer and colour. */
-export async function exportPngs(doc: Doc, painting: Painting) {
-  const files: Files = {}, partName = naming(doc.parts, "-");
+export function planPngs(doc: Doc, painting: Painting): Plan {
+  const pictures: Plan["pictures"] = new Map(), partName = naming(doc.parts, "-");
   for (const p of doc.parts) {
     const layers = drawnLayers(p), optionName = naming(p.options, "-"), layerName = naming(layers, "-");
     for (const o of p.options) for (const l of layers) {
@@ -31,19 +40,19 @@ export async function exportPngs(doc: Doc, painting: Painting) {
       const shades: (Shade | undefined)[] = shadesOf(doc, l);
       for (const cut of cutsOf(doc, painting, l)) for (const s of shades.length ? shades : [undefined]) {
         const name = [optionName(o), ...(layers.length > 1 ? [layerName(l)] : []), ...(cut.name ? [cut.name.replace(/_/g, "-")] : []), ...(s ? [s.name.replace(/_/g, "-")] : [])].join("_");
-        files[`${partName(p)}/${name}.png`] = await png(doc, painting, key, l, s?.colour ?? "", cut.key);
+        pictures.set(`${partName(p)}/${name}.png`, { key, layer: l, colour: s?.colour ?? "", cut: cut.key });
       }
     }
   }
-  files["README.txt"] = strToU8(`Coloured pictures from Kit Painter
+  const text = `Coloured pictures from Kit Painter
 
 <slot>/<option>_<layer>_<colour>.png   the layer is left out where the slot has only one, the colour where it never changes
 Every picture is ${painting.w} x ${painting.h}: stack them at 0,0 with nothing moved.
 ${cutNotes(doc, partName)}${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Set the ones marked Multiply below to that blend mode: they darken what is under them in a colour.\n" : ""}
 Order, back to front:
 ${stacked(doc).map(({ part, layer }) => `  ${partName(part)}${drawnLayers(part).length > 1 ? ` (${naming(drawnLayers(part), "-")(layer)})` : ""}${tinted(doc, layer) ? "   Multiply" : ""}`).join("\n")}
-`);
-  zipped(files, `${kitName(doc)}-png.zip`);
+`;
+  return { name: `${kitName(doc)}-png.zip`, pictures, texts: { "README.txt": text } };
 }
 
 /** What the README says about pictures cut to fit an opening, if there are any. */
@@ -53,8 +62,6 @@ function cutNotes(doc: Doc, name: (p: Part) => string): string {
   return [...by].map(([o, parts]) => `${[...parts].map(name).join(", ")}: cut to fit each option of ${name(o)}, which the name says before the colour. Use the ones made for the option you show.\n`).join("");
 }
 
-/** Where a layer's colour comes from, told apart: layers that share it change together. */
-const axisOf = (doc: Doc, l: Layer) => { const { source } = materialOf(doc, l); return source === "none" ? undefined : source === "own" ? `own:${l.id}` : source; };
 /** The option names of a part without the part's own words ("Hair 1" is "1"), as they are said after it. */
 function shortOptions(p: Part): string[] {
   const own = p.name.trim().toLowerCase();
@@ -64,8 +71,8 @@ function shortOptions(p: Part): string[] {
 /** Words Ren'Py keeps for itself in an image's name. */
 const KEPT = new Set(["at", "as", "behind", "onlayer", "with", "zorder"]);
 /** Files named <name>_<group>_<attribute>, and the layeredimage that finds them. */
-export async function exportRenpy(doc: Doc, painting: Painting) {
-  const files: Files = {};
+export function planRenpy(doc: Doc, painting: Painting): Plan {
+  const pictures: Plan["pictures"] = new Map();
   // One word without underscores each, so no group's files can look like another's ("face" and "face lines").
   let tag = fileNames([doc.name || "character"], "")[0]!;
   if (/^\d/.test(tag) || KEPT.has(tag)) tag = `kit${tag}`;
@@ -109,10 +116,10 @@ export async function exportRenpy(doc: Doc, painting: Painting) {
     for (const [i, { o, cut, name }] of looks.entries()) {
       const key = drawingOf(painting, o, layer), by = layer.clip ? cut.key : undefined;
       if (!key) continue;
-      if (oneLook) files[`images/${tag}/${base}_${name}.png`] = await png(doc, painting, key, layer, "", by);
+      if (oneLook) pictures.set(`images/${tag}/${base}_${name}.png`, { key, layer, colour: "", cut: by });
       for (const s of shades) {
         const attribute = attributes[at]![i]!.get(s?.name)!, image = `${base}_${oneLook ? name : attribute}`;
-        if (!oneLook) files[`images/${tag}/${image}.png`] = await png(doc, painting, key, layer, s?.colour ?? "", by);
+        if (!oneLook) pictures.set(`images/${tag}/${image}.png`, { key, layer, colour: s?.colour ?? "", cut: by });
         found.push({ attribute, image, worn: worn.some((w) => w.id === o.id) && (!cut.option || cut.option.id === shape?.id) && (!s || s.name === now?.name) });
       }
     }
@@ -136,7 +143,7 @@ export async function exportRenpy(doc: Doc, painting: Painting) {
     }
   }
   const names = [...new Set(all)];
-  files[`${tag}.rpy`] = strToU8(`# From Kit Painter. Put this file and the images folder in your project's game folder.
+  const text = `# From Kit Painter. Put this file and the images folder in your project's game folder.
 #
 #   show ${tag}                     the character as it was in the app
 #   show ${tag} ${names.at(-1) ?? "..."}     one thing changed
@@ -148,24 +155,17 @@ layeredimage ${tag}:${lines.length ? lines.join("\n") : "\n    pass"}
 
 # Every attribute:
 ${names.map((n) => `#   ${n}`).join("\n")}
-`);
-  zipped(files, `${kitName(doc)}-renpy.zip`);
+`;
+  return { name: `${kitName(doc)}-renpy.zip`, pictures, texts: { [`${tag}.rpy`]: text } };
 }
 
 /** Picrew's canvases, square and tall, and twice their size, which it advises. */
 const PICREW = [[600, 600], [540, 960]] as const;
-/** The character on the canvas, in one of the colours a part is had in. */
-function inShade(doc: Doc, leader: Layer, s: Shade): Character {
-  const c = doc.character;
-  switch (materialOf(doc, leader).source) {
-    case "skin": return { ...c, toneId: doc.tones[shadesOf(doc, leader).findIndex((x) => x.name === s.name)]!.id };
-    case "hair": return { ...c, hair: s.colour, brows: c.brows ?? c.hair, beard: c.beard ?? c.hair };
-    case "eyes": return { ...c, eyes: s.colour };
-    case "brows": return { ...c, brows: s.colour };
-    case "beard": return { ...c, beard: s.colour };
-    default: return { ...c, colours: { ...c.colours, [leader.id]: s.colour } };
-  }
-}
+/** The character on the canvas, in one of the colours a part is had in. Hair leaves the eyebrows and beard as they are. */
+const inShade = (doc: Doc, leader: Layer, s: Shade): Character => {
+  const c = doc.character, axis = axisOf(doc, leader)!;
+  return withColour(axis === "hair" ? { ...c, brows: c.brows ?? c.hair, beard: c.beard ?? c.hair } : c, axis, s.id);
+};
 /** Folders by part, layer and colour, files by item number: what Picrew's bulk upload takes one colour of one layer at a time. */
 export async function exportPicrew(doc: Doc, painting: Painting) {
   const files: Files = {}, W = painting.w, H = painting.h;

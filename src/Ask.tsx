@@ -6,6 +6,8 @@ type Asking = { text: string; value?: string; yes: string; danger?: boolean; onl
 export type Ask = {
   /** True when agreed to. */
   confirm: (text: string, yes: string) => Promise<boolean>;
+  /** The same, for something that takes nothing away. */
+  agree: (text: string, yes: string) => Promise<boolean>;
   /** The name typed, or nothing when cancelled or left empty. */
   name: (text: string, value: string) => Promise<string | undefined>;
   tell: (text: string) => Promise<void>;
@@ -42,6 +44,7 @@ export function useAsk(): [ReactNode, Ask] {
     const open = <T,>(a: Omit<Asking, "done">) => new Promise<T>((answer) => setAsking({ ...a, done: (v) => { setAsking(undefined); answer(v as T); } }));
     return {
       confirm: (text, yes) => open<boolean>({ text, yes, danger: true }),
+      agree: (text, yes) => open<boolean>({ text, yes }),
       name: (text, value) => open<string | undefined>({ text, value, yes: COPY.done }),
       tell: async (text) => { await open<boolean>({ text, yes: COPY.ok, only: true }); },
     };

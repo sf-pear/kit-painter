@@ -1,6 +1,8 @@
 import { useEffect, useRef, type Dispatch, type PointerEvent as ReactPointerEvent, type SetStateAction } from "react";
 import type { Crop } from "./paint/tone-map";
-import { COMPARE_EYES, COMPARE_HAIR, type Character, type Doc } from "./kit";
+import { compareColour, comparedAxis, type Character, type Doc } from "./kit";
+import { axesOf } from "./lists";
+import { axisName } from "./ColourLists";
 import { COPY } from "./copy";
 
 /** What every picture of the comparison shows: the point in its middle (0–1 of the drawing) and how far zoomed in. */
@@ -19,7 +21,7 @@ export const cropOfView = (v: View): Crop => [v.x - 0.5 / v.z, v.y - 0.5 / v.z, 
  */
 export function Compare({ doc, columns, view, setView, setCompare, wear, small, ratio, focus, close }: {
   doc: Doc;
-  columns: { key: string; name: string; character: Character }[];
+  columns: { key: string; name: string; colour?: string; character: Character }[];
   view: View;
   setView: Dispatch<SetStateAction<View>>;
   setCompare: (compare: string) => void;
@@ -32,6 +34,7 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
   focus: () => void;
   close: () => void;
 }) {
+  const axis = comparedAxis(doc);
   const grid = useRef<HTMLDivElement>(null);
   // The wheel zooms toward the pointer; React's own wheel listener can't stop the page from scrolling too.
   useEffect(() => {
@@ -84,19 +87,18 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
           <span className="heading">{COPY.compare}</span>
           <select value={doc.compare} aria-label={COPY.compare} onChange={(e) => setCompare(e.target.value)}>
             {doc.parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            <option value={COMPARE_HAIR}>{COPY.hairColours}</option>
-            <option value={COMPARE_EYES}>{COPY.eyeColours}</option>
+            <optgroup label={COPY.colours}>{axesOf(doc).filter((a) => a !== "skin").map((a) => <option key={a} value={compareColour(a)}>{axisName(doc, a)}</option>)}</optgroup>
           </select>
           <span className="gap" />
           <button className="small" disabled={view.z === 1} onClick={() => setView(WHOLE)}>{COPY.wholeCharacter}</button>
-          <button className="small" onClick={focus}>{COPY.zoomTo(doc.compare === COMPARE_HAIR ? COPY.hair : doc.compare === COMPARE_EYES ? COPY.eyes : doc.parts.find((p) => p.id === doc.compare)?.name ?? "")}</button>
+          <button className="small" onClick={focus}>{COPY.zoomTo(axis === "hair" ? COPY.hair : axis === "eyes" ? COPY.eyes : axis ? axisName(doc, axis) : doc.parts.find((p) => p.id === doc.compare)?.name ?? "")}</button>
           <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(view.z * 100)} onChange={(e) => setView((v) => clampView({ ...v, z: Number(e.target.value) / 100 }))} />
           <span className="num">{Math.round(view.z * 100)}%</span>
           <button className="small" onClick={close}>{COPY.done}</button>
         </div>
         <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${(columns.length * ratio) / doc.tones.length})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {columns.map((c) => (
-            <div key={c.key} className="colname">{c.name || <i style={{ background: c.key }} />}</div>
+            <div key={c.key} className="colname">{c.colour && <i style={{ background: c.colour }} />}<span>{c.name}</span></div>
           ))}
           {doc.tones.map((t) =>
             columns.map((c) => (

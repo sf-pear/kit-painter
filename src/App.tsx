@@ -1,7 +1,7 @@
 import { TIPS, myPaint, type TipId } from "./brushes";
 import type { MyPaint } from "./paint/mypaint";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, hexRgb, rampCss, rampGradient, rampOf } from "./paint/ramp";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { GREY, hexRgb, rampCss, rampGradient } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
@@ -12,7 +12,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
-  COMPARE_EYES, COMPARE_HAIR, FORMAT, EYE_COLOURS, HAIR_COLOURS, START, clipOf, coloursOf, groupsOf, paletteOf, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  FORMAT, START, clipOf, groupsOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -30,11 +30,12 @@ import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { COPY, shadeWord } from "./copy";
 import { readStarterKit } from "./starter";
 import { exportForGodot } from "./export";
-import { exportPicrew, exportPngs, exportRenpy } from "./export-images";
+import { exportPicrew, make, planPngs, planRenpy } from "./export-images";
 import { exportPsd } from "./export-psd";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
-import { ColourDot } from "./ColourDot";
+import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
+import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withoutColour } from "./lists";
 import { Materials, startLineup, type Shown } from "./Materials";
 import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
@@ -119,6 +120,9 @@ export function App() {
   /** The categories under the canvas, folded away to give a tall canvas the room. */
   const [dockOpen, setDockOpen] = useState(true);
   const [askWindow, ask] = useAsk();
+  /** The colour whose panel is open, and the one being deleted. */
+  const [editing, setEditing] = useState<Editing>();
+  const [deleting, setDeleting] = useState<{ listId: string; colourId: string }>();
   /** The drawing guide's little panel, and whether its lines are being dragged (nothing is painted meanwhile). */
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideMove, setGuideMove] = useState(false);
@@ -205,10 +209,10 @@ export function App() {
   const worn = wornOf(character, part);
   const option = worn.find((o) => o.id === drawnId) ?? pickOf(character, part);
   const target = option ? pictureKey(option, layer) : undefined;
-  const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
+  const tone = colourOf(doc, character, SKIN);
   const material = materialOf(doc, layer);
   const levels = target ? doc.levels?.[target] : undefined;
-  const colourRamp = rampOf(material, coloursOf(character, tone.colour), ownColourOf(character, layer));
+  const colourRamp = layerRamp(doc, character, layer);
   // Ink darkens what is under it: its shades are shown as they look on the skin.
   const onSkin = useMemo(() => {
     const [r, g, b] = hexRgb(tone.colour), out = new Uint8Array(256 * 4);
@@ -353,8 +357,8 @@ export function App() {
   viewOfRef.current = viewOf;
   /** The view of what is being compared (a part's drawings, the hair, the irises). */
   const focusOn = (d: Doc, compare: string): View => {
-    const source = compare === COMPARE_HAIR ? "hair" : compare === COMPARE_EYES ? "eyes" : undefined;
-    return viewOf(d, (p, l) => (source ? materialOf(d, l).source === source : p.id === compare));
+    const axis = compare.startsWith("colour:") ? compare.slice(7) : undefined;
+    return viewOf(d, (p, l) => (axis ? axisOf(d, l) === axis : p.id === compare));
   };
   const openCompare = () => { setView(focusOn(doc, doc.compare)); setComparing(true); };
 
@@ -937,7 +941,7 @@ export function App() {
     if (ctx.kind === "tone") return [
       { name: COPY.compareShort, pick: openCompare },
       "-",
-      { name: COPY.remove, danger: true, disabled: doc.tones.length < 2, pick: () => void removeTone() },
+      { name: COPY.remove, danger: true, disabled: doc.tones.length < 2, pick: () => setDeleting({ listId: SKIN, colourId: tone.id }) },
     ];
     return [
       { name: COPY.undo, hint: "Ctrl Z", disabled: !steps.undo, pick: undo },
@@ -965,12 +969,12 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setLoop(null);
-      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined);
+      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined); setEditing(undefined); setDeleting(undefined);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || !!menu || ordering || !!tuning || !!incoming || !!askWindow;
+  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || !!menu || ordering || !!tuning || !!incoming || !!editing || !!deleting || !!askWindow;
   const windowOpenNow = useRef(windowOpen);
   windowOpenNow.current = windowOpen;
 
@@ -1129,21 +1133,30 @@ export function App() {
     for (const key of keys) changed(key);
   };
 
-  // ----- skin tones -----
-  const recolour = (id: string, colour: string) => setDoc((d) => ({ ...d, tones: d.tones.map((t) => (t.id === id ? { ...t, colour } : t)) }));
-  const addTone = () =>
-    setDoc((d) => {
-      const id = crypto.randomUUID();
-      return { ...d, tones: [...d.tones, { id, name: COPY.newTone(d.tones.length + 1), colour: tone.colour }], character: { ...d.character, toneId: id } };
-    });
-  const removeTone = async () => {
-    if (!(await ask.confirm(COPY.askDelete(tone.name), COPY.remove))) return;
-    setDoc((d) => {
-      if (d.tones.length < 2) return d;
-      const tones = d.tones.filter((t) => t.id !== tone.id);
-      return { ...d, tones, character: { ...d.character, toneId: tones[0]!.id } };
-    });
+  // ----- colour lists, skin tones among them -----
+  /** Changes the lists, or who wears what, as one undo step. `key`: goes with the change before it that has the same one. */
+  const changeColours = (change: (d: Doc) => Doc, key?: string) => {
+    const before = now.current.doc, after = change(before);
+    // Seen at once: a second change before the next drawing of the screen starts from this one.
+    now.current.doc = after;
+    setDoc(after);
+    painting.note({ key, before, after, apply: (from, to) => setDoc((d) => steppedBack(d, from as Doc, to as Doc)) });
+    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
   };
+  const listCalled = (id: string) => (id === SKIN ? listFor(doc, SKIN) : doc.lists.find((l) => l.id === id));
+  const colourActions: ColourActions = {
+    pick: (axis, id) => setCharacter((c) => withColour(c, axis, id)),
+    add: (axis, by) => {
+      const list = listFor(doc, axis), id = crypto.randomUUID(), colour = { id, name: newColourName(list.colours, axis === SKIN ? COPY.newTone : COPY.newColour), colour: colourOf(doc, character, axis).colour };
+      changeColours((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withColour(next.character, axis, id) }; });
+      setEditing({ listId: list.id, colourId: id, by, visit: crypto.randomUUID() });
+    },
+    edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
+  };
+  const colourPick = (axis: string, title = axisName(doc, axis), beside?: ReactNode) => <ColourPick key={axis} doc={doc} character={character} axis={axis} title={title} actions={colourActions}>{beside}</ColourPick>;
+  /** What is being painted has these choices of colour, beside its skin. */
+  const partAxes = axesOf(doc, part).filter((a) => a !== SKIN);
+  const stripAxis = axisOf(doc, layer);
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
@@ -1173,11 +1186,15 @@ export function App() {
   const [exporting, setExporting] = useState(false);
   const exportTo = async (to: keyof typeof COPY.exports) => {
     if (exporting) return;
+    // PNGs in every colour can be a great many: how many, before any is made.
+    const plan = to === "png" ? planPngs(doc, painting) : to === "renpy" ? planRenpy(doc, painting) : undefined;
+    if (plan && !(await ask.agree(COPY.pictureCount(COPY.exports[to], plan.pictures.size), COPY.exportKit))) return;
     setExporting(true);
     // A moment for the header to say so: a big kit keeps the page busy.
     await new Promise((r) => setTimeout(r, 30));
     try {
-      await { godot: exportForGodot, renpy: exportRenpy, picrew: exportPicrew, psd: exportPsd, png: exportPngs }[to](doc, painting);
+      if (plan) await make(doc, painting, plan);
+      else await { godot: exportForGodot, picrew: exportPicrew, psd: exportPsd }[to as "godot" | "picrew" | "psd"](doc, painting);
     } catch (e) {
       console.error(e);
       await ask.tell(COPY.exportFailed);
@@ -1199,22 +1216,6 @@ export function App() {
       <span className="num">{shown}</span>
     </label>
   );
-  const swatches = (colours: readonly string[], value: string, set: (c: string) => void) => (
-    <div className="swatches">
-      {colours.map((c) => (
-        <button key={c} className="swatch" style={{ background: c }} aria-pressed={c.toLowerCase() === value.toLowerCase()} aria-label={c} onClick={() => set(c)} />
-      ))}
-      <ColourDot className="own" label={COPY.anotherColour} value={value} onChange={set} />
-    </div>
-  );
-  const toneSwatches = (
-    <div className="swatches">
-      {doc.tones.map((t) => (
-        <button key={t.id} className="swatch" style={{ background: t.colour }} aria-pressed={t.id === tone.id} aria-label={t.name} title={t.name} onClick={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
-      ))}
-    </div>
-  );
-
   const W = doc.width, H = doc.height;
   /** A small picture of the whole canvas, this wide, in the canvas's own shape. */
   const tall = (wide: number) => Math.max(1, Math.round((wide * H) / W));
@@ -1488,34 +1489,42 @@ export function App() {
         <aside className={tonesOpen ? "side" : "side strip"}>
           {tonesOpen ? (
             <div className="heading">
-              <span>{COPY.tones}</span>
+              <span>{COPY.colours}</span>
               <button className="square" title={COPY.hideTones} aria-label={COPY.hideTones} aria-expanded onClick={() => setTonesOpen(false)}><FoldAwayIcon /></button>
             </div>
           ) : (
             <>
               <button className="square" title={COPY.showTones} aria-label={COPY.showTones} aria-expanded={false} onClick={() => setTonesOpen(true)}><FoldOutIcon /></button>
-              {doc.tones.map((t) => (
-                <ColourDot key={t.id} label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} selected={t.id === tone.id} onSelect={() => setCharacter((c) => ({ ...c, toneId: t.id }))} />
-              ))}
-              <button className="dot plus" title={COPY.addTone} aria-label={COPY.addTone} onClick={addTone}>+</button>
-              <button className="square" title={COPY.deleteTone(tone.name)} aria-label={COPY.deleteTone(tone.name)} disabled={doc.tones.length < 2} onClick={() => void removeTone()}><TrashIcon /></button>
+              {[...(stripAxis && stripAxis !== SKIN ? [stripAxis] : []), SKIN].map((a, i) => {
+                const list = listFor(doc, a), on = colourOf(doc, character, a).id;
+                return (
+                  <Fragment key={a}>
+                    {i > 0 && <span className="rule" />}
+                    {/* A tap picks; a tap on the one worn opens it. */}
+                    {list.colours.map((c) => <button key={c.id} className="dot" style={{ background: c.colour }} title={c.name} aria-label={c.name} aria-pressed={c.id === on} onClick={(e) => (c.id === on ? colourActions.edit(list.id, c.id, e.currentTarget.getBoundingClientRect()) : colourActions.pick(a, c.id))} />)}
+                    <button className="dot plus" title={a === SKIN ? COPY.addTone : COPY.addColour} aria-label={a === SKIN ? COPY.addTone : COPY.addColour} onClick={(e) => colourActions.add(a, e.currentTarget.getBoundingClientRect())}>+</button>
+                  </Fragment>
+                );
+              })}
               <button className="square" title={COPY.openCompare} aria-label={COPY.openCompare} onClick={openCompare}><GridIcon /></button>
             </>
           )}
           {tonesOpen && (
             <>
+          {partAxes.map((a) => colourPick(a, undefined, a === "brows" || a === "beard" ? <button className="small" aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}>{COPY.matchHair}</button> : undefined))}
+          <div className="heading">{COPY.tones}</div>
           <div className="tonecards">
             {doc.tones.map((t) => (
               <div className="tonecard" key={t.id}>
                 <button className="option" aria-pressed={t.id === tone.id} onClick={() => setCharacter((c) => ({ ...c, toneId: t.id }))} onContextMenu={(e) => openCtx(e, "tone", () => setCharacter((c) => ({ ...c, toneId: t.id })))}>
                   <canvas width={CELL} height={tall(CELL)} ref={small(`tone:${t.id}`)} /><span>{t.name}</span>
                 </button>
-                <ColourDot label={COPY.toneColour(t.name)} value={t.colour} onChange={(c) => recolour(t.id, c)} />
+                <button className="dot" style={{ background: t.colour }} title={COPY.editColour(t.name)} aria-label={COPY.editColour(t.name)} onClick={(e) => colourActions.edit(SKIN, t.id, e.currentTarget.getBoundingClientRect())} />
               </div>
             ))}
-            <button className="option add" onClick={addTone}><span className="empty">+</span><span>{COPY.addTone}</span></button>
+            <button className="option add" onClick={(e) => colourActions.add(SKIN, e.currentTarget.getBoundingClientRect())}><span className="empty">+</span><span>{COPY.addTone}</span></button>
           </div>
-          <button className="small withicon" disabled={doc.tones.length < 2} onClick={() => void removeTone()}><TrashIcon /><span>{COPY.deleteTone(tone.name)}</span></button>
+          <button className="small withicon" disabled={doc.tones.length < 2} onClick={() => setDeleting({ listId: SKIN, colourId: tone.id })}><TrashIcon /><span>{COPY.deleteTone(tone.name)}</span></button>
             </>
           )}
           {tonesOpen && <button className="withicon" onClick={openCompare}><GridIcon /><span>{COPY.openCompare}</span></button>}
@@ -1530,41 +1539,16 @@ export function App() {
             <span>{COPY.name}</span>
             <input type="text" value={character.name ?? ""} placeholder={COPY.unnamed} onChange={(e) => setCharacter((c) => ({ ...c, name: e.target.value || undefined }))} />
           </label>
-          <div className="heading">{COPY.skin}</div>
-          {toneSwatches}
-          <div className="heading">{COPY.hairColour}</div>
-          {swatches(HAIR_COLOURS, character.hair, (hair) => setCharacter((c) => ({ ...c, hair })))}
-          <div className="heading">{COPY.eyeColour}</div>
-          {swatches(EYE_COLOURS, character.eyes, (eyes) => setCharacter((c) => ({ ...c, eyes })))}
-          {doc.parts.some((p) => p.layers.some((l) => materialOf(doc, l).source === "brows")) && (
-            <>
-              <div className="heading">
-                <span>{COPY.browColour}</span>
-                <button className="small" aria-pressed={!character.brows} onClick={() => setCharacter((c) => ({ ...c, brows: undefined }))}>{COPY.matchHair}</button>
-              </div>
-              {swatches(HAIR_COLOURS, character.brows ?? character.hair, (brows) => setCharacter((c) => ({ ...c, brows })))}
-            </>
-          )}
-          {doc.parts.some((p) => p.layers.some((l) => materialOf(doc, l).source === "beard")) && (
-            <>
-              <div className="heading">
-                <span>{COPY.beardColour}</span>
-                <button className="small" aria-pressed={!character.beard} onClick={() => setCharacter((c) => ({ ...c, beard: undefined }))}>{COPY.matchHair}</button>
-              </div>
-              {swatches(HAIR_COLOURS, character.beard ?? character.hair, (beard) => setCharacter((c) => ({ ...c, beard })))}
-            </>
-          )}
+          {colourPick(SKIN)}
+          {colourPick("hair")}
+          {colourPick("eyes")}
+          {(["brows", "beard"] as const).filter((a) => axesOf(doc).includes(a)).map((a) => colourPick(a, undefined, <button className="small" aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}>{COPY.matchHair}</button>))}
 
           {groupsOf(doc.parts).map((g) => {
             const list = g.parts.map((p) => (
             <div className="group" key={p.id}>
               <div className="heading">{p.name}</div>
-              {p.layers.filter((l) => hasOwnColour(doc, l)).map((l, _, own) => (
-                <div className="ownrow" key={l.id}>
-                  {own.length > 1 && <span className="status">{l.name}</span>}
-                  {swatches(paletteOf(doc, l), ownColourOf(character, l), (colour) => setCharacter((c) => ({ ...c, colours: { ...c.colours, [l.id]: colour } })))}
-                </div>
-              ))}
+              {p.layers.filter((l) => !l.mask && hasOwnColour(doc, l)).map((l, _, own) => colourPick(l.id, own.length > 1 ? l.name : COPY.colour))}
               {p.fades && slider(COPY.partStrength, Math.round((character.fades?.[p.id] ?? 1) * 100), 0, 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: v / 100 } })), `${Math.round((character.fades?.[p.id] ?? 1) * 100)}%`)}
               <div className="tiles">
                 {p.canBeEmpty && !p.many && (
@@ -1641,7 +1625,9 @@ export function App() {
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
       {adding && <NewPart doc={doc} add={addPart} close={() => setAdding(false)} />}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
-      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} forget={forget} confirm={(text) => ask.confirm(text, COPY.remove)} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
+      {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={changeColours} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
+      {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={changeColours} close={() => setDeleting(undefined)} />}
+      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} changeColours={changeColours} forget={forget} confirm={(text) => ask.confirm(text, COPY.remove)} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
       {ordering && <LayerOrder doc={doc} setDoc={setDoc} partId={part.id} close={() => setOrdering(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}

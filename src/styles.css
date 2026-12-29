@@ -87,7 +87,6 @@ select.add { height: 36px; border-style: dashed; background: #232328; }
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .swatch { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 2px solid #0006; }
 .swatch[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #000; }
-.swatches input[type="color"] { width: 36px; height: 28px; }
 
 /* Narrow screens (a phone, an iPad held upright): tools on top, the previews along the bottom. */
 @media (max-width: 900px) {
@@ -117,7 +116,8 @@ select.add { height: 36px; border-style: dashed; background: #232328; }
 
 .gridwrap { overflow-x: auto; min-height: 0; }
 .colname { display: flex; align-items: center; justify-content: center; height: 18px; font-size: 11px; color: #a3a1a8; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.colname i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0006; }
+.colname { gap: 5px; }
+.colname i { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #0006; }
 .kept { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .kept button:first-child { text-align: left; }
 
@@ -134,8 +134,6 @@ input[type="text"] { height: 32px; min-width: 0; padding: 0 8px; border: 1px sol
 /* The option being drawn, where several can be worn. */
 .option.drawing { outline: 2px solid #d9d6e0; outline-offset: -2px; }
 .tabs button.add { border-style: dashed; background: none; }
-.layerrow.coloured { grid-template-columns: 1fr 1fr 40px auto; }
-.layerrow input[type="color"] { width: 40px; height: 32px; padding: 2px; }
 input[aria-invalid="true"] { border-color: #c45555; }
 
 /* ----- skin tones as live pictures; the comparison in its own window ----- */
@@ -493,3 +491,8 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .buildgroup { gap: 12px; }
 .catgroup > button, .buildgroup > button { display: flex; align-items: center; justify-content: space-between; }
 .catlist { display: flex; flex-direction: column; gap: 4px; margin-left: 6px; padding-left: 6px; border-left: 1px solid #3d3d45; }
+/* A choice of colour: its list, and the one worn by name. */
+.colourpick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.colourpick .heading > :nth-last-child(2):not(:first-child) { margin-left: auto; margin-right: 6px; }
+.colourname { height: 24px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.strip .rule { width: 26px; height: 1px; flex: none; background: #3d3d45; }

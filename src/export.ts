@@ -1,8 +1,9 @@
 import { zipSync, strToU8 } from "fflate";
-import { DEFAULT_MATERIALS, OWN_COLOUR, isFixed, rampOf, type Material } from "./paint/ramp";
+import { DEFAULT_MATERIALS, isFixed, rampOf, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
-import { EYE_COLOURS, HAIR_COLOURS, fadeOf, openingOf, materialOf, pickOf, pictureKey, wornOf, type Character, type Doc, type Part } from "./kit";
+import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
+import { fadeOf, openingOf, materialOf, pickOf, pictureKey, wornOf, type Character, type Doc, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
 
@@ -40,7 +41,7 @@ const README = `Kit Painter export
 
 slots/<slot>/<option>-<layer>.png   every drawing, grey + see-through, all the same size: stack them at 0,0
 ramps/<material>-<colour>.png   256x1 colour ramps
-kit.json   the layers back to front, the slots and their options, the skin tones, the presets
+kit.json   the layers back to front, the slots and their options, the colour lists, the presets
 kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
 
 In kit.json everything has an "id" and a "name". Save ids in your game: they stay the same when something is renamed
@@ -49,17 +50,14 @@ in the app. Names are for people, and the files are named after them, so take a 
 
 In Godot: one Sprite2D (or TextureRect) per layer in "stack", in that order, each showing the PNG of the option picked
 for its slot: that option's "files", by the layer's id. Give it a ShaderMaterial with kit_ramp.gdshader, or
-kit_ink.gdshader where the layer says "multiply": true. Set "opacity" to the layer's opacity and "ramp" to its
-material's ramp. Which one follows the layer's "source":
-  skin          the tone's "ramps": ramps/<material>-<ramps>.png
-  hair, eyes    ramps/<material>-<that colour>.png
-  brows         ramps/<material>-<the preset's "brows" colour>.png
-  beard         ramps/<material>-<the preset's "beard" colour>.png
-  own           the ramp named in the stack; a preset that wears it in another colour says so under "colours", by the
-                layer's id: use ramps/<material>-<that colour>.png
-  none          ramps/<material>.png
-<material> is the material's "file" in "materials", which also has the steps each ramp was made from.
-A slot marked "many" can show several of its options at once: one
+kit_ink.gdshader where the layer says "multiply": true. Set "opacity" to the layer's opacity and "ramp" to a ramp of
+its material. Which colour it is follows the layer's "source":
+  skin, hair, eyes, brows, beard   the preset's colour of that name
+  own                              the preset's "colours", by the layer's id
+  none                             it has one look: the material's "ramp"
+That gives a colour's id. The material's "ramps" has the file for each id, and "lists" has every colour there is to
+pick from: a layer's "list" says which list is its own.
+"materials" also has the steps each ramp was made from. A slot marked "many" can show several of its options at once: one
 sprite per option worn.
 
 A layer with a "clip" is cut by the opening with that id: set "mask" to the opening's PNG of the option worn in its
@@ -122,18 +120,10 @@ function materialFiles(materials: readonly Material[], endings: (m: Material) =>
 }
 const isDefault = (m: Material) => DEFAULT_MATERIALS.some((d) => d.id === m.id);
 
-/** Every colour a material is needed in, where the skin tones don't say: the ones offered, and the ones characters have. */
-function coloursFor(doc: Doc, m: Material): string[] {
-  const characters = [doc.character, ...doc.saved];
-  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => l.material === m.id);
-  switch (m.source) {
-    case "hair": return [...new Set([...HAIR_COLOURS, ...characters.map((c) => c.hair)])];
-    case "brows": return [...new Set([...HAIR_COLOURS, ...characters.map((c) => c.brows ?? c.hair)])];
-    case "beard": return [...new Set([...HAIR_COLOURS, ...characters.map((c) => c.beard ?? c.hair)])];
-    case "eyes": return [...new Set([...EYE_COLOURS, ...characters.map((c) => c.eyes)])];
-    case "own": return [...new Set(layers.flatMap((l) => [l.colour ?? OWN_COLOUR, ...characters.flatMap((c) => c.colours?.[l.id] ?? [])]))];
-    default: return [];
-  }
+/** Every list a material's layers take their colour from. */
+function listsFor(doc: Doc, m: Material): ColourList[] {
+  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => l.material === m.id && !l.mask);
+  return [...new Map(layers.flatMap((l) => { const axis = axisOf(doc, l); return axis ? [listFor(doc, axis)] : []; }).map((l) => [l.id, l])).values()];
 }
 
 export async function exportForGodot(doc: Doc, painting: Painting) {
@@ -162,18 +152,18 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     }
   }
   const presets = [{ ...doc.character, id: "current", name: "Current" }, ...doc.saved];
-  const layers = doc.parts.flatMap((p) => p.layers);
+  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask);
   const used = doc.materials.filter((m) => layers.some((l) => l.material === m.id));
-  const toneFile = unique(doc.tones, (t) => safe(t.name));
-  const nameOf = materialFiles(used, (m) => (m.source === "skin" ? doc.tones.map((t) => `-${toneFile(t)}`) : m.source === "none" ? [""] : coloursFor(doc, m).map((c) => `-${safe(c)}`)));
-  const ramp = async (m: Material, colour: string, name = safe(colour)) => {
-    files[`ramps/${nameOf(m)}${name ? `-${name}` : ""}.png`] = await bytes(await rampPng(rampOf(m, { skin: colour, hair: colour, eyes: colour, brows: colour, beard: colour }, colour)));
+  // A material's ramps are named after its colours: two lists can have a "Red", so none twice there.
+  const colours = new Map(used.map((m) => { const all = listsFor(doc, m).flatMap((l) => l.colours); return [m.id, { all, name: unique(all, (c) => safe(c.name)) }]; }));
+  const nameOf = materialFiles(used, (m) => { const { all, name } = colours.get(m.id)!; return m.source === "none" ? [""] : all.map((c) => `-${name(c)}`); });
+  const rampFile = (m: Material, c?: Colour) => `${nameOf(m)}${c ? `-${colours.get(m.id)!.name(c)}` : ""}.png`;
+  const ramp = async (m: Material, c?: Colour) => {
+    const hex = c?.colour ?? "";
+    files[`ramps/${rampFile(m, c)}`] = await bytes(await rampPng(rampOf(m, { skin: hex, hair: hex, eyes: hex, brows: hex, beard: hex }, hex)));
   };
-  for (const m of used) {
-    if (m.source === "skin") for (const t of doc.tones) await ramp(m, t.colour, toneFile(t));
-    else if (m.source === "none") await ramp(m, "", "");
-    else for (const colour of coloursFor(doc, m)) await ramp(m, colour);
-  }
+  for (const m of used) if (m.source === "none") await ramp(m); else for (const c of colours.get(m.id)!.all) await ramp(m, c);
+  const lists = [...new Map(used.flatMap((m) => listsFor(doc, m)).map((l) => [l.id, l])).values()];
 
   // Everything has an id, which stays the same when it is renamed, and points at other things by theirs.
   const worn = (c: Character, p: Part) => pickOf(c, p)?.id ?? null;
@@ -185,12 +175,12 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === id));
       const l = p?.layers.find((x) => x.id === id);
       if (!p || !l || l.mask) return [];
-      const by = openingOf(doc, l), m = materialOf(doc, l), own = l.colour ?? OWN_COLOUR;
-      return [{ id: l.id, name: l.name, slot: p.id, material: m.id, source: m.source, ...(m.source === "own" ? { colour: own, ramp: `${nameOf(m)}-${safe(own)}.png` } : m.source === "none" ? { ramp: `${nameOf(m)}.png` } : {}), opacity: m.opacity, multiply: !!m.multiply, ...(by ? { clip: by.layer.id } : {}) }];
+      const by = openingOf(doc, l), m = materialOf(doc, l), axis = axisOf(doc, l);
+      return [{ id: l.id, name: l.name, slot: p.id, material: m.id, source: m.source, ...(axis ? { list: listFor(doc, axis).id } : {}), opacity: m.opacity, multiply: !!m.multiply, ...(by ? { clip: by.layer.id } : {}) }];
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
-    materials: used.map((m) => ({ id: m.id, name: materialName(m), file: nameOf(m), source: m.source, base: m.base, opacity: m.opacity, multiply: !!m.multiply, steps: m.steps.map((x) => (isFixed(x) ? { at: x.at, colour: x.fixed } : x)) })),
+    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: m.source, ...(m.source === "none" ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: m.base, opacity: m.opacity, multiply: !!m.multiply, steps: m.steps.map((x) => (isFixed(x) ? { at: x.at, colour: x.fixed } : x)) })),
     slots: doc.parts.map((p) => ({
       id: p.id,
       name: p.name,
@@ -201,20 +191,16 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       ...(p.fades ? { fades: true } : {}),
       options: p.options.map((o) => ({ id: o.id, name: o.name, files: Object.fromEntries(p.layers.map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
     })),
-    tones: doc.tones.map((t) => ({ id: t.id, name: t.name, colour: t.colour, ramps: toneFile(t) })),
+    lists: lists.map((l) => ({ id: l.id, name: l.name, colours: l.colours.map((c) => ({ id: c.id, name: c.name, colour: c.colour })) })),
     presets: presets.map((c) => ({
       id: c.id,
       name: c.name,
-      skin: (doc.tones.find((t) => t.id === c.toneId) ?? doc.tones[0]!).id,
-      hair: c.hair,
-      eyes: c.eyes,
-      brows: c.brows ?? c.hair,
-      beard: c.beard ?? c.hair,
+      ...Object.fromEntries(["skin", "hair", "eyes", "brows", "beard"].map((axis) => [axis, colourOf(doc, c, axis).id])),
+      // By layer, for the ones with a colour of their own.
+      colours: Object.fromEntries(layers.filter((l) => hasOwnColour(doc, l)).map((l) => [l.id, colourOf(doc, c, l.id).id])),
       // By slot.
       fades: Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => [p.id, fadeOf(c, p)])),
       picks: Object.fromEntries(doc.parts.map((p) => [p.id, p.many ? wornOf(c, p).map((o) => o.id) : worn(c, p)])),
-      // By layer: the colour this preset wears it in, where it isn't the kit's.
-      colours: Object.fromEntries(doc.parts.flatMap((p) => p.layers.filter((l) => c.colours?.[l.id]).map((l) => [l.id, c.colours![l.id]!]))),
     })),
   };
   files["kit.json"] = strToU8(JSON.stringify(kit, null, 2));

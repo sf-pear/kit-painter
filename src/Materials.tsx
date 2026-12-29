@@ -1,7 +1,8 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 import { DEFAULT_MATERIALS, SOURCES, isFixed, rampCss, rampGradient, rampHex, rampOf, type Material, type Shift, type Source, type Step } from "./paint/ramp";
 import { SLIDERS, addStep, moveStep, removeStep, sliderRange, sliderValue, withSlider } from "./paint/tuning";
-import { coloursOf, randomCharacter, skinOf, type Character, type Doc } from "./kit";
+import { coloursOf, ownColourOf } from "./lists";
+import { randomCharacter, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
 import { DiceIcon, PinIcon } from "./icons";
@@ -54,7 +55,7 @@ export function Materials({ doc, setDoc, id, choose, ask, small, ratio, lineup, 
   /** The colour of the layers it is on, as a character has them: what its strip is shown in. */
   const rampFor = (c: Character) => {
     const layer = doc.parts.flatMap((p) => p.layers).find((l) => l.material === m.id);
-    return rampOf(m, coloursOf(c, skinOf(doc, c)), layer && (c.colours?.[layer.id] ?? layer.colour));
+    return rampOf(m, coloursOf(doc, c), layer && ownColourOf(doc, c, layer));
   };
   const ramp = rampFor(lineup[1]?.character ?? doc.character);
 

@@ -83,6 +83,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Eyes: height, spacing, size. Eyebrows: height, spacing. Nose: height, size. Mouth: height, size. Ears: height, size.
 - The middle of a slider is the face as it was drawn. Its ends are the kit's limits, set by dragging on the face guide, so no slider can leave what looks normal for that style.
 - Everything under the Eyes heading moves as one, the opening with it. Spacing moves the two eyes apart or together, so a slot must know it is a pair.
+- Eye spacing is only a smidge either way: more looks wrong at once. Its limits start very small.
 - Only moving and scaling. Changing the shape of a jaw would need bending the picture: not in this step.
 - The slot being painted is shown where it was drawn, so a stroke always lands where the pen is.
 - Ageing and freckles have their strength slider already. They join the same list.

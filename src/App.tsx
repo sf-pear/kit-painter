@@ -294,6 +294,7 @@ export function App() {
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
   };
   const stageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest("button")) return;
     if (e.pointerType === "touch") {
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size !== 2) {
@@ -499,12 +500,12 @@ export function App() {
     if (painting.ids().length && !window.confirm(COPY.replaceKit)) return;
     await openKit(kit);
   };
-  const savePicture = () => main.current?.toBlob((b) => b && download(b, `character-${fileName(tone.name)}.png`), "image/png");
+  const savePicture = () => main.current?.toBlob((b) => b && download(b, `${fileName(character.name?.trim() || `character-${tone.name}`)}.png`), "image/png");
   const saveGrey = async () => target && option && download(await painting.layer(target).png(), `${fileName(part.name)}-${fileName(option.name)}-${fileName(layer.name)}.png`);
 
   // ----- characters kept in Build -----
   const keepCharacter = () => {
-    const name = window.prompt(COPY.nameCharacter, COPY.character(doc.saved.length + 1))?.trim();
+    const name = character.name?.trim() || window.prompt(COPY.nameCharacter, COPY.character(doc.saved.length + 1))?.trim();
     if (name) setDoc((d) => ({ ...d, saved: [...d.saved, { ...d.character, id: crypto.randomUUID(), name }] }));
   };
 
@@ -541,6 +542,9 @@ export function App() {
         </div>
         <span className="status">{saving ? COPY.saving : COPY.saved}</span>
         <span className="gap" />
+        <span className="credit">
+          {COPY.madeBy} <a href="https://github.com/sf-pear" target="_blank" rel="noreferrer">Sabrina Pereira</a> {COPY.at} <a href="https://tinydevhouse.com" target="_blank" rel="noreferrer">Tiny Dev House</a>
+        </span>
         <button className="small" onClick={() => kitPicker.current?.click()}>{COPY.openKit}</button>
         <button className="small" onClick={saveKit}>{COPY.saveKit}</button>
         <button className="small" onClick={() => void exportForGodot(doc, painting)}>{COPY.exportGodot}</button>
@@ -603,6 +607,7 @@ export function App() {
             onPointerCancel={up}
             onContextMenu={(e) => e.preventDefault()}
           />
+          {mode === "draw" && <button className="small onstage" onClick={() => setDoc({ ...doc, character: { ...randomCharacter(doc), toneId: character.toneId, name: character.name } })}>{COPY.random}</button>}
           {mode === "draw" && !target && <div className="hint">{COPY.nothingToDraw(part.name)}</div>}
         </div>
 
@@ -686,6 +691,10 @@ export function App() {
             <button onClick={() => setDoc({ ...doc, character: randomCharacter(doc) })}>{COPY.random}</button>
             <button onClick={savePicture}>{COPY.savePicture}</button>
           </div>
+          <label className="row two">
+            <span>{COPY.name}</span>
+            <input type="text" value={character.name ?? ""} placeholder={COPY.unnamed} onChange={(e) => setCharacter((c) => ({ ...c, name: e.target.value || undefined }))} />
+          </label>
           <div className="heading">{COPY.skin}</div>
           {toneSwatches}
           <div className="heading">{COPY.hairColour}</div>
@@ -727,7 +736,7 @@ export function App() {
             </div>
             {doc.saved.map((s) => (
               <div className="kept" key={s.id}>
-                <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, brows: s.brows, toneId: s.toneId } })}>{s.name}</button>
+                <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, brows: s.brows, toneId: s.toneId, name: s.name } })}>{s.name}</button>
                 <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => setDoc({ ...doc, saved: doc.saved.filter((x) => x.id !== s.id) })}>×</button>
               </div>
             ))}

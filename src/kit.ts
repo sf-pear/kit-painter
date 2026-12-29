@@ -13,7 +13,7 @@ export type Option = { id: string; name: string };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and its colours. */
-export type Character = { picks: Record<string, string | null | string[]>; hair: string; eyes: string; /** Absent: the eyebrows match the hair. */ brows?: string | undefined; toneId: string };
+export type Character = { picks: Record<string, string | null | string[]>; hair: string; eyes: string; /** Absent: the eyebrows match the hair. */ brows?: string | undefined; toneId: string; /** What the character is called, once it has a name. */ name?: string | undefined };
 export type Saved = Character & { id: string; name: string };
 /** What the grid's columns go through: a part's options (its id), or the hair or eye colours. */
 export type Compare = string;
@@ -113,6 +113,7 @@ export function readDoc(v: unknown): Doc | undefined {
     hair: typeof x.hair === "string" ? x.hair : HAIR_COLOURS[1],
     eyes: typeof x.eyes === "string" ? x.eyes : EYE_COLOURS[1],
     brows: typeof x.brows === "string" ? x.brows : undefined,
+    name: typeof x.name === "string" && x.name ? x.name : undefined,
     toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
   });
   return {

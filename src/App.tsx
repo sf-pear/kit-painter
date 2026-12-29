@@ -440,11 +440,18 @@ export function App() {
           current = entry.id;
         }
       }
+      // Nothing made here yet: the ready-made faces, kept as a kit like any other.
+      const starter = list.length ? undefined : await readStarterKit();
+      if (starter) {
+        const entry = await keepKitFile(starter);
+        list = [entry];
+        current = entry.id;
+      }
       setKits(list);
       const open = list.find((k) => k.id === current) ?? list[0];
       if (open) await loadKit(open.id);
       else {
-        // Nothing made here yet: the welcome asks what to start, and nothing is kept until it is answered.
+        // The ready-made faces couldn't be fetched: the welcome asks what to start, and nothing is kept until it is answered.
         kitId.current = crypto.randomUUID();
         painting.resize(START.width, START.height);
         mapper.resize(START.width, START.height);

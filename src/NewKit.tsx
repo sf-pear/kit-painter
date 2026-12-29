@@ -31,10 +31,10 @@ function Sides({ width, height, set }: { width: string; height: string; set: (w:
 
 /**
  * A new kit: how much of the character is drawn (a bust, half or the whole body, or a size of your own) and the
- * categories it starts with. Shown by itself the first time the app is opened.
+ * categories it starts with. Shown by itself only when the app opens with no kit and can't fetch the ready-made one.
  */
 export function NewKit({ first, create, readyMade, importKit, close }: {
-  /** Nothing has been made here yet: this is the welcome. */
+  /** There is no kit here to go back to: this is the welcome. */
   first: boolean;
   create: (doc: Doc) => void;
   /** Opens the kit of drawings that comes with the app. */

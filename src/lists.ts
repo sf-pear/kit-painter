@@ -3,7 +3,7 @@
  * colour changed in its list changes on everyone who wears it. Skin tones are a list too, kept in `tones`.
  * No screens in here, and nothing imported from kit.ts but types: kit.ts builds on this.
  */
-import { rampOf, type Colours, type Material, type Tone } from "./paint/ramp";
+import { KEPT, KEPT_DARKENS, rampOf, type Colours, type Material, type Tone } from "./paint/ramp";
 import type { Character, Doc, Layer, Part } from "./kit";
 
 export type Colour = Tone;
@@ -34,8 +34,8 @@ export const startLists = (): ColourList[] => ALWAYS.map(startList);
 export const withList = (lists: ColourList[], id: string | undefined): ColourList[] => (!id || !LISTS[id] || lists.some((l) => l.id === id) ? lists : [...lists, startList(id)]);
 
 // ----- which colour a layer is in -----
-/** The material a layer is coloured as. */
-export const materialOf = (doc: Pick<Doc, "materials">, layer: Layer): Material => doc.materials.find((m) => m.id === layer.material) ?? doc.materials[0]!;
+/** The material a layer is coloured as; a layer that keeps its colours has one of its own. */
+export const materialOf = (doc: Pick<Doc, "materials">, layer: Layer): Material => layer.keep && !layer.mask ? (layer.darkens ? KEPT_DARKENS : KEPT) : doc.materials.find((m) => m.id === layer.material) ?? doc.materials[0]!;
 /** Every layer whose colour is its own, not the hair's or the skin's. */
 export const hasOwnColour = (doc: Doc, layer: Layer) => materialOf(doc, layer).source === "own";
 /** The list for an own colour that names none: by what the material is for. */

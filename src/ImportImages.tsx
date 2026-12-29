@@ -3,28 +3,28 @@ import { GREY } from "./paint/ramp";
 import { Surface } from "./paint/surface";
 import { fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
 import { layerRamp } from "./lists";
-import { USUAL_PARTS, materialOf, pictureKey, toggled, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
+import { USUAL_PARTS, materialOf, pictureKey, toggled, withKeep, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
 import { guessAll, partOfPlace, placeKey, pruned, remembered, settle, withOption, withPart, type Incoming, type Place } from "./import-names";
 import type { Ask } from "./Ask";
 import { LevelsPanel } from "./LevelsPanel";
 import { COPY, materialName } from "./copy";
 
 /** An image of the drop: how it looks on the canvas, small and grey, and where it goes. */
-type Item = Incoming & { small: HTMLCanvasElement; greys: Float64Array; width: number; height: number; place: Place | undefined; levels: Levels | undefined };
+type Item = Incoming & { small: HTMLCanvasElement; /** The same with its own colours. */ own: HTMLCanvasElement; greys: Float64Array; width: number; height: number; place: Place | undefined; levels: Levels | undefined };
 /** What the window hands back: the kit with room for the files, and each file's picture key. */
-export type Import = { doc: Doc; files: { file: File; key: string }[] };
+export type Import = { doc: Doc; files: { file: File; key: string; /** Its colours are kept. */ keep: boolean }[] };
 const SMALL = 200;
 
-/** A small grey picture through a ramp. */
-function Shown({ item, ramp, className }: { item: Item; ramp: Uint8Array; className?: string }) {
+/** A small grey picture through a ramp; without one, in its own colours. */
+function Shown({ item, ramp, className }: { item: Item; ramp: Uint8Array | undefined; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
     if (!ctx) return;
-    const { width, height } = item.small, data = item.small.getContext("2d")!.getImageData(0, 0, width, height), d = data.data;
-    for (let i = 0; i < d.length; i += 4) { const g = d[i]! * 4; d[i] = ramp[g]!; d[i + 1] = ramp[g + 1]!; d[i + 2] = ramp[g + 2]!; }
+    const { width, height } = item.small, data = (ramp ? item.small : item.own).getContext("2d")!.getImageData(0, 0, width, height), d = data.data;
+    if (ramp) for (let i = 0; i < d.length; i += 4) { const g = d[i]! * 4; d[i] = ramp[g]!; d[i + 1] = ramp[g + 1]!; d[i + 2] = ramp[g + 2]!; }
     ctx.putImageData(data, 0, 0);
-  }, [item.small, ramp]);
+  }, [item, ramp]);
   return <canvas ref={ref} className={className} width={item.small.width} height={item.small.height} />;
 }
 
@@ -33,11 +33,13 @@ function Shown({ item, ramp, className }: { item: Item; ramp: Uint8Array; classN
  * a table shaped like the kit: options down, layers across. Pick an image, then a cell (or the lists on the left)
  * to put it elsewhere. Nothing in the kit changes until Import.
  */
-export function ImportImages({ doc, files, drawn, ask, done, close }: {
+export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
   doc: Doc;
   files: Incoming[];
   /** Whether the kit has a drawing under a key. */
   drawn: (key: string) => boolean;
+  /** Whether there is anything on it. */
+  filled: (key: string) => boolean;
   ask: Ask;
   done: (made: Import) => Promise<void>;
   close: () => void;
@@ -58,9 +60,10 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
         const picture = await createImageBitmap(f.file).catch(() => undefined);
         if (!live) return;
         if (!picture) continue;
-        const s = new Surface(w, h);
+        const s = new Surface(w, h), own = new Surface(w, h);
         s.bringIn(picture, picture.width, picture.height);
-        read.push({ ...f, small: s.canvas, greys: greysOf(s.snapshot()), width: picture.width, height: picture.height });
+        own.bringIn(picture, picture.width, picture.height, true);
+        read.push({ ...f, small: s.canvas, own: own.canvas, greys: greysOf(s.snapshot()), width: picture.width, height: picture.height });
         picture.close();
       }
       // Files imported before go back where they went; the names of the rest are read.
@@ -82,6 +85,7 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
   const c = draft.character;
   const rampFor = (item: Item) => {
     const layer = item.place && partOfPlace(draft, item.place)?.layers.find((l) => l.id === item.place!.layerId);
+    if (layer?.keep) return undefined;
     // Not placed yet: grey.
     return levelledRamp(layer ? layerRamp(draft, c, layer) : GREY, item.levels);
   };
@@ -104,6 +108,34 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
     setDraft(next);
     setItems((all) => all?.map((x, i) => (which.includes(i) ? { ...x, place: places[which.indexOf(i)] } : x)));
   };
+  /** Layers made here, for pictures that differ from the rest of theirs. */
+  const made = useRef(new Set<string>());
+  /**
+   * Some images in grey, or with their colours kept. That is a layer's: where its other drawings are the other kind,
+   * the image goes to a layer of its kind in the same slot, made for it if there is none.
+   */
+  const keepColours = (which: number[], keep: boolean) => {
+    let next = draft;
+    const places = list.map((x) => x.place), mine = new Set(which.flatMap((i) => (places[i] ? [placeKey(places[i]!)] : [])));
+    for (const i of which) {
+      const place = places[i], p = place && partOfPlace(next, place), l = p?.layers.find((x) => x.id === place!.layerId);
+      if (!place || !p || !l || l.mask || !!l.keep === keep) continue;
+      const placedAt = (key: string) => places.some((x) => x && placeKey(x) === key);
+      const others = p.options.some((o) => { const key = pictureKey(o, l); return !mine.has(key) && (placedAt(key) || filled(key)); });
+      let to = others || made.current.has(l.id) ? p.layers.find((x) => !x.mask && !!x.keep === keep && !placedAt(placeKey({ ...place, layerId: x.id }))) : undefined;
+      if (!to && !others) { next = withKeep(next, { [l.id]: keep }); continue; }
+      if (!to) {
+        to = { ...l, id: crypto.randomUUID(), name: keep ? COPY.keptLayer : COPY.newLayer(p.layers.length + 1), keep: keep || undefined };
+        made.current.add(to.id);
+        const one = to;
+        // Right in front of the one it was on.
+        next = { ...next, parts: next.parts.map((x) => (x.id === p.id ? { ...x, layers: [...x.layers, one] } : x)), stack: next.stack.flatMap((id) => (id === l.id ? [id, one.id] : [id])) };
+      }
+      places[i] = { ...place, layerId: to.id };
+    }
+    setDraft(next);
+    setItems((all) => all?.map((x, i) => ({ ...x, place: places[i] })));
+  };
   const choosePart = async (which: number[], value: string) => {
     if (!value) { put(undefined); return; }
     if (value !== "new:") { moveTo(which, value); return; }
@@ -125,21 +157,24 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
   const renameOption = (id: string, name: string) => setDraft((d) => ({ ...d, parts: d.parts.map((p) => ({ ...p, options: p.options.map((o) => (o.id === id ? { ...o, name } : o)) })) }));
   const fitAll = () => setItems((all) => all?.map((x) => {
     const l = x.place && partOfPlace(draft, x.place)?.layers.find((y) => y.id === x.place!.layerId);
-    return l ? { ...x, levels: fitLevels(x.greys, materialOf(draft, l).base) ?? x.levels } : x;
+    return l && !l.keep ? { ...x, levels: fitLevels(x.greys, materialOf(draft, l).base) ?? x.levels } : x;
   }));
 
   const finish = async () => {
     setBusy(true);
     const used = placed.map((x) => x.place!);
+    const keeps = (p: Place) => !!partOfPlace(draft, p)?.layers.find((l) => l.id === p.layerId)?.keep;
+    const unused = new Set([...made.current].filter((id) => !used.some((u) => u.layerId === id)));
+    const kit = { ...draft, stack: draft.stack.filter((id) => !unused.has(id)), parts: draft.parts.map((p) => ({ ...p, layers: p.layers.filter((l) => !unused.has(l.id)) })) };
     const levels = { ...doc.levels }, imports = { ...doc.imports };
     for (const x of placed) {
       const key = placeKey(x.place!);
-      if (x.levels) levels[key] = x.levels; else delete levels[key];
+      if (x.levels && !keeps(x.place!)) levels[key] = x.levels; else delete levels[key];
       // Only the newest file for a drawing is remembered.
       for (const [path, p] of Object.entries(imports)) if (placeKey(p) === key) delete imports[path];
     }
     for (const x of placed) imports[x.path] = x.place!;
-    const next = pruned(doc, { ...draft, parts: draft.parts.map((p) => ({ ...p, options: p.options.map((o) => ({ ...o, name: o.name.trim() || p.name })) })) }, used);
+    const next = pruned(doc, { ...kit, parts: kit.parts.map((p) => ({ ...p, options: p.options.map((o) => ({ ...o, name: o.name.trim() || p.name })) })) }, used);
     const first = partOfPlace(next, used[0]!)!;
     // The character puts on the first new drawing of each category, so what came in is seen.
     let character = next.character;
@@ -147,7 +182,7 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
       const mine = used.find((u) => p.layers.some((l) => l.id === u.layerId));
       if (mine && !wornOf(character, p).some((o) => o.id === mine.optionId)) character = p.many ? toggled(character, p, mine.optionId) : withPick(character, p.id, mine.optionId);
     }
-    await done({ doc: { ...next, character, levels, imports, partId: first.id, layerId: used[0]!.layerId }, files: placed.map((x) => ({ file: x.file, key: placeKey(x.place!) })) });
+    await done({ doc: { ...next, character, levels, imports, partId: first.id, layerId: used[0]!.layerId }, files: placed.map((x) => ({ file: x.file, key: placeKey(x.place!), keep: keeps(x.place!) })) });
   };
 
   const partChoices = (
@@ -163,6 +198,13 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
     <select className="small" aria-label={COPY.moveAllTo} value="" onChange={(e) => void choosePart(which, e.target.value)}>
       <option value="" disabled>{COPY.moveAllTo}</option>
       {partChoices}
+    </select>
+  );
+  const allColours = (which: number[]): ReactNode => (
+    <select className="small" aria-label={COPY.coloursForAll} value="" onChange={(e) => keepColours(which, e.target.value === "keep")}>
+      <option value="" disabled>{COPY.coloursForAll}</option>
+      <option value="grey">{COPY.greyscale}</option>
+      <option value="keep">{COPY.keepColours}</option>
     </select>
   );
   const chip = (i: number, replaces: boolean) => (
@@ -208,7 +250,16 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
                           {part.layers.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                         </select>
                       </label>
-                      {isNew(part) && (
+                      {!layer.mask && (
+                        <label className="row two">
+                          <span>{COPY.colours}</span>
+                          <select value={layer.keep ? "keep" : "grey"} onChange={(e) => keepColours([picked], e.target.value === "keep")}>
+                            <option value="grey">{COPY.greyscale}</option>
+                            <option value="keep">{COPY.keepColours}</option>
+                          </select>
+                        </label>
+                      )}
+                      {isNew(part) && !layer.keep && (
                         <label className="row two">
                           <span>{COPY.material}</span>
                           <select value={layer.material} onChange={(e) => editLayer(layer, { material: e.target.value })}>
@@ -216,8 +267,8 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
                           </select>
                         </label>
                       )}
-                      <div className="heading">{COPY.levels}</div>
-                      <LevelsPanel levels={item.levels} greys={item.greys} base={materialOf(draft, layer).base} set={(levels) => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levels } : x)))} />
+                      {!layer.keep && <div className="heading">{COPY.levels}</div>}
+                      {!layer.keep && <LevelsPanel levels={item.levels} greys={item.greys} base={materialOf(draft, layer).base} set={(levels) => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levels } : x)))} />}
                     </>
                   )}
                 </>
@@ -237,7 +288,7 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
                 if (!mine.length) return null;
                 return (
                   <section className="placing" key={p.id}>
-                    <div className="heading"><span>{p.name}{isNew(p) && <span className="count">{COPY.newInKit}</span>}</span>{moveAll(mine)}</div>
+                    <div className="heading"><span>{p.name}{isNew(p) && <span className="count">{COPY.newInKit}</span>}</span>{allColours(mine)}{moveAll(mine)}</div>
                     <table>
                       <thead><tr><th />{p.layers.map((l) => <th key={l.id}>{l.name}</th>)}</tr></thead>
                       <tbody>

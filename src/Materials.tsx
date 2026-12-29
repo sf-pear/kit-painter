@@ -46,7 +46,7 @@ export function Materials({ doc, setDoc, id, choose, ask, small, ratio, lineup, 
   const m = doc.materials.find((x) => x.id === id) ?? doc.materials[0]!;
   const start = DEFAULT_MATERIALS.find((x) => x.id === (m.from ?? m.id));
   const isOwn = !DEFAULT_MATERIALS.some((x) => x.id === m.id);
-  const used = doc.parts.some((p) => p.layers.some((l) => l.material === m.id));
+  const used = doc.parts.some((p) => p.layers.some((l) => l.material === m.id && !l.keep));
   const edit = (change: (m: Material) => Material) => setDoc((d) => ({ ...d, materials: d.materials.map((x) => (x.id === m.id ? change(x) : x)) }));
 
   const [picked, setPicked] = useState(0);
@@ -54,7 +54,7 @@ export function Materials({ doc, setDoc, id, choose, ask, small, ratio, lineup, 
   const editStep = (next: Step) => edit((x) => ({ ...x, steps: x.steps.map((s, i) => (i === at ? next : s)) }));
   /** The colour of the layers it is on, as a character has them: what its strip is shown in. */
   const rampFor = (c: Character) => {
-    const layer = doc.parts.flatMap((p) => p.layers).find((l) => l.material === m.id);
+    const layer = doc.parts.flatMap((p) => p.layers).find((l) => l.material === m.id && !l.keep);
     return rampOf(m, coloursOf(doc, c), layer && ownColourOf(doc, c, layer));
   };
   const ramp = rampFor(lineup[1]?.character ?? doc.character);

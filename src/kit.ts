@@ -1,4 +1,4 @@
-import { DEFAULT_MATERIALS, GREY, readMaterials, type Material, type Tone } from "./paint/ramp";
+import { DEFAULT_MATERIALS, GREY, isKept, readMaterials, type Material, type Tone } from "./paint/ramp";
 import type { MappedLayer } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
@@ -13,7 +13,7 @@ export { hasOwnColour, materialOf } from "./lists";
  * and the layers of all parts are stacked in one order, so a hair's back can sit behind the face. No React here.
  */
 /** `material`: the id of one of the kit's materials. `list`: the colour list its own colour is picked from; absent: the usual one for its material. */
-export type Layer = { id: string; name: string; material: string; list?: string | undefined; /** An opening: never shown itself, it cuts the layers clipped to it to where it is painted. */ mask?: true | undefined; /** The id of the opening that cuts it. */ clip?: string | undefined };
+export type Layer = { id: string; name: string; material: string; list?: string | undefined; /** Its pictures keep their own colours; absent: they are grey and coloured by the material. */ keep?: true | undefined; /** With `keep`: it darkens what is under it instead of covering it. */ darkens?: true | undefined; /** An opening: never shown itself, it cuts the layers clipped to it to where it is painted. */ mask?: true | undefined; /** The id of the opening that cuts it. */ clip?: string | undefined };
 export type Option = { id: string; name: string };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined };
@@ -30,7 +30,7 @@ export type KitEntry = { id: string; name: string; width: number; height: number
  * The number of what a kit stores (docs/kit-format.md). It goes up when an older app would lose or misread something:
  * that app then says it can't open the kit, instead of keeping only what it knows.
  */
-export const FORMAT = 3;
+export const FORMAT = 4;
 /** Whether a kit, or a kit file, was made by a newer app than this one. */
 export const isNewer = (v: unknown): boolean => isObj(v) && [v["format"], v["kit"], isObj(v["doc"]) ? v["doc"]["format"] : 0].some((n) => typeof n === "number" && n > FORMAT);
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
@@ -292,14 +292,16 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
     return wornOf(c, part).map((option) => {
       const id = pictureKey(option, layer);
-      return { id, ramp: levelledRamp(ramp, doc.levels?.[id]), opacity: m.opacity * fadeOf(c, part), multiply: !!m.multiply, ...(clip ? { clip } : {}) };
+      return { id, ramp: levelledRamp(ramp, doc.levels?.[id]), opacity: m.opacity * fadeOf(c, part), multiply: !!m.multiply, ...(isKept(m) ? { keep: true } : {}), ...(clip ? { clip } : {}) };
     });
   });
 }
 /** Grey as a drawing shows it: with its levels, without a material. */
 export const greyRamp = (doc: Doc, key: string) => levelledRamp(GREY, doc.levels?.[key]);
 /** One option's layer alone, in grey. */
-export const greyOf = (doc: Doc, option: Option | undefined, layer: Layer): MappedLayer[] => (option ? [{ id: pictureKey(option, layer), ramp: greyRamp(doc, pictureKey(option, layer)) }] : []);
+export const greyOf = (doc: Doc, option: Option | undefined, layer: Layer): MappedLayer[] => (option ? [{ id: pictureKey(option, layer), ramp: greyRamp(doc, pictureKey(option, layer)), ...(layer.keep ? { keep: true } : {}) }] : []);
+/** The kit with some layers keeping their colours or not, by their ids. */
+export const withKeep = (doc: Doc, keep: Record<string, boolean>): Doc => ({ ...doc, parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id in keep ? { ...l, keep: keep[l.id] || undefined } : l)) })) });
 /** The kit with a drawing's levels set, or taken off. */
 export function withLevels(doc: Doc, key: string, levels: Levels | undefined): Doc {
   const { [key]: _was, ...rest } = doc.levels ?? {};

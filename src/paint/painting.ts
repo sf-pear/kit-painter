@@ -1,4 +1,4 @@
-import { Surface, mapped } from "./surface";
+import { Surface, greyed, mapped } from "./surface";
 
 /**
  * Every layer of one picture (a kit's slots: body, eyes, hair…), each its own Surface, with ONE undo for all of
@@ -9,7 +9,7 @@ export const MAX_STEPS = 20;
 /** `tied`: undone and redone together with the step under it (a move from one layer to another is two). */
 type Step = { id: string; data: ImageData; tied?: boolean } | Change;
 /** A change to the kit's lists among the strokes. `key`: the next one with the same key is the same step (dragging a slider). */
-export type Change = { key?: string | undefined; before: object; after: object; apply: (from: object, to: object) => void };
+export type Change = { key?: string | undefined; tied?: boolean; before: object; after: object; apply: (from: object, to: object) => void };
 
 export class Painting {
   // bounded: one per slot of the kit, removed with its slot (drop)
@@ -62,26 +62,27 @@ export class Painting {
   }
   private push(step: Step) {
     this.past.push(step);
-    if (this.past.length > MAX_STEPS) { this.past.shift(); const first = this.past[0]; if (first && "data" in first) first.tied = false; }
+    if (this.past.length > MAX_STEPS) { this.past.shift(); if (this.past[0]) this.past[0].tied = false; }
     this.future = [];
   }
 
-  /** Moves what one layer has inside a loop to another layer, where it is: one undo step for the two. `greys`: what each grey becomes on the way. */
-  moveInside(loop: readonly (readonly [number, number])[], from: string, to: string, greys?: Uint8Array) {
+  /** Moves what one layer has inside a loop to another layer, where it is: one undo step for the two. `greys`: what each grey becomes on the way; `grey`: its colours are left behind. */
+  moveInside(loop: readonly (readonly [number, number])[], from: string, to: string, greys?: Uint8Array, grey = false) {
     this.remember(from);
     this.remember(to, true);
-    this.layer(to).takeInside(loop, greys ? mapped(this.layer(from).canvas, greys) : this.layer(from).canvas);
+    const was = grey ? greyed(this.layer(from).canvas) : this.layer(from).canvas;
+    this.layer(to).takeInside(loop, greys ? mapped(was, greys) : was);
     this.layer(from).cutInside(loop);
   }
 
   private swap(from: Step[], to: Step[], way: "back" | "on"): string[] {
     const ids: string[] = [];
-    for (;;) {
+    for (let n = 0; ; n++) {
       const step = from.pop();
       if (!step) break;
-      if (!("data" in step)) { to.push(step); if (way === "back") step.apply(step.after, step.before); else step.apply(step.before, step.after); break; }
+      if (!("data" in step)) { to.push({ ...step, tied: n > 0 }); if (way === "back") step.apply(step.after, step.before); else step.apply(step.before, step.after); if (!step.tied) break; continue; }
       const layer = this.layer(step.id);
-      to.push({ id: step.id, data: layer.snapshot(), tied: ids.length > 0 });
+      to.push({ id: step.id, data: layer.snapshot(), tied: n > 0 });
       layer.restore(step.data);
       ids.push(step.id);
       if (!step.tied) break;

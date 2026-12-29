@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from "fflate";
-import { DEFAULT_MATERIALS, isFixed, rampOf, type Material } from "./paint/ramp";
+import { DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
@@ -15,13 +15,15 @@ const SHADER = `shader_type canvas_item;
 // Shows a grey kit picture through a colour ramp (a 256x1 texture from ramps/).
 uniform sampler2D ramp : filter_linear, repeat_disable;
 uniform float opacity = 1.0;
+// A picture that keeps its own colours: shown as it is, no ramp.
+uniform bool keep_colours = false;
 // The opening that cuts it (the eyelids' cuts the iris); left unset, nothing is cut.
 uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
 
 void fragment() {
 	vec4 s = texture(TEXTURE, UV);
 	vec3 c = texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-	COLOR = vec4(c, s.a * opacity * texture(mask, UV).a);
+	COLOR = vec4(keep_colours ? s.rgb : c, s.a * opacity * texture(mask, UV).a);
 }
 `;
 const INK_SHADER = `shader_type canvas_item;
@@ -29,17 +31,18 @@ render_mode blend_mul;
 // Ink on skin (a tattoo): darkens what is under it, so the skin's shading shows through.
 uniform sampler2D ramp : filter_linear, repeat_disable;
 uniform float opacity = 0.78;
+uniform bool keep_colours = false;
 uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
 
 void fragment() {
 	vec4 s = texture(TEXTURE, UV);
 	vec3 c = texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-	COLOR = vec4(mix(vec3(1.0), c, s.a * opacity * texture(mask, UV).a), 1.0);
+	COLOR = vec4(mix(vec3(1.0), keep_colours ? s.rgb : c, s.a * opacity * texture(mask, UV).a), 1.0);
 }
 `;
 const README = `Kit Painter export
 
-slots/<slot>/<option>-<layer>.png   every drawing, grey + see-through, all the same size: stack them at 0,0
+slots/<slot>/<option>-<layer>.png   every drawing, grey + see-through (in colour where its layer keeps colours), all the same size: stack them at 0,0
 ramps/<material>-<colour>.png   256x1 colour ramps
 kit.json   the layers back to front, the slots and their options, the colour lists, the presets
 kit_ramp.gdshader, kit_ink.gdshader   Godot 4 shaders
@@ -55,7 +58,8 @@ its material. Which colour it is follows the layer's "source":
   skin, hair, eyes, brows, beard   the preset's colour of that name
   own                              the preset's "colours", by the layer's id
   none                             it has one look: the material's "ramp"
-That gives a colour's id. The material's "ramps" has the file for each id, and "lists" has every colour there is to
+  keep                             the picture's own colours: set "keep_colours" to true, and no ramp. It has no material
+Otherwise that gives a colour's id. The material's "ramps" has the file for each id, and "lists" has every colour there is to
 pick from: a layer's "list" says which list is its own.
 "materials" also has the steps each ramp was made from. A slot marked "many" can show several of its options at once: one
 sprite per option worn.
@@ -73,7 +77,7 @@ turn off "Fix Alpha Border" in the PNGs' import settings; keep it on if the spri
 `;
 
 /** How kit.json is written: goes up when a game that reads it would have to change. */
-const GAME_FORMAT = 1;
+const GAME_FORMAT = 2;
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
 const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -122,7 +126,7 @@ const isDefault = (m: Material) => DEFAULT_MATERIALS.some((d) => d.id === m.id);
 
 /** Every list a material's layers take their colour from. */
 function listsFor(doc: Doc, m: Material): ColourList[] {
-  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => l.material === m.id && !l.mask);
+  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => l.material === m.id && !l.mask && !l.keep);
   return [...new Map(layers.flatMap((l) => { const axis = axisOf(doc, l); return axis ? [listFor(doc, axis)] : []; }).map((l) => [l.id, l])).values()];
 }
 
@@ -147,13 +151,13 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     for (const o of p.options) {
       for (const l of p.layers) {
         const key = pictureKey(o, l);
-        if (painting.has(key)) files[`slots/${folder(p)}/${file.get(key)!}`] = await bytes(await pngOf(painting.layer(key).baked(doc.levels?.[key])));
+        if (painting.has(key)) files[`slots/${folder(p)}/${file.get(key)!}`] = await bytes(await pngOf(painting.layer(key).baked(l.keep && !l.mask ? undefined : doc.levels?.[key])));
       }
     }
   }
   const presets = [{ ...doc.character, id: "current", name: "Current" }, ...doc.saved];
   const layers = doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask);
-  const used = doc.materials.filter((m) => layers.some((l) => l.material === m.id));
+  const used = doc.materials.filter((m) => layers.some((l) => l.material === m.id && !l.keep));
   // A material's ramps are named after its colours: two lists can have a "Red", so none twice there.
   const colours = new Map(used.map((m) => { const all = listsFor(doc, m).flatMap((l) => l.colours); return [m.id, { all, name: unique(all, (c) => safe(c.name)) }]; }));
   const nameOf = materialFiles(used, (m) => { const { all, name } = colours.get(m.id)!; return m.source === "none" ? [""] : all.map((c) => `-${name(c)}`); });
@@ -176,7 +180,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       const l = p?.layers.find((x) => x.id === id);
       if (!p || !l || l.mask) return [];
       const by = openingOf(doc, l), m = materialOf(doc, l), axis = axisOf(doc, l);
-      return [{ id: l.id, name: l.name, slot: p.id, material: m.id, source: m.source, ...(axis ? { list: listFor(doc, axis).id } : {}), opacity: m.opacity, multiply: !!m.multiply, ...(by ? { clip: by.layer.id } : {}) }];
+      return [{ id: l.id, name: l.name, slot: p.id, ...(isKept(m) ? { source: "keep" } : { material: m.id, source: m.source }), ...(axis ? { list: listFor(doc, axis).id } : {}), opacity: m.opacity, multiply: !!m.multiply, ...(by ? { clip: by.layer.id } : {}) }];
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),

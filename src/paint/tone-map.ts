@@ -19,20 +19,22 @@ uniform sampler2D ramp;
 uniform float opacity;
 uniform sampler2D mask;
 uniform float rest;
+uniform float keep;
 void main() {
   // A crop may reach past the picture's edge (a tall body in a square tile): nothing is there.
   if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
   vec4 s = texture2D(src, uv);
   if (s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   float grey = clamp(s.r / s.a, 0.0, 1.0);
-  vec3 c = texture2D(ramp, vec2((grey * 255.0 + 0.5) / 256.0, 0.5)).rgb;
+  // Keep colours: the picture as it is, no ramp.
+  vec3 c = keep > 0.5 ? s.rgb / s.a : texture2D(ramp, vec2((grey * 255.0 + 0.5) / 256.0, 0.5)).rgb;
   // An opening cuts the layer: where it isn't painted, only "rest" of the layer is left.
   float a = s.a * opacity * mix(rest, 1.0, texture2D(mask, uv).a);
   gl_FragColor = vec4(c * a, a);
 }`;
 
 /** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `multiply` darkens what is under it instead of covering it. */
-export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; multiply?: boolean; /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */ clip?: string | undefined; /** How much of what is cut off is still shown. */ rest?: number };
+export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; multiply?: boolean; /** It keeps its own colours: `ramp` isn't used. */ keep?: boolean; /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */ clip?: string | undefined; /** How much of what is cut off is still shown. */ rest?: number };
 /** A piece of the picture to show filling the target: left, top, width and height as parts of the whole (0–1). */
 export type Crop = readonly [x: number, y: number, w: number, h: number];
 export type ToneMapper = {
@@ -109,6 +111,7 @@ export function createToneMapper(width: number, height: number): ToneMapper {
   gl.uniform1i(gl.getUniformLocation(program, "ramp"), 1);
   gl.uniform1i(gl.getUniformLocation(program, "mask"), 2);
   const restAt = gl.getUniformLocation(program, "rest");
+  const keepAt = gl.getUniformLocation(program, "keep");
   const opacityAt = gl.getUniformLocation(program, "opacity");
   const rectAt = gl.getUniformLocation(program, "rect");
   gl.clearColor(0, 0, 0, 0);
@@ -143,13 +146,14 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const { id, ramp, opacity = 1, multiply, clip, rest = 0 } of stack) {
+      for (const { id, ramp, opacity = 1, multiply, keep, clip, rest = 0 } of stack) {
         const t = layers.get(id);
         if (!t) continue;
         // Multiply: what is under it times the layer's colour, and no more solid than it was.
         if (multiply) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.uniform1f(opacityAt, opacity);
+        gl.uniform1f(keepAt, keep ? 1 : 0);
         const cut = clip !== undefined && layers.has(clip) && !isBlank(clip) ? layers.get(clip)! : undefined;
         gl.uniform1f(restAt, cut ? rest : 1);
         gl.activeTexture(gl.TEXTURE2);

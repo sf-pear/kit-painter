@@ -1,5 +1,5 @@
 /** Drawings as finished colour pictures: what the shader shows, worked out pixel by pixel for files that go elsewhere. */
-import { rampOf, type Colours, type Material } from "./paint/ramp";
+import { isKept, rampOf, type Colours, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
 import type { Painting } from "./paint/painting";
 import { axisOf, colourOf, listFor } from "./lists";
@@ -69,6 +69,7 @@ const rampFor = (doc: Doc, key: string, m: Material, colour: string) => {
 export function tinted(doc: Doc, layer: Layer): boolean {
   const m = materialOf(doc, layer);
   if (!m.multiply) return false;
+  if (isKept(m)) return true;
   const colours = shadesOf(doc, layer).map((s) => s.colour);
   return (colours.length ? colours : [""]).some((c) => {
     const r = rampFor(doc, "", m, c);
@@ -84,16 +85,17 @@ export function tinted(doc: Doc, layer: Layer): boolean {
  * `cut`: the opening that cuts it.
  */
 export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string): ImageData {
-  const ramp = rampFor(doc, key, m, colour);
+  // One that keeps its colours is its own ramp: each pixel is looked up in itself.
+  const kept = isKept(m), ramp = rampFor(doc, key, m, colour);
   const data = painting.layer(key).snapshot(), d = data.data, u = under?.data;
   if (cut) { const by = painting.layer(cut).snapshot().data; for (let i = 3; i < d.length; i += 4) d[i] = Math.round((d[i]! * by[i]!) / 255); }
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
-    const g = d[i]! * 4, r = ramp[g]!, gr = ramp[g + 1]!, b = ramp[g + 2]!;
+    const from = kept ? d : ramp, g = kept ? i : d[i]! * 4, r = from[g]!, gr = from[g + 1]!, b = from[g + 2]!;
     if (whole && m.multiply) {
       const low = Math.min(r, gr, b), k = low < 255 ? 255 / (255 - low) : 0;
       // How much of each colour is left where the most is taken away: none of that one, more of the others.
-      for (let n = 0; n < 3; n++) d[i + n] = Math.round((ramp[g + n]! - low) * k * (u?.[i + 3] ? u[i + n]! / 255 : 1));
+      for (let n = 0; n < 3; n++) d[i + n] = Math.round(([r, gr, b][n]! - low) * k * (u?.[i + 3] ? u[i + n]! / 255 : 1));
       d[i + 3] = Math.round(d[i + 3]! * m.opacity * (1 - low / 255));
     } else {
       d[i] = r; d[i + 1] = gr; d[i + 2] = b;

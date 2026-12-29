@@ -1,7 +1,7 @@
 import { TIPS, myPaint, type TipId } from "./brushes";
 import type { MyPaint } from "./paint/mypaint";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, hexRgb, rampCss, rampGradient } from "./paint/ramp";
+import { GREY, hexRgb, isKept, rampCss, rampGradient } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
@@ -12,7 +12,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
-  FORMAT, START, clipOf, groupsOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  FORMAT, START, clipOf, groupsOf, hasOwnColour, materialOf, columnsOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -211,7 +211,9 @@ export function App() {
   const target = option ? pictureKey(option, layer) : undefined;
   const tone = colourOf(doc, character, SKIN);
   const material = materialOf(doc, layer);
-  const levels = target ? doc.levels?.[target] : undefined;
+  /** Its pictures keep their own colours: no shades or levels, and the brushes, which are grey, leave it alone. */
+  const keeps = isKept(material);
+  const levels = target && !keeps ? doc.levels?.[target] : undefined;
   const colourRamp = layerRamp(doc, character, layer);
   // Ink darkens what is under it: its shades are shown as they look on the skin.
   const onSkin = useMemo(() => {
@@ -312,7 +314,7 @@ export function App() {
       }
       // The Materials window's characters.
       if (now.current.tuning) {
-        const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => x.material === now.current.tuning)) : undefined;
+        const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => x.material === now.current.tuning && !x.keep)) : undefined;
         now.current.lineup.forEach((one, i) => {
           const card = smalls.current.get(`tune:${i}`);
           if (card) mapper.render(stackOf(d, one.character, skinOf(d, one.character)), card, close);
@@ -842,7 +844,7 @@ export function App() {
     const { use: chosen, tip, size, soft, shade } = now.current.tool;
     // Alt held: dodge burns and burn dodges.
     const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
-    if (use === "lasso" || use === "move") return;
+    if (use === "lasso" || use === "move" || (keeps && use !== "erase")) return;
     const brush: Brush = { kind: use, size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
     if (use === "paint") {
       if (!engine.current) return;
@@ -895,9 +897,9 @@ export function App() {
   const moveLoop = (to: string) => {
     if (!loop || !target || !to) return;
     // It keeps its look: from this drawing's levels to the other's.
-    const there = doc.levels?.[to];
+    const toKept = doc.parts.some((p) => p.layers.some((l) => l.keep && !l.mask && to.endsWith(`:${l.id}`))), there = toKept ? undefined : doc.levels?.[to];
     const greys = levels || there ? Uint8Array.from({ length: 256 }, (_, g) => unlevelled(there, levels ? levelsTable(levels)[g]! : g)) : undefined;
-    painting.moveInside(loop, target, to, greys);
+    painting.moveInside(loop, target, to, greys, keeps && !toKept);
     setLoop(null);
     stepped([target, to]);
   };
@@ -926,7 +928,7 @@ export function App() {
         { name: COPY.renameShort, disabled: !option, pick: () => void renameOption() },
         { name: COPY.duplicate, disabled: !option, pick: () => option && addOption(option) },
         "-",
-        { name: COPY.levelsOpen, disabled: !target, pick: openLevels },
+        { name: COPY.levelsOpen, disabled: !target || keeps, pick: openLevels },
         { name: COPY.clearLayerShort, disabled: !target, pick: () => void clearLayer() },
         { name: COPY.remove, danger: true, disabled: !option || part.options.length < 2, pick: () => void deleteOption() },
       ];
@@ -935,7 +937,7 @@ export function App() {
       { name: COPY.newOne(oneOf(part)), pick: () => (part.options.some((o) => cropOf(part, o)) ? setStarting(true) : addOption()) },
       "-",
       { name: COPY.settingsShort, pick: () => setSettings(true) },
-      { name: COPY.materialsOpen, pick: () => openMaterials(layer.material) },
+      { name: COPY.materialsOpen, disabled: keeps, pick: () => openMaterials(layer.material) },
       { name: COPY.layerOrderOpen, pick: () => setOrdering(true) },
     ];
     if (ctx.kind === "tone") return [
@@ -959,7 +961,7 @@ export function App() {
       { name: COPY.fitShort, hint: "0", pick: () => setZoom(NO_ZOOM) },
       "-",
       { name: COPY.importShort, disabled: !target, pick: () => picker.current?.click() },
-      { name: COPY.levelsOpen, disabled: !target, pick: openLevels },
+      { name: COPY.levelsOpen, disabled: !target || keeps, pick: openLevels },
       { name: COPY.clearLayerShort, danger: true, disabled: !target, pick: () => void clearLayer() },
     ];
   };
@@ -1011,7 +1013,7 @@ export function App() {
     setTool((t) => ({ ...t, shade: Math.round(f * 255), use: toPaint(t.use) }));
   };
   /** A layer of another material starts on that material's own colour. */
-  const shadeFor = (next: Layer) => { if (next.material !== layer.material) setTool((t) => ({ ...t, shade: baseShade(doc, next) })); };
+  const shadeFor = (next: Layer) => { const m = materialOf(doc, next); if (!isKept(m) && m.id !== material.id) setTool((t) => ({ ...t, shade: baseShade(doc, next) })); };
 
   // ----- the character, parts and options -----
   const setCharacter = (change: (c: Character) => Character) => setDoc((d) => ({ ...d, character: change(d.character) }));
@@ -1078,7 +1080,7 @@ export function App() {
     if (!file || !target) return;
     const picture = await createImageBitmap(file);
     painting.remember(target);
-    painting.layer(target).bringIn(picture, picture.width, picture.height);
+    painting.layer(target).bringIn(picture, picture.width, picture.height, keeps);
     changed(target);
   };
 
@@ -1113,23 +1115,45 @@ export function App() {
     window.addEventListener("drop", drop);
     return () => { window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); };
   }, []);
+  const noteKeep = (before: Record<string, boolean>, after: Record<string, boolean>) => painting.note({ before, after, apply: (_, to) => setDoc((d) => withKeep(d, to as Record<string, boolean>)) });
+  const filled = (key: string) => painting.has(key) && !!painting.layer(key).bounds();
+  /** A layer that keeps its pictures' colours, or one that is grey: turning it grey takes the colours out of its pictures. One undo step, where there is room for it. */
+  const keepLayer = async (l: Layer, keep: boolean) => {
+    const keys = part.options.map((o) => pictureKey(o, l)).filter(filled), coloured = keys.filter((k) => painting.layer(k).hasColour);
+    if (!keep && coloured.length && !(await ask.confirm(COPY.askGrey(l.name), COPY.greyscale))) return;
+    const undoable = keep || coloured.length < MAX_STEPS;
+    if (undoable) noteKeep({ [l.id]: !keep }, { [l.id]: keep });
+    setDoc((d) => withKeep(d, { [l.id]: keep }));
+    setLevelsOpen(false);
+    if (!keep) for (const k of coloured) { if (undoable) painting.remember(k, true); painting.layer(k).turnGrey(); changed(k); }
+    changed(undefined);
+    if (keep && keys.length && !coloured.length) await ask.tell(COPY.stillGrey);
+  };
   /** The images into their places: one undo step for the drawings they take the place of, where there is room for it. */
   const importImages = async ({ doc: next, files }: Import) => {
-    const undoable = files.filter((f) => painting.has(f.key)).length <= MAX_STEPS;
-    let first = true;
+    // Layers that were there and now keep their colours, or no longer do, go back with their drawings.
+    const was: Record<string, boolean> = {}, is: Record<string, boolean> = {};
+    for (const l of now.current.doc.parts.flatMap((p) => p.layers)) {
+      const after = next.parts.flatMap((p) => p.layers).find((x) => x.id === l.id);
+      if (after && !!after.keep !== !!l.keep) { was[l.id] = !!l.keep; is[l.id] = !!after.keep; }
+    }
+    const turned = Object.keys(is).length > 0;
+    const undoable = files.filter((f) => painting.has(f.key)).length + (turned ? 1 : 0) <= MAX_STEPS;
+    let first = !turned;
+    if (undoable && turned) noteKeep(was, is);
     const keys: string[] = [];
-    for (const { file, key } of files) {
+    for (const { file, key, keep } of files) {
       const picture = await createImageBitmap(file).catch(() => undefined);
       if (!picture) continue;
       if (undoable && painting.has(key)) { painting.remember(key, !first); first = false; }
-      painting.layer(key).bringIn(picture, picture.width, picture.height);
+      painting.layer(key).bringIn(picture, picture.width, picture.height, keep);
       picture.close();
       keys.push(key);
     }
     setDoc(next);
     setIncoming(undefined);
     const l = next.parts.flatMap((p) => p.layers).find((x) => x.id === next.layerId);
-    if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(next, l) }));
+    if (l && !l.keep) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(next, l) }));
     for (const key of keys) changed(key);
   };
 
@@ -1258,11 +1282,11 @@ export function App() {
       {mode === "draw" && (
         <aside className="tools">
           <div className="toolrow">
-            <button className="square" title={`${COPY.brush} (B)`} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
+            <button className="square" disabled={keeps} title={`${COPY.brush} (B)`} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
             <button className="square" title={`${COPY.eraser} (E)`} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
-            <button className="square" title={COPY.altFor(COPY.dodge, "O", COPY.burn)} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
-            <button className="square" title={COPY.altFor(COPY.burn, "Shift+O", COPY.dodge)} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
-            <button className="square" title={`${COPY.liquify} (W)`} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
+            <button className="square" disabled={keeps} title={COPY.altFor(COPY.dodge, "O", COPY.burn)} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
+            <button className="square" disabled={keeps} title={COPY.altFor(COPY.burn, "Shift+O", COPY.dodge)} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
+            <button className="square" disabled={keeps} title={`${COPY.liquify} (W)`} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
             <button className="square" title={`${COPY.mirror} (M)`} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
@@ -1272,7 +1296,7 @@ export function App() {
             <button className="small" aria-pressed={!greyView} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
             <button className="small" aria-pressed={greyView} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
           </div>
-          <div className="group">
+          {keeps ? <p className="about">{COPY.keptAbout}</p> : <div className="group">
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
             <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>
               {shades.map((sh) => {
@@ -1284,7 +1308,7 @@ export function App() {
               <div className="mark" style={{ left: `${(tool.shade / 255) * 100}%`, background: rampCss(ramp, tool.shade) }} />
             </div>
             <div className="ends"><span>{COPY.shadow}</span><span>{COPY.highlight}</span></div>
-          </div>
+          </div>}
           <div className="group">
             <div className="heading">
               <span>{COPY.brush}</span>
@@ -1314,10 +1338,10 @@ export function App() {
             </div>
             <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
             <canvas ref={grey} className="grey" width={CELL} height={tall(CELL)} />
-            <button className="small" disabled={!target} aria-pressed={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}>{COPY.levelsOpen}</button>
+            <button className="small" disabled={!target || keeps} aria-pressed={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}>{COPY.levelsOpen}</button>
             <div className="pair">
-              <button className="small" disabled={!target} title={COPY.openPictureAbout} onClick={() => picker.current?.click()}>{COPY.importIt}</button>
-              <button className="small" disabled={!target} title={COPY.exportAbout} onClick={() => void saveGrey()}>{COPY.exportIt}</button>
+              <button className="small" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}>{COPY.importIt}</button>
+              <button className="small" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}>{COPY.exportIt}</button>
             </div>
           </div>
         </aside>
@@ -1353,7 +1377,7 @@ export function App() {
           {mode === "draw" && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
           </div>
           {mode === "draw" && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => { setLevelsOpen(false); setGuideOpen(!guideOpen); }}><RulerIcon /></button>}
-          {mode === "draw" && levelsOpen && target && greys && (
+          {mode === "draw" && levelsOpen && !keeps && target && greys && (
             <div className="guidepanel">
               <div className="heading"><span>{COPY.levels}</span><button className="small" onClick={() => setLevelsOpen(false)}>{COPY.done}</button></div>
               <span className="status">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</span>
@@ -1604,7 +1628,7 @@ export function App() {
           close={() => setComparing(false)}
         />
       )}
-      {incoming && <ImportImages doc={incoming.doc} files={incoming.files} drawn={(key) => painting.has(key)} ask={ask} done={importImages} close={() => setIncoming(undefined)} />}
+      {incoming && <ImportImages doc={incoming.doc} files={incoming.files} drawn={(key) => painting.has(key)} filled={filled} ask={ask} done={importImages} close={() => setIncoming(undefined)} />}
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
@@ -1627,7 +1651,7 @@ export function App() {
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
       {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={changeColours} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={changeColours} close={() => setDeleting(undefined)} />}
-      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} changeColours={changeColours} forget={forget} confirm={(text) => ask.confirm(text, COPY.remove)} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
+      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} changeColours={changeColours} keepLayer={(l, keep) => void keepLayer(l, keep)} forget={forget} confirm={(text) => ask.confirm(text, COPY.remove)} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
       {ordering && <LayerOrder doc={doc} setDoc={setDoc} partId={part.id} close={() => setOrdering(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}

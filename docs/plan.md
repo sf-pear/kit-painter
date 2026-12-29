@@ -69,7 +69,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
 - The pupil and its shine stay two slots, as they are now (the owner's choice, after looking at other builders). The shine is drawn once and sits on every pupil, so a kit can offer round, slit or goat pupils without redrawing it. A kit with one shine simply has one option.
 
-### Step 1. Colour lists (built, being tried)
+### Step 1. Colour lists (built)
 - The kit has its own lists: skin, hair, eyes, eyeball, pupil, clothes, accessories. A layer points at the list it uses, and a slot can be given a list of its own.
 - A slot with several coloured layers has a colour for each layer: a jacket and its trim.
 - A colour is an id, a name and a colour, as a skin tone is. Characters keep the id, so changing a colour changes everyone who wears it.
@@ -79,7 +79,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Build, Random and Compare use the lists. Exports carry the listed colours and nothing else, and PNG and Ren'Py say how many pictures they will make.
 - New kits start with three per list. Older kits keep the colours they were offered and the ones their characters wear; opening the same file twice gives the same ids.
 
-### Keep colours layers (small, after step 1)
+### Keep colours layers (small, built, being tried)
 - A layer's settings and the import table offer Greyscale or Keep colours. The app, Godot and every other export show a Keep colours layer as it is.
 - To try: how a coloured tattoo sits on shaded skin, with and without the darkening the ink uses.
 

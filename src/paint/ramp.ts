@@ -182,6 +182,14 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
   },
 ];
 
+/**
+ * What a layer that keeps its pictures' own colours is shown as, in place of a material: no colour is looked up, only
+ * these say how solid it is and whether it darkens what is under it. Never among a kit's materials.
+ */
+export const KEPT: Material = { id: "keep", source: "none", base: 0.2, opacity: 1, steps: [fixed(0, "#000000"), fixed(1, "#ffffff")], shades: shades([0.2, "base"]) };
+export const KEPT_DARKENS: Material = { ...KEPT, multiply: true };
+export const isKept = (m: Material) => m.id === KEPT.id;
+
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
 const FIELDS = ["id", "name", "from", "source", "steps", "base", "opacity", "multiply", "shades"];
 const HEX = /^#[0-9a-f]{6}$/i;

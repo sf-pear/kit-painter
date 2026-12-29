@@ -54,6 +54,20 @@ export function mapped(picture: HTMLCanvasElement, table: Uint8Array): HTMLCanva
   ctx.putImageData(data, 0, 0);
   return c;
 }
+/** Turns pixels grey: only how light each is stays, which is all a ramp reads. */
+function toGrey(data: ImageData): ImageData {
+  const d = data.data;
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round(0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!);
+  return data;
+}
+/** A grey copy of a picture. */
+export function greyed(picture: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = picture.width;
+  c.height = picture.height;
+  c.getContext("2d")!.putImageData(toGrey(picture.getContext("2d")!.getImageData(0, 0, c.width, c.height)), 0, 0);
+  return c;
+}
 export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
 
 export class Surface {
@@ -250,15 +264,20 @@ export class Surface {
 
   /**
    * Brings a picture in from outside: fitted inside the layer with its proportions kept, and turned grey
-   * (a coloured picture keeps only how light each pixel is, which is all a ramp reads).
+   * unless it is to `keep` its colours.
    */
-  bringIn(picture: CanvasImageSource, pw: number, ph: number) {
+  bringIn(picture: CanvasImageSource, pw: number, ph: number, keep = false) {
     this.clear();
     const k = Math.min(this.w / pw, this.h / ph);
     this.ctx.drawImage(picture, (this.w - pw * k) / 2, (this.h - ph * k) / 2, pw * k, ph * k);
-    const data = this.snapshot(), d = data.data;
-    for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round(0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!);
-    this.restore(data);
+    if (!keep) this.turnGrey();
+  }
+  turnGrey() { this.restore(toGrey(this.snapshot())); }
+  /** Whether anything on it is more than grey. */
+  get hasColour(): boolean {
+    const d = this.snapshot().data;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3]! >= 8 && (d[i] !== d[i + 1] || d[i] !== d[i + 2])) return true;
+    return false;
   }
 
   /** The box round everything painted, in pixels, or nothing when the layer is empty. */

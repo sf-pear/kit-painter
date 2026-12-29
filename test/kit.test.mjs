@@ -88,3 +88,16 @@ test("a kit from a newer app is refused, and what this one doesn't know is kept"
   const more = again({ ...doc, rules: [1], character: { ...doc.character, sliders: { a: 2 } }, materials: doc.materials.map((m) => ({ ...m, glow: 1 })), parts: doc.parts.map((p) => ({ ...p, odds: "rare" })) });
   assert.deepEqual([more.rules, more.character.sliders, more.materials[0].glow, more.parts[0].odds], [[1], { a: 2 }, 1, "rare"]);
 });
+
+test("a layer that keeps its colours has no colour choice or material, and goes back as it was", () => {
+  const doc = kit.newKit(64, 64, ["Face", "Tops"]), top = doc.parts[1].layers[0];
+  const kept = kit.withKeep(doc, { [top.id]: true }), l = kept.parts[1].layers[0];
+  assert.equal(lists.axisOf(kept, l), undefined);
+  assert.ok(!lists.axesOf(kept).includes(top.id));
+  const shown = kit.stackOf(kept, kept.character, "#c89068").find((x) => x.id.endsWith(top.id));
+  assert.deepEqual([shown.keep, shown.opacity, shown.multiply], [true, 1, false]);
+  assert.ok(kit.stackOf(doc, doc.character, "#c89068").every((x) => !("keep" in x)));
+  const read = kit.readDoc(JSON.parse(JSON.stringify(kept)));
+  assert.equal(read.parts[1].layers[0].keep, true);
+  assert.deepEqual(kit.withKeep(kept, { [top.id]: false }).parts[1].layers[0], { ...top, keep: undefined });
+});

@@ -1,6 +1,7 @@
 import { zipSync, strToU8 } from "fflate";
 import { DEFAULT_MATERIALS, OWN_COLOUR, isFixed, rampOf, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
+import { pngOf } from "./paint/surface";
 import { EYE_COLOURS, HAIR_COLOURS, materialOf, pickOf, pictureKey, wornOf, type Doc } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
@@ -106,7 +107,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     for (const o of p.options) {
       for (const l of p.layers) {
         const key = pictureKey(o, l);
-        if (painting.has(key)) files[`parts/${safe(p.name)}/${file(o, l, p)}`] = await bytes(await painting.layer(key).png());
+        if (painting.has(key)) files[`parts/${safe(p.name)}/${file(o, l, p)}`] = await bytes(await pngOf(painting.layer(key).baked(doc.levels?.[key])));
       }
     }
   }

@@ -1,5 +1,6 @@
 import { DEFAULT_MATERIALS, GREY, OWN_COLOUR, rampOf, readMaterials, type Colours, type Material, type Tone } from "./paint/ramp";
 import type { MappedLayer } from "./paint/tone-map";
+import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
 
 /**
@@ -41,6 +42,8 @@ export type Doc = {
   compare: Compare;
   /** Characters kept in Build. */
   saved: Saved[];
+  /** Levels by drawing (its pictureKey), where they aren't as drawn. */
+  levels?: Record<string, Levels> | undefined;
   /** The drawing guide over the canvas, once one has been chosen. */
   guide?: Guide | undefined;
 };
@@ -183,6 +186,7 @@ export function readDoc(v: unknown): Doc | undefined {
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
     character: character(c),
     compare: typeof v["compare"] === "string" ? v["compare"] : parts[0]!.id,
+    levels: isObj(v["levels"]) ? Object.fromEntries(Object.entries(v["levels"]).flatMap(([key, l]) => { const read = readLevels(l); return read ? [[key, read]] : []; })) : undefined,
     guide: readGuide(v["guide"]),
     saved: (Array.isArray(v["saved"]) ? (v["saved"] as Saved[]) : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ ...character(s), id: s.id, name: String(s.name) })),
   };
@@ -227,11 +231,21 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     if (!part || (only && part.id !== only.id)) return [];
     const layer = part.layers.find((l) => l.id === layerId)!;
     const m = materialOf(doc, layer);
-    return wornOf(c, part).map((option) => ({ id: pictureKey(option, layer), ramp: rampOf(m, colours, ownColourOf(c, layer)), opacity: m.opacity, multiply: !!m.multiply }));
+    return wornOf(c, part).map((option) => {
+      const id = pictureKey(option, layer);
+      return { id, ramp: levelledRamp(rampOf(m, colours, ownColourOf(c, layer)), doc.levels?.[id]), opacity: m.opacity, multiply: !!m.multiply };
+    });
   });
 }
-/** One option's layer alone, as the grey it is kept as. */
-export const greyOf = (option: Option | undefined, layer: Layer): MappedLayer[] => (option ? [{ id: pictureKey(option, layer), ramp: GREY }] : []);
+/** Grey as a drawing shows it: with its levels, without a material. */
+export const greyRamp = (doc: Doc, key: string) => levelledRamp(GREY, doc.levels?.[key]);
+/** One option's layer alone, in grey. */
+export const greyOf = (doc: Doc, option: Option | undefined, layer: Layer): MappedLayer[] => (option ? [{ id: pictureKey(option, layer), ramp: greyRamp(doc, pictureKey(option, layer)) }] : []);
+/** The kit with a drawing's levels set, or taken off. */
+export function withLevels(doc: Doc, key: string, levels: Levels | undefined): Doc {
+  const { [key]: _was, ...rest } = doc.levels ?? {};
+  return { ...doc, levels: levels ? { ...rest, [key]: levels } : rest };
+}
 
 /** The grid's columns: the character with one thing changed per column. */
 export function columnsOf(doc: Doc): { key: string; name: string; character: Character }[] {

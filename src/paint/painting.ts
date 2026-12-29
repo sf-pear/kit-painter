@@ -1,4 +1,4 @@
-import { Surface } from "./surface";
+import { Surface, mapped } from "./surface";
 
 /**
  * Every layer of one picture (a kit's slots: body, eyes, hair…), each its own Surface, with ONE undo for all of
@@ -52,11 +52,11 @@ export class Painting {
     this.future = [];
   }
 
-  /** Moves what one layer has inside a loop to another layer, where it is: one undo step for the two. */
-  moveInside(loop: readonly (readonly [number, number])[], from: string, to: string) {
+  /** Moves what one layer has inside a loop to another layer, where it is: one undo step for the two. `greys`: what each grey becomes on the way. */
+  moveInside(loop: readonly (readonly [number, number])[], from: string, to: string, greys?: Uint8Array) {
     this.remember(from);
     this.remember(to, true);
-    this.layer(to).takeInside(loop, this.layer(from).canvas);
+    this.layer(to).takeInside(loop, greys ? mapped(this.layer(from).canvas, greys) : this.layer(from).canvas);
     this.layer(from).cutInside(loop);
   }
 

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { GREY, hexRgb, rampCss, rampGradient, rampOf } from "./paint/ramp";
 import { Painting } from "./paint/painting";
-import type { Brush } from "./paint/surface";
+import { pngOf, type Brush } from "./paint/surface";
+import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
+import { LevelsPanel } from "./LevelsPanel";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
-  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, START, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, newPart, pickOf, pictureKey, pictureKeys,
+  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, START, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -59,6 +61,8 @@ export function App() {
   const [steps, setSteps] = useState({ undo: false, redo: false });
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
+  /** Counts the changes to pictures, for what is worked out from their pixels. */
+  const [edits, setEdits] = useState(0);
   const [settings, setSettings] = useState(false);
   const [adding, setAdding] = useState(false);
   const [comparing, setComparing] = useState(false);
@@ -84,6 +88,9 @@ export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideMove, setGuideMove] = useState(false);
   const closeGuide = () => setGuideOpen(false);
+  /** The levels of the drawing being worked on, in the same corner as the guide's panel. */
+  const [levelsOpen, setLevelsOpen] = useState(false);
+  const openLevels = () => { setGuideOpen(false); setLevelsOpen(true); };
   /** A photo or sketch to draw over, and whether it is being dragged into place. */
   const [trace, setTrace] = useState<TraceImage>();
   const [traceMove, setTraceMove] = useState(false);
@@ -162,6 +169,7 @@ export function App() {
   const target = option ? pictureKey(option, layer) : undefined;
   const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
   const material = materialOf(doc, layer);
+  const levels = target ? doc.levels?.[target] : undefined;
   const colourRamp = rampOf(material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, ownColourOf(character, layer));
   // Ink darkens what is under it: its shades are shown as they look on the skin.
   const onSkin = useMemo(() => {
@@ -170,6 +178,7 @@ export function App() {
     return out;
   }, [tone.colour, colourRamp]);
   const ramp = greyView ? GREY : material.multiply ? onSkin : colourRamp;
+  const greys = useMemo(() => (levelsOpen && target && painting.has(target) ? greysOf(painting.layer(target).snapshot()) : levelsOpen ? new Float64Array(256) : undefined), [levelsOpen, target, painting, edits, ready]);
   const columns = columnsOf(doc);
   /** The swatches for what is being drawn: the steps of its own ramp. The one the brush is on, by name. */
   const shades = material.shades;
@@ -227,13 +236,13 @@ export function App() {
           [...stackOf(d, c, skinOf(d, c)).filter((x) => now.current.mode !== "draw" || !d.parts.some((q) => now.current.hidden.has(q.id) && q.layers.some((y) => x.id.endsWith(`:${y.id}`))))
           .map((x) => ({
             ...x,
-            ...(now.current.greyView ? { ramp: GREY } : {}),
+            ...(now.current.greyView ? { ramp: greyRamp(d, x.id) } : {}),
             ...(now.current.flash && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
           })), ...faint],
           main.current,
         );
       }
-      if (grey.current) mapper.render(greyOf(drawn, l), grey.current);
+      if (grey.current) mapper.render(greyOf(d, drawn, l), grey.current);
       for (const t of d.tones) {
         const card = smalls.current.get(`tone:${t.id}`);
         if (card) mapper.render(stackOf(d, c, t.colour), card);
@@ -319,6 +328,7 @@ export function App() {
   }, [flush]);
 
   const forget = useCallback((ids: string[]) => {
+    setDoc((d) => (d.levels && ids.some((id) => d.levels![id]) ? { ...d, levels: Object.fromEntries(Object.entries(d.levels).filter(([key]) => !ids.includes(key))) } : d));
     for (const id of ids) { painting.drop(id); mapper.dropLayer(id); unsaved.current.delete(id); boxes.current.delete(id); void remove(stored(id)); }
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
   }, [painting, mapper]);
@@ -514,6 +524,7 @@ export function App() {
     if (!id) return;
     boxes.current.delete(id);
     stale.current.add(id);
+    setEdits((n) => n + 1);
     show();
     saveSoon(id);
   }, [painting, show, saveSoon]);
@@ -647,7 +658,8 @@ export function App() {
       return;
     }
     drawing.current = { pointer: e.pointerId, id: target };
-    const brush: Brush = { ...now.current.tool, mirror: mirror ? mirrorAt * painting.w : undefined };
+    // The shade picked is the one shown: with levels on, the grey under it is another.
+    const brush: Brush = { ...now.current.tool, shade: unlevelled(levels, now.current.tool.shade), mirror: mirror ? mirrorAt * painting.w : undefined };
     painting.remember(target);
     painting.layer(target).begin(brush, ...at(e), pressure(e));
     stale.current.add(target);
@@ -688,7 +700,10 @@ export function App() {
   const elsewhere = doc.parts.flatMap((p) => wornOf(character, p).flatMap((o) => p.layers.map((l) => ({ key: pictureKey(o, l), name: [p.name, o.name, ...(p.layers.length > 1 ? [l.name] : [])].join(" · ") })))).filter((d) => d.key !== target);
   const moveLoop = (to: string) => {
     if (!loop || !target || !to) return;
-    painting.moveInside(loop, target, to);
+    // It keeps its look: from this drawing's levels to the other's.
+    const there = doc.levels?.[to];
+    const greys = levels || there ? Uint8Array.from({ length: 256 }, (_, g) => unlevelled(there, levels ? levelsTable(levels)[g]! : g)) : undefined;
+    painting.moveInside(loop, target, to, greys);
     setLoop(null);
     stepped([target, to]);
   };
@@ -717,6 +732,7 @@ export function App() {
         { name: COPY.renameShort, disabled: !option, pick: () => void renameOption() },
         { name: COPY.duplicate, disabled: !option, pick: () => option && addOption(option) },
         "-",
+        { name: COPY.levelsOpen, disabled: !target, pick: openLevels },
         { name: COPY.clearLayerShort, disabled: !target, pick: () => void clearLayer() },
         { name: COPY.remove, danger: true, disabled: !option || part.options.length < 2, pick: () => void deleteOption() },
       ];
@@ -746,6 +762,7 @@ export function App() {
       { name: COPY.fitShort, hint: "0", pick: () => setZoom(NO_ZOOM) },
       "-",
       { name: COPY.importShort, disabled: !target, pick: () => picker.current?.click() },
+      { name: COPY.levelsOpen, disabled: !target, pick: openLevels },
       { name: COPY.clearLayerShort, danger: true, disabled: !target, pick: () => void clearLayer() },
     ];
   };
@@ -755,7 +772,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setLoop(null);
-      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined);
+      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -821,6 +838,8 @@ export function App() {
         const source = pictureKey(from, l), copy = pictureKey({ id, name: "" }, l);
         if (!painting.has(source)) continue;
         painting.layer(copy).load(painting.layer(source).canvas);
+        const was = doc.levels?.[source];
+        if (was) setDoc((d) => withLevels(d, copy, was));
         stale.current.add(copy);
         saveSoon(copy);
       }
@@ -893,7 +912,7 @@ export function App() {
     setCreating(undefined);
   };
   const savePicture = () => main.current?.toBlob((b) => b && download(b, `${fileName(character.name?.trim() || `character-${tone.name}`)}.png`), "image/png");
-  const saveGrey = async () => target && option && download(await painting.layer(target).png(), `${fileName(part.name)}-${fileName(option.name)}-${fileName(layer.name)}.png`);
+  const saveGrey = async () => target && option && download(await pngOf(painting.layer(target).baked(levels)), `${fileName(part.name)}-${fileName(option.name)}-${fileName(layer.name)}.png`);
 
   // ----- characters kept in Build -----
   const keepCharacter = async () => {
@@ -999,8 +1018,11 @@ export function App() {
             </div>
             <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
             <canvas ref={grey} className="grey" width={CELL} height={tall(CELL)} />
-            <button className="small" disabled={!target} title={COPY.openPictureAbout} onClick={() => picker.current?.click()}>{COPY.openPicture}</button>
-            <button className="small" disabled={!target} onClick={() => void saveGrey()}>{COPY.saveGrey}</button>
+            <button className="small" disabled={!target} aria-pressed={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}>{COPY.levelsOpen}</button>
+            <div className="pair">
+              <button className="small" disabled={!target} title={COPY.openPictureAbout} onClick={() => picker.current?.click()}>{COPY.importIt}</button>
+              <button className="small" disabled={!target} title={COPY.exportAbout} onClick={() => void saveGrey()}>{COPY.exportIt}</button>
+            </div>
           </div>
         </aside>
       )}
@@ -1032,7 +1054,14 @@ export function App() {
           {mode === "draw" && mirror && <div className="mirrorline" style={{ left: `${mirrorAt * 100}%` }} />}
           {mode === "draw" && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
           </div>
-          {mode === "draw" && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => (guideOpen ? closeGuide() : setGuideOpen(true))}><RulerIcon /></button>}
+          {mode === "draw" && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => { setLevelsOpen(false); setGuideOpen(!guideOpen); }}><RulerIcon /></button>}
+          {mode === "draw" && levelsOpen && target && greys && (
+            <div className="guidepanel">
+              <div className="heading"><span>{COPY.levels}</span><button className="small" onClick={() => setLevelsOpen(false)}>{COPY.done}</button></div>
+              <span className="status">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</span>
+              <LevelsPanel levels={levels} greys={greys} base={material.base} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
+            </div>
+          )}
           {mode === "draw" && guideOpen && (
             <div className="guidepanel">
               <div className="heading"><span>{COPY.guide}</span><button className="small" onClick={closeGuide}>{COPY.done}</button></div>

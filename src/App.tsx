@@ -418,7 +418,7 @@ export function App() {
   const closeView = useMemo(() => {
     if (!closeUp || !ready) return WHOLE;
     const v = viewOf(doc, (p) => p.id === doc.partId);
-    return clampView({ ...v, z: Math.max(1, v.z * 0.6) });
+    return clampView({ ...v, z: Math.max(1, v.z * 0.4) });
     // `edits` stands for the pictures' own pixels.
   }, [closeUp, ready, viewOf, doc.parts, doc.partId, edits]);
   now.current.closeView = closeView;

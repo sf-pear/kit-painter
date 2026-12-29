@@ -220,3 +220,11 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .zoombar.onstage { position: absolute; top: 10px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); padding: 4px 6px; border: 1px solid #34343b; border-radius: 8px; background: #232328e6; gap: 4px; }
 .zoombar.onstage .num { flex: none; min-width: 46px; }
 .zoombar.onstage input[type="range"] { flex: none; width: 120px; }
+/* The dock: categories stacked in a scrolling column on the left, the chosen one's options beside it. */
+.dock { flex-direction: row; gap: 12px; height: 196px; }
+.cats { display: flex; flex: none; flex-direction: column; gap: 4px; width: 150px; overflow-y: auto; padding-right: 4px; }
+.cats button { flex: none; text-align: left; justify-content: flex-start; }
+.cats button.add { border-style: dashed; background: none; }
+.dockmain { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.tabs { flex-wrap: nowrap; }
+.tabs .heading { margin: 0; }

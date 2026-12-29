@@ -14,7 +14,7 @@ import { exportForGodot } from "./export";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
-import { BrushIcon, DiceIcon, EraserIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { BrushIcon, DiceIcon, EraserIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 /** Every drawing's size in pixels. */
@@ -620,11 +620,16 @@ export function App() {
 
         {mode === "draw" && (
           <div className="dock">
-            <div className="tabs">
+            <div className="cats">
               {doc.parts.map((p) => (
                 <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)}>{p.name}</button>
               ))}
               <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
+            </div>
+            <div className="dockmain">
+            <div className="tabs">
+              <span className="heading">{part.name}</span>
+              <button className="square" title={COPY.partSettings(part.name)} aria-label={COPY.partSettings(part.name)} onClick={() => setSettings(true)}><GearIcon /></button>
               <span className="gap" />
               {part.layers.length > 1 && <span className="status">{COPY.drawingOn}</span>}
               {part.layers.length > 1 && (
@@ -634,7 +639,6 @@ export function App() {
                   ))}
                 </div>
               )}
-              <button className="small" onClick={() => setSettings(true)}>{COPY.partSettings(part.name)}</button>
             </div>
             <div className="options">
               {part.canBeEmpty && !part.many && (
@@ -654,6 +658,7 @@ export function App() {
                 <button className="small" disabled={!target} onClick={() => { if (target) { painting.remember(target); painting.layer(target).clear(); changed(target); } }}>{COPY.clear}</button>
                 <button className="small" disabled={!option || part.options.length < 2} onClick={deleteOption}>{COPY.remove}</button>
               </div>
+            </div>
             </div>
           </div>
         )}

@@ -56,51 +56,66 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Kits you have open and look the same as before. New things start at "as it was drawn".
 - A step is done when its Godot export matches the app. The other exports either show it or say what they leave out.
 - Rules live in the kit's data, never in a screen, so Pixel Forge and a game can follow the same ones. New panels are files of their own.
+- What the kit stores is written down in `docs/kit-format.md`. Each app keeps fields it does not understand.
+- Names are for people, ids are for games: renaming something never breaks a saved game.
+- Changes to the kit's lists and rules can be undone, as painting can.
 - Code moves, colours and fades what is painted. It never adds drawing: no shadows or marks made by code.
 - One step at a time, each tried before the next.
 
+### Step 0. Groundwork (small)
+- `kit.json` gets a format number, an id beside every name, and the words slot, option and preset.
+- A kit file from a newer app is refused with a message, so an older copy never drops part of it without a word.
+- `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
+- The pupil and its shine become one slot with two layers, in new kits and the starter kit (the owner's choice). A pupil without a shine leaves that layer empty.
+
 ### Step 1. Colour lists
-- The kit has its own lists: skin, hair, eyes, eyeball, pupil, and one for each accessory or clothing slot. Add, change, name, delete.
+- The kit has its own lists: skin, hair, eyes, eyeball, pupil, clothes, accessories. A layer points at the list it uses, and a slot can be given a list of its own.
+- A colour is an id, a name and a colour, as a skin tone is. Characters keep the id, so changing a colour changes everyone who wears it.
+- Add, change, name, delete. Deleting a colour that characters wear says how many and moves them to one you pick. A list's last colour stays.
 - Draw's right panel shows the list for what is being painted. Skin is always one tap away.
 - Eyebrows and beard use the hair list, and match the hair until changed.
-- Build, Random and Compare use the lists. Exports carry the listed colours and nothing else.
-- New kits start with three per list. Older kits keep the colours they were offered and the ones their characters wear.
-- The pupil and its shine become one slot with two layers, in new kits and the starter kit.
-- `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
+- Build, Random and Compare use the lists. Exports carry the listed colours and nothing else, and PNG and Ren'Py say how many pictures they will make.
+- New kits start with three per list. Older kits keep the colours they were offered and the ones their characters wear; opening the same file twice gives the same ids.
+
+### Trial: face sliders (thrown away afterwards)
+- The starter kit with height, spacing and size as bare numbers: every eyelid on every face and skin tone, at the lowest, middle and highest. The same for nose and mouth, and one check in Godot.
+- It answers: whether a moved eyelid's edge shows, how far is too far, and what a slot has to store.
+- Before step 2, because it decides what that panel needs room for.
 
 ### Step 2. The builder in the side panel
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
 - "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
 - The left side keeps only the brush.
-- The panel folds away, so an iPad has room to paint.
-- To settle by trying it: whether the Equipped list is still needed beside it, and whether Build stays as a view of its own.
+- On an upright iPad the panel slides over the canvas and folds to one row: skin, the slot's options, undo.
+- To settle by trying it: whether the Equipped list is still needed or becomes a "worn only" filter, and whether Build stays as a view of its own.
 
 ### Step 3. Test characters
-- Four characters along the bottom that follow every stroke. Random rolls them again, Keep holds one, a tap puts one on the canvas.
-- Saved characters (presets) are picked from there too.
+- Four characters along the bottom that follow every stroke, at first one per skin tone. They take the place of the skin tone cards, so a stroke costs what it does now.
+- Random rolls them again, Keep holds one, a tap puts one on the canvas. Presets are picked from there too.
+- If a stroke can't keep up, the small pictures wait until the pen lifts. The canvas never waits. Measured on the iPad before it is done.
 
-### Step 4. Face sliders
-- Eyes: height, spacing, size. Eyebrows: height, spacing. Nose: height, size. Mouth: height, size. Ears: height, size.
-- The middle of a slider is the face as it was drawn. Its ends are the kit's limits, set by dragging on the face guide, so no slider can leave what looks normal for that style.
-- Everything under the Eyes heading moves as one, the opening with it. Spacing moves the two eyes apart or together, so a slot must know it is a pair.
+### Step 4. Random characters with rules
+- **Odds:** each slot and option can be common, rare or never.
+- **Matches:** eyebrows and beard follow the hair, as now. Two options that must not meet can be ruled out. When rules leave nothing to pick, the slot is left off if it can be, or the newest rule gives way with a warning.
+- **Locks:** keep some things and roll the rest.
+- **A number for each character:** the same number and the same kit give the same character, in the app and in the game. This needs dice of our own in whole numbers, written once for the app and once for Godot (whose own may change), with test numbers both must pass. Each slot rolls by its id, so a new slot or option leaves the other slots alone.
+- When a slot gains an option, some old numbers give another character. A game that must keep a character saves the character, not the number.
+- Each slot can say what a player may do with it: choose at the start, change any time, or never take off again (a scar, a tattoo). The game enforces it.
+
+### Step 5. Face sliders
+- In this order: height of the eyes, eyebrows, nose and mouth; then size; then eye spacing. Ears if they are missed.
+- The middle of a slider is the face as it was drawn. Its limits are kept with the kit's rules, checked on every face shape, and can be set by dragging on the face guide.
+- Everything under the Eyes heading moves as one, the opening with it. Another slot can be told to follow a feature, as glasses follow the eyes.
+- For spacing and size a pair is split at the middle line, each side about its own centre. Something painted across the middle can't use spacing.
 - Eye spacing is only a smidge either way: more looks wrong at once. Its limits start very small.
 - Only moving and scaling. Changing the shape of a jaw would need bending the picture: not in this step.
-- The slot being painted is shown where it was drawn, so a stroke always lands where the pen is.
-- Ageing and freckles have their strength slider already. They join the same list.
-- To find out: how far an eyelid's painted skin can move before its edge shows on the face.
-
-### Step 5. Random characters with rules
-- **Odds:** each slot and option can be common, rare or never.
-- **Sliders:** most characters land near the middle, few near the limits.
-- **Matches:** eyebrows and beard follow the hair, as now. Pairs that must not meet can be ruled out.
-- **Locks:** keep some things and roll the rest.
-- **A number for each character:** the same number and the same kit give the same character, in the app and in the game.
-- Each slot can say what a player may do with it: choose at the start, change any time, or never take off again (a scar, a tattoo).
+- While you draw, the canvas has every slider in the middle, so a stroke always lands where the pen is. The test characters show the sliders.
+- Random characters use them: most land near the middle, few near the limits. Ageing and freckles join the same list.
+- For pixel kits a slider only moves, by whole pixels.
 
 ### Step 6. The game side
-- **Godot:** a ready scene and script beside the pictures: set an option, a colour, a strength or a slider, or make a character from a number. Today the export gives the pictures, ramps, shaders and `kit.json`, and the game's maker writes the rest.
-- **PNG, Ren'Py, Picrew, PSD:** colours are baked in. Sliders and strength would be baked as one character has them.
-- **Spine:** slots, options and places map well to its slots, skins and attachments, and its editor imports a skeleton as JSON. Colours would be baked, since our ramps need our own shader. Needs a trial with the real program before it is promised.
+- **Godot:** a ready scene and script beside the pictures: set an option, a colour, a strength or a slider, make a character from a number, save and load one. The same names for things as Pixel Forge's own Godot script. Today the export gives the pictures, ramps, shaders and `kit.json`, and the game's maker writes the rest.
+- **PNG and Ren'Py:** as drawn, at full strength, sliders in the middle. **Picrew and PSD:** as the character on the canvas has them.
 
 **After these:** "Try it", a view that shows only what a player could change; then the same builder in Pixel Forge, for pixel kits too.
 
@@ -209,6 +224,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 
 **Export**
 - Name tags in the PSD for Meiker and Spine.
+- Spine: slots, options and places fit it well, and its editor imports a skeleton as JSON. Colours would be fixed and the eyes baked per eyelid, since it has neither our ramps nor painted openings, and using it in a game needs a Spine licence. Nothing promised before a trial with the real program.
 - Assembled character PNG and RPG Maker face sheet.
 - Unity and Ren'Py shaders beside the Godot ones.
 - Sprite sheets, once there are animation frames.

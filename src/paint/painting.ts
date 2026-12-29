@@ -5,7 +5,7 @@ import { Surface, mapped } from "./surface";
  * them: a step remembers which layer it changed, and the budget is shared, so many layers never mean many
  * times the memory. No screens or React in here.
  */
-const MAX_STEPS = 20;
+export const MAX_STEPS = 20;
 /** `tied`: undone and redone together with the step under it (a move from one layer to another is two). */
 type Step = { id: string; data: ImageData; tied?: boolean };
 

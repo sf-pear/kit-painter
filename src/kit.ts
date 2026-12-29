@@ -44,6 +44,8 @@ export type Doc = {
   saved: Saved[];
   /** Levels by drawing (its pictureKey), where they aren't as drawn. */
   levels?: Record<string, Levels> | undefined;
+  /** Where image files went when they were imported, by path: dropped again, they update the same drawings. */
+  imports?: Record<string, { optionId: string; layerId: string }> | undefined;
   /** The drawing guide over the canvas, once one has been chosen. */
   guide?: Guide | undefined;
 };
@@ -187,6 +189,7 @@ export function readDoc(v: unknown): Doc | undefined {
     character: character(c),
     compare: typeof v["compare"] === "string" ? v["compare"] : parts[0]!.id,
     levels: isObj(v["levels"]) ? Object.fromEntries(Object.entries(v["levels"]).flatMap(([key, l]) => { const read = readLevels(l); return read ? [[key, read]] : []; })) : undefined,
+    imports: isObj(v["imports"]) ? Object.fromEntries(Object.entries(v["imports"] as Record<string, { optionId: string; layerId: string }>).filter(([, p]) => isObj(p) && typeof p.optionId === "string" && typeof p.layerId === "string")) : undefined,
     guide: readGuide(v["guide"]),
     saved: (Array.isArray(v["saved"]) ? (v["saved"] as Saved[]) : []).filter((s) => isObj(s) && typeof s.id === "string").map((s) => ({ ...character(s), id: s.id, name: String(s.name) })),
   };

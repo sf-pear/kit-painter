@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { GREY, hexRgb, rampCss, rampGradient, rampOf } from "./paint/ramp";
-import { Painting } from "./paint/painting";
+import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
+import { ImportImages, type Import } from "./ImportImages";
+import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
@@ -75,6 +77,8 @@ export function App() {
   /** A picture of the open kit, as it is kept in this browser. */
   const stored = (key: string) => `picture:${kitId.current}:${key}`;
   const [menu, setMenu] = useState(false);
+  /** Images on their way in, and the kit they are guessed against. */
+  const [incoming, setIncoming] = useState<{ files: Incoming[]; doc: Doc }>();
   /** The Materials window: which material it is on, the characters it shows, and whether they are zoomed to it. */
   const [tuning, setTuning] = useState<string>();
   const [lineup, setLineup] = useState<Shown[]>([]);
@@ -772,12 +776,12 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setLoop(null);
-      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined);
+      setStarting(false); setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(false); setOrdering(false); setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
-  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || menu || ordering || !!tuning || !!askWindow;
+  const windowOpen = settings || adding || comparing || starting || sizing || !!creating || menu || ordering || !!tuning || !!incoming || !!askWindow;
   const windowOpenNow = useRef(windowOpen);
   windowOpenNow.current = windowOpen;
 
@@ -881,6 +885,51 @@ export function App() {
     changed(target);
   };
 
+  // ----- many images at once: dropped on the window, or picked from the kit's menu -----
+  const [dropping, setDropping] = useState(false);
+  const imagesPicker = useRef<HTMLInputElement>(null);
+  const folderPicker = useRef<HTMLInputElement>(null);
+  const openImages = async (files: Incoming[]) => {
+    if (files.length) setIncoming({ files, doc: now.current.doc });
+    else await ask.tell(COPY.importNone);
+  };
+  const openImagesNow = useRef(openImages);
+  openImagesNow.current = openImages;
+  useEffect(() => {
+    const isFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+    const over = (e: DragEvent) => { if (!isFiles(e)) return; e.preventDefault(); if (windowOpenNow.current) e.dataTransfer!.dropEffect = "none"; else setDropping(true); };
+    const leave = (e: DragEvent) => { if (!e.relatedTarget) setDropping(false); };
+    const drop = (e: DragEvent) => {
+      if (!isFiles(e)) return;
+      e.preventDefault();
+      setDropping(false);
+      if (!windowOpenNow.current) void droppedFiles(e.dataTransfer!).then((files) => openImagesNow.current(files));
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    return () => { window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); };
+  }, []);
+  /** The images into their places: one undo step for the drawings they take the place of, where there is room for it. */
+  const importImages = async ({ doc: next, files }: Import) => {
+    const undoable = files.filter((f) => painting.has(f.key)).length <= MAX_STEPS;
+    let first = true;
+    const keys: string[] = [];
+    for (const { file, key } of files) {
+      const picture = await createImageBitmap(file).catch(() => undefined);
+      if (!picture) continue;
+      if (undoable && painting.has(key)) { painting.remember(key, !first); first = false; }
+      painting.layer(key).bringIn(picture, picture.width, picture.height);
+      picture.close();
+      keys.push(key);
+    }
+    setDoc(next);
+    setIncoming(undefined);
+    const l = next.parts.flatMap((p) => p.layers).find((x) => x.id === next.layerId);
+    if (l) setTool((t) => ({ ...t, erase: false, shade: baseShade(next, l) }));
+    for (const key of keys) changed(key);
+  };
+
   // ----- skin tones -----
   const recolour = (id: string, colour: string) => setDoc((d) => ({ ...d, tones: d.tones.map((t) => (t.id === id ? { ...t, colour } : t)) }));
   const addTone = () =>
@@ -957,7 +1006,7 @@ export function App() {
         <KitMenu
           space={room} downloadKit={(k) => void downloadKit(k)} kits={kits} currentId={kitId.current} name={doc.name} open={menu} setOpen={setMenu}
           openKit={(id) => void switchKit(id)} deleteKit={(k) => void deleteKit(k)} newKit={() => setCreating("new")} rename={() => void renameKit()}
-          size={() => setSizing(true)} sizeText={COPY.canvasSizeIs(W, H)} importKit={() => kitPicker.current?.click()} exportKit={saveKit} exportGodot={() => void exportForGodot(doc, painting)}
+          size={() => setSizing(true)} sizeText={COPY.canvasSizeIs(W, H)} importKit={() => kitPicker.current?.click()} importImages={() => imagesPicker.current?.click()} importFolder={() => folderPicker.current?.click()} exportKit={saveKit} exportGodot={() => void exportForGodot(doc, painting)}
         />
         <button className="small quiet num" title={COPY.canvasSizeTitle(W, H)} aria-label={COPY.canvasSizeTitle(W, H)} onClick={() => setSizing(true)}>{COPY.canvasSizeIs(W, H)}</button>
         <span className="status">{!ready ? COPY.opening : saving ? COPY.saving : COPY.saved}</span>
@@ -966,6 +1015,8 @@ export function App() {
           {COPY.madeBy} <a href="https://github.com/sf-pear" target="_blank" rel="noreferrer">Sabrina Pereira</a> {COPY.at} <a href="https://tinydevhouse.com" target="_blank" rel="noreferrer">Tiny Dev House</a>
         </span>
         <input ref={kitPicker} type="file" accept=".json,application/json" hidden onChange={(e) => { void openKitFile(e.target.files?.[0]); e.target.value = ""; }} />
+        <input ref={imagesPicker} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = pickedFiles(e.target.files ?? []); e.target.value = ""; void openImages(files); }} />
+        <input ref={folderPicker} type="file" multiple hidden {...{ webkitdirectory: "" }} onChange={(e) => { const files = pickedFiles(e.target.files ?? []); e.target.value = ""; void openImages(files); }} />
         <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void bringIn(e.target.files?.[0]); e.target.value = ""; }} />
       </header>
 
@@ -1292,6 +1343,8 @@ export function App() {
           close={() => setComparing(false)}
         />
       )}
+      {incoming && <ImportImages doc={incoming.doc} files={incoming.files} drawn={(key) => painting.has(key)} ask={ask} done={importImages} close={() => setIncoming(undefined)} />}
+      {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
           doc={doc} setDoc={setDoc} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}

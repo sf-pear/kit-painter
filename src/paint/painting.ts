@@ -77,5 +77,7 @@ export class Painting {
   }
   /** Both give back the slots whose layers changed. */
   undo() { return this.swap(this.past, this.future); }
+  /** Undoes a stroke that was never meant (a palm, a first finger of two): it can't be redone. */
+  takeBack() { const ids = this.undo(); this.future = []; return ids; }
   redo() { return this.swap(this.future, this.past); }
 }

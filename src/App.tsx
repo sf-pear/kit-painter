@@ -37,6 +37,11 @@ import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 const CELL = 192;
 const THUMB = 144;
 
+/**
+ * A touch this wide or tall (CSS px) is a resting palm, not a fingertip: fingertips on an iPad report 40 to 60.
+ * The same limit, and the same rules while a pen is down, as Pixel Forge's canvas.
+ */
+const PALM_PX = 100;
 type Mode = "draw" | "build";
 const NO_ZOOM = { z: 1, x: 0, y: 0 };
 const MAX_ZOOM = 16;
@@ -594,9 +599,34 @@ export function App() {
     const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
   };
+  /** The pen on the canvas, while it is down: every touch is a resting hand then. */
+  const pen = useRef<number | null>(null);
+  useEffect(() => {
+    const lifted = (e: PointerEvent) => { if (e.pointerId === pen.current) pen.current = null; };
+    window.addEventListener("pointerup", lifted);
+    window.addEventListener("pointercancel", lifted);
+    return () => { window.removeEventListener("pointerup", lifted); window.removeEventListener("pointercancel", lifted); };
+  }, []);
+  const isPalm = (e: ReactPointerEvent) => e.pointerType === "touch" && (e.width > PALM_PX || e.height > PALM_PX);
+  /** The stroke under way was never meant: as if it hadn't been. */
+  const dropStroke = () => {
+    const d = drawing.current;
+    drawing.current = null;
+    if (d && !d.begin) { painting.layer(d.id).end(); stepped(painting.takeBack()); }
+    if (looping.current) { looping.current = null; setLoop(null); }
+  };
+  /** What the fingers were doing was a hand coming to rest: taken back, and forgotten until they lift. */
+  const dropTouches = () => {
+    if (!touches.current.size) return;
+    touches.current.clear();
+    pinch.current = pan.current = null;
+    dropStroke();
+  };
   const stageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest("button, input, .zoombar, .guidepanel")) return;
+    if (e.pointerType === "pen") { dropTouches(); pen.current = e.pointerId; }
     if (e.pointerType === "touch") {
+      if (pen.current !== null || isPalm(e)) { e.stopPropagation(); return; }
       touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.current.size !== 2) {
         // The Move tool: one finger moves the view.
@@ -605,9 +635,7 @@ export function App() {
       }
       pan.current = null;
       // A second finger: the first one wasn't drawing after all.
-      const d = drawing.current;
-      if (d) { drawing.current = null; if (!d.begin) { painting.layer(d.id).end(); stepped(painting.undo()); } }
-      looping.current = null; setLoop(null);
+      dropStroke();
       pinch.current = measure();
     } else if (e.button === 1 || space.current || (movingNow.current && e.button === 0)) {
       e.stopPropagation();
@@ -625,6 +653,7 @@ export function App() {
       return;
     }
     if (!touches.current.has(e.pointerId)) return;
+    if (isPalm(e)) { dropTouches(); e.stopPropagation(); return; }
     touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = pinch.current;
     if (!g || touches.current.size < 2) return;
@@ -636,6 +665,8 @@ export function App() {
   };
   const stageUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (pan.current?.pointer === e.pointerId) pan.current = null;
+    // iPadOS cancels a touch it has worked out to be a palm.
+    if (e.type === "pointercancel" && touches.current.has(e.pointerId)) dropTouches();
     touches.current.delete(e.pointerId);
     if (touches.current.size < 2) pinch.current = null;
   };
@@ -712,6 +743,7 @@ export function App() {
     }
     const d = drawing.current;
     if (d?.pointer !== e.pointerId) return;
+    if (e.type === "pointercancel") { dropStroke(); return; }
     drawing.current = null;
     if (d.begin) return;
     painting.layer(d.id).end();

@@ -216,3 +216,7 @@ button.heading.fold { display: flex; justify-content: space-between; width: 100%
 .toolrow { justify-content: flex-start; gap: 6px; }
 .zoombar { justify-content: space-between; }
 .zoombar .num { flex: 1; text-align: center; }
+/* The zoom bar rides on the canvas, in the middle of its top edge. */
+.zoombar.onstage { position: absolute; top: 10px; left: 50%; right: auto; bottom: auto; transform: translateX(-50%); padding: 4px 6px; border: 1px solid #34343b; border-radius: 8px; background: #232328e6; gap: 4px; }
+.zoombar.onstage .num { flex: none; min-width: 46px; }
+.zoombar.onstage input[type="range"] { flex: none; width: 120px; }

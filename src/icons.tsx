@@ -14,3 +14,4 @@ export const GridIcon = () => icon(<><rect width="7" height="7" x="3" y="3" rx="
 export const ClearIcon = () => icon(<><path d="M3 6h18" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><path d="M10 11v6" /><path d="M14 11v6" /></>);
 export const FoldAwayIcon = () => icon(<><path d="m6 17 5-5-5-5" /><path d="m13 17 5-5-5-5" /></>);
 export const FoldOutIcon = () => icon(<><path d="m11 17-5-5 5-5" /><path d="m18 17-5-5 5-5" /></>);
+export const DiceIcon = () => icon(<><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M16 8h.01" /><path d="M8 8h.01" /><path d="M8 16h.01" /><path d="M16 16h.01" /><path d="M12 12h.01" /></>);

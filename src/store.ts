@@ -1,0 +1,35 @@
+/** What is kept in this browser (IndexedDB): the tones and choices as one record, the painting as a PNG. */
+const DB = "kit-painter";
+const STORE = "kv";
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((done, fail) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => done(req.result);
+    req.onerror = () => fail(req.error);
+  });
+}
+
+export async function read<T>(key: string): Promise<T | undefined> {
+  try {
+    const db = await open();
+    return await new Promise((done, fail) => {
+      const req = db.transaction(STORE).objectStore(STORE).get(key);
+      req.onsuccess = () => done(req.result as T | undefined);
+      req.onerror = () => fail(req.error);
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+export async function write(key: string, value: unknown): Promise<void> {
+  const db = await open();
+  await new Promise<void>((done, fail) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(value, key);
+    tx.oncomplete = () => done();
+    tx.onerror = () => fail(tx.error);
+  });
+}

@@ -105,14 +105,18 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
 - The left side keeps the brush, and the grey picture of what is being drawn (the owner wants it there, big).
 - The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.
-- Three sections, each with its own bar: skin tones, what the chosen slot can wear, and the slots as a list of layers, as in Photoshop: an eye, a small picture and a name a line, a slot's layers under it. "Show only this" follows it to the next slot. A slot that sinks into the skin, such as tattoos, shows on the bare face and body.
-- The skin tone pictures are small at first; an arrow makes them big, to see a stroke in every tone.
+- Two sections, each with its own bar: what the chosen slot can wear, and the slots as a list of layers, as in Photoshop: an eye, a small picture and a name a line, a slot's layers under it. "Show only this" follows it to the next slot.
 - The Equipped list became a "Worn only" button. To settle by trying it: whether that is enough, and whether Build stays as a view of its own (only it has Save picture, the character's name and the kept characters).
 
-### Step 3. Test characters
-- Four characters along the bottom that follow every stroke, at first one per skin tone. They take the place of the skin tone cards, so a stroke costs what it does now.
-- Random rolls them again, Keep holds one, a tap puts one on the canvas. Presets are picked from there too.
-- If a stroke can't keep up, the small pictures wait until the pen lifts. The canvas never waits. Measured on the iPad before it is done.
+### Step 3. Test characters (built, being tried)
+- The rule: **what is being drawn stays, everything around it can change.**
+- Four people under the canvas, one per skin tone at first, as different as the kit allows. All wear the option being drawn and follow every stroke. They took the place of the skin tone cards; skin is an ordinary colour choice of the slots painted in it.
+- The character on the canvas is one of the four. A tap puts another there, and what is changed on the canvas stays with that person.
+- Random rolls the others, not the pinned ones nor the one on the canvas. The dice on the canvas changes that one around the slot being drawn.
+- Compare has a different person on each row and the options across. A beard is left off while faces are looked at.
+- One switch under the canvas: whole character, all under the slot's heading (Only Eyes), or only the slot (S). The base (face, body, ears) always stays under it. Beside it Colour or Grey (C).
+- The people are kept with the kit (`cast`).
+- Still to do: presets picked from there; measured on the iPad.
 
 ### Step 4. Random characters with rules
 - **Odds:** each slot and option can be common, rare or never.

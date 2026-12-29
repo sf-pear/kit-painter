@@ -4,6 +4,10 @@ import { compareColour, comparedAxis, type Character, type Doc } from "./kit";
 import { axesOf } from "./lists";
 import { axisName } from "./ColourLists";
 import { COPY } from "./copy";
+import { DiceIcon } from "./icons";
+
+/** One thing changed, on whoever a row is. */
+type Column = { key: string; name: string; colour?: string; of: (c: Character) => Character };
 
 /** What every picture of the comparison shows: the point in its middle (0–1 of the drawing) and how far zoomed in. */
 export type View = { x: number; y: number; z: number };
@@ -16,17 +20,21 @@ export function clampView(v: View): View {
 export const cropOfView = (v: View): Crop => [v.x - 0.5 / v.z, v.y - 0.5 / v.z, 1 / v.z, 1 / v.z];
 
 /**
- * The comparison, in a window of its own: the character across what Compare says (a part's options, hair or eye
- * colours), on every skin tone. All the pictures share one view: zooming or dragging one moves them all.
+ * The comparison, in a window of its own: what Compare says (a part's options, hair or eye colours) across, and a
+ * different test character on every row. All the pictures share one view: zooming or dragging one moves them all.
  */
-export function Compare({ doc, columns, view, setView, setCompare, wear, small, ratio, focus, close }: {
+export function Compare({ doc, columns, people, view, setView, setCompare, wear, roll, small, ratio, focus, close }: {
   doc: Doc;
-  columns: { key: string; name: string; colour?: string; character: Character }[];
+  columns: Column[];
+  /** How many test characters there are: a row each. */
+  people: number;
   view: View;
   setView: Dispatch<SetStateAction<View>>;
   setCompare: (compare: string) => void;
-  /** Puts a picture's combination on the canvas. */
-  wear: (c: Character) => void;
+  /** Puts a picture's person and combination on the canvas. */
+  wear: (person: number, column: Column) => void;
+  /** Other people. */
+  roll: () => void;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   /** The canvas's width over its height: every picture has its shape. */
   ratio: number;
@@ -75,9 +83,9 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
     if (d?.pointer !== e.pointerId) return;
     drag.current = null;
     if (d.moved || !d.cell) return;
-    const [key, toneId] = d.cell.split("|");
+    const [key, person] = d.cell.split("|");
     const column = columns.find((c) => c.key === key);
-    if (column && toneId) wear({ ...column.character, toneId });
+    if (column && person) wear(Number(person), column);
   };
 
   return (
@@ -89,6 +97,7 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
             {doc.parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             <optgroup label={COPY.colours}>{axesOf(doc).filter((a) => a !== "skin").map((a) => <option key={a} value={compareColour(a)}>{axisName(doc, a)}</option>)}</optgroup>
           </select>
+          <button className="small withicon" title={COPY.rollPeople} onClick={roll}><DiceIcon /><span>{COPY.random}</span></button>
           <span className="gap" />
           <button className="small" disabled={view.z === 1} onClick={() => setView(WHOLE)}>{COPY.wholeCharacter}</button>
           <button className="small" onClick={focus}>{COPY.zoomTo(axis === "hair" ? COPY.hair : axis === "eyes" ? COPY.eyes : axis ? axisName(doc, axis) : doc.parts.find((p) => p.id === doc.compare)?.name ?? "")}</button>
@@ -96,14 +105,14 @@ export function Compare({ doc, columns, view, setView, setCompare, wear, small, 
           <span className="num">{Math.round(view.z * 100)}%</span>
           <button className="small" onClick={close}>{COPY.done}</button>
         </div>
-        <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${(columns.length * ratio) / doc.tones.length})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        <div className="comparegrid" ref={grid} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(96px, 1fr))`, maxWidth: `calc((100vh - 150px) * ${(columns.length * ratio) / people})` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
           {columns.map((c) => (
             <div key={c.key} className="colname">{c.colour && <i style={{ background: c.colour }} />}<span>{c.name}</span></div>
           ))}
-          {doc.tones.map((t) =>
+          {Array.from({ length: people }, (_, i) =>
             columns.map((c) => (
-              <button key={`${c.key}:${t.id}`} className="cell" data-cell={`${c.key}|${t.id}`} aria-label={`${c.name || c.key} · ${t.name}`}>
-                <canvas width={320} height={Math.max(1, Math.round(320 / ratio))} ref={small(`cell:${c.key}:${t.id}`)} />
+              <button key={`${c.key}:${i}`} className="cell" data-cell={`${c.key}|${i}`} aria-label={`${c.name || c.key} · ${COPY.person(i + 1)}`}>
+                <canvas width={320} height={Math.max(1, Math.round(320 / ratio))} ref={small(`cell:${c.key}:${i}`)} />
               </button>
             )),
           )}

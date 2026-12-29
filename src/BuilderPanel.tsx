@@ -1,14 +1,12 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { groupsOf, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
-import { SKIN, axesOf, colourOf } from "./lists";
-import type { ColourActions } from "./ColourLists";
+import { axesOf } from "./lists";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GridIcon, GuideIcon, LayersIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GuideIcon, LayersIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { useHold } from "./useHold";
 
 export type BuilderActions = {
   fold: () => void;
-  compare: () => void;
   layerOrder: () => void;
   addSlot: () => void;
   /** Goes to a slot, to draw on it; on one of its layers, or the front one. */
@@ -18,8 +16,6 @@ export type BuilderActions = {
   hide: (ids: string[]) => void;
   /** Shows only this slot, or all of them again. */
   only: (p: Part) => void;
-  /** What the canvas shows: everything, the chosen slot, or all under its heading. */
-  show: (what: false | "slot" | "group") => void;
   tap: (o: Option) => void;
   takeOff: () => void;
   newOption: () => void;
@@ -28,12 +24,12 @@ export type BuilderActions = {
   clear: () => void;
   remove: () => void;
   strength: (v: number) => void;
-  menu: (e: MouseEvent, kind: "option" | "part" | "tone", choose: () => void) => void;
+  menu: (e: MouseEvent, kind: "option" | "part", choose: () => void) => void;
   chooseOption: (o: Option) => void;
 };
 
-/** Draw's right side, in three sections: the skin tones, what the chosen slot can wear, and the slots as a list of layers. */
-export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, bigTones, setBigTones, folded, foldGroup, unseen, showing, reference, canDraw, small, thumb, card, colours, colourPick, slider, act }: {
+/** Draw's right side, in two sections: what the chosen slot can wear, and the slots as a list of layers. */
+export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, folded, foldGroup, unseen, reference, canDraw, small, thumb, colourPick, slider, act }: {
   doc: Doc;
   part: Part;
   layer: Layer;
@@ -44,34 +40,27 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   setOpen: (open: boolean) => void;
   wornOnly: boolean;
   setWornOnly: (on: boolean) => void;
-  /** The skin tones' pictures: big, to see a stroke in every tone, or small, to give the slots the room. */
-  bigTones: boolean;
-  setBigTones: (big: boolean) => void;
   /** The headings folded away. */
   folded: ReadonlySet<string>;
   foldGroup: (name: string) => void;
   /** The slots and layers that don't show on the canvas just now. */
   unseen: ReadonlySet<string>;
-  /** What the canvas shows, as `act.show` sets it; nothing when slots are hidden one by one. */
-  showing: false | "slot" | "group" | undefined;
   /** The option used as a guide. */
   reference: string | undefined;
   canDraw: boolean;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
-  /** Sizes of the little pictures: an option's square, and a whole character. */
+  /** The size of an option's little picture. */
   thumb: number;
-  card: { width: number; height: number };
-  colours: ColourActions;
   colourPick: (axis: string, title?: string, beside?: ReactNode) => ReactNode;
   slider: (name: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => ReactNode;
   act: BuilderActions;
 }) {
-  const c = doc.character, worn = wornOf(c, part), skin = colourOf(doc, c, SKIN).id;
+  const c = doc.character, worn = wornOf(c, part);
   const hold = useHold((id) => { const p = doc.parts.find((x) => x.id === id || x.layers.some((l) => l.id === id)); if (p) act.only(p); });
 
   // The row being drawn on stays in sight.
   const row = useRef<HTMLDivElement>(null);
-  useEffect(() => { void row.current?.scrollIntoView({ block: "nearest" }); }, [part.id, layer.id, open, bigTones]);
+  useEffect(() => { void row.current?.scrollIntoView({ block: "nearest" }); }, [part.id, layer.id, open]);
 
   const tool = (name: string, icon: ReactNode, run: () => void, more: { disabled?: boolean; on?: boolean; about?: string | undefined } = {}) => (
     <button className="bare" title={more.about ?? name} aria-label={name} disabled={more.disabled} aria-pressed={more.on} onClick={run}>{icon}</button>
@@ -115,34 +104,16 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
 
   return (
     <aside className="side builder">
-      <section className="panelpart">
-        <header className="partbar">
-          <button className="barname" aria-expanded={bigTones} title={bigTones ? COPY.smallTones : COPY.bigTones} onClick={() => setBigTones(!bigTones)}>{bigTones ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{COPY.tones}</span></button>
-          <button className="bare" title={COPY.addTone} aria-label={COPY.addTone} onClick={(e) => colours.add(SKIN, e.currentTarget.getBoundingClientRect())}><PlusIcon /></button>
-          {tool(COPY.openCompare, <GridIcon />, act.compare)}
-          {tool(COPY.foldPanel, <FoldAwayIcon />, act.fold)}
-        </header>
-        <div className={bigTones ? "tonecards big" : "tonecards"}>
-          {doc.tones.map((t) => (
-            <div className="tonecard" key={t.id}>
-              <button className="option" aria-pressed={t.id === skin} onClick={() => colours.pick(SKIN, t.id)} onContextMenu={(e) => act.menu(e, "tone", () => colours.pick(SKIN, t.id))}>
-                <canvas {...card} ref={small(`tone:${t.id}`)} /><span>{t.name}</span>
-              </button>
-              <button className="dot" style={{ background: t.colour }} title={COPY.editColour(t.name)} aria-label={COPY.editColour(t.name)} onClick={(e) => colours.edit(SKIN, t.id, e.currentTarget.getBoundingClientRect())} />
-            </div>
-          ))}
-        </div>
-      </section>
-
       <section className="panelpart wears">
         <header className="partbar">
           <button className="barname" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{part.name}</span></button>
           <span className="barabout">{option?.name ?? COPY.none}</span>
+          {tool(COPY.foldPanel, <FoldAwayIcon />, act.fold)}
         </header>
         {open && (
           <>
             <div className="partbody">
-              {axesOf(doc, part).filter((a) => a !== SKIN).map((a) => colourPick(a))}
+              {axesOf(doc, part).map((a) => colourPick(a))}
               {part.fades && slider(COPY.partStrength, Math.round((c.fades?.[part.id] ?? 1) * 100), 0, 100, (v) => act.strength(v / 100), `${Math.round((c.fades?.[part.id] ?? 1) * 100)}%`)}
               <div className="tiles">
                 {part.canBeEmpty && !part.many && (
@@ -154,6 +125,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
                     {reference === o.id && <span className="reftag">{COPY.reference}</span>}
                   </button>
                 ))}
+                <button className="option add" onClick={act.newOption}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
               </div>
             </div>
             <footer className="parttools">
@@ -161,7 +133,6 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
               {tool(COPY.rename, <RenameIcon />, act.rename, { disabled: !option, about: option && COPY.renameIt(option.name) })}
               {tool(COPY.clearLayerShort, <EraserIcon />, act.clear, { disabled: !canDraw })}
               <span className="gap" />
-              {tool(COPY.newOne(oneOf(part)), <PlusIcon />, act.newOption)}
               {tool(COPY.remove, <TrashIcon />, act.remove, { disabled: !option || part.options.length < 2, about: option && COPY.deleteIt(option.name) })}
             </footer>
           </>
@@ -193,11 +164,6 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
           })}
         </div>
         <footer className="parttools">
-          <div className="pill showing" role="group" aria-label={COPY.showOnCanvas}>
-            <button className="small" aria-pressed={showing === "slot"} disabled={!worn.length} title={COPY.onlyShown(part.name)} onClick={() => act.show("slot")}>{COPY.onlyThis}</button>
-            {part.group?.trim() && <button className="small" aria-pressed={showing === "group"} title={COPY.onlyShown(part.group.trim())} onClick={() => act.show("group")}>{COPY.onlyShown(part.group.trim())}</button>}
-            <button className="small" aria-pressed={showing === false} onClick={() => act.show(false)}>{COPY.showEverything}</button>
-          </div>
           <span className="gap" />
           {tool(COPY.partSettings(part.name), <GearIcon />, act.settings)}
           {tool(COPY.layerOrder, <LayersIcon />, act.layerOrder)}

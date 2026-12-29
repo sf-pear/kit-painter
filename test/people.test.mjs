@@ -1,0 +1,57 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { after, before, test } from "node:test";
+import { createServer } from "vite";
+
+let server, kit, people, doc;
+before(async () => {
+  server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
+  kit = await server.ssrLoadModule("/src/kit.ts");
+  people = await server.ssrLoadModule("/src/people.ts");
+  doc = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
+});
+after(() => server.close());
+const slot = (name) => doc.parts.find((p) => p.name === name);
+const withCast = () => ({ ...doc, cast: people.rolled(doc) });
+
+test("four test characters, each with a skin tone and a hair colour of their own", () => {
+  for (let i = 0; i < 20; i++) {
+    const { people: all } = people.castOf(withCast());
+    assert.equal(all.length, 4);
+    assert.equal(new Set(all.map((p) => p.character.toneId)).size, 4);
+    assert.equal(new Set(all.map((p) => p.character.hair)).size, 4);
+    assert.equal(new Set(all.map((p) => kit.pickOf(p.character, slot("Eyebrows")).id)).size, 4);
+  }
+});
+test("all of them wear what is drawn, and other people keep it", () => {
+  const lids = slot("Eyelids"), option = lids.options[3], d = withCast();
+  for (const p of people.castOf(d).people) assert.equal(kit.pickOf(people.wearing(d, p.character, lids, option), lids).id, option.id);
+  const c = { ...d, character: kit.withPick(d.character, lids.id, option.id) };
+  for (let i = 0; i < 20; i++) {
+    const next = people.around(c, lids);
+    assert.equal(kit.pickOf(next, lids).id, option.id);
+    assert.equal(next.toneId, c.character.toneId);
+  }
+  const hair = slot("Hair");
+  for (let i = 0; i < 20; i++) assert.equal(people.around(c, hair).hair, c.character.hair, "the drawn hair keeps its colour");
+});
+test("Random leaves the kept ones and the one on the canvas", () => {
+  const d = people.withKept(withCast(), 2), was = people.castOf(d).people, now = people.rolled(d).people;
+  assert.deepEqual([now[0], now[2]], [was[0], was[2]]);
+  assert.notDeepEqual([now[1], now[3]], [was[1], was[3]]);
+});
+test("a person tapped comes to the canvas, and who was there goes back as they were changed", () => {
+  const lids = slot("Eyelids"), d = withCast(), changed = { ...d, character: { ...d.character, name: "Ada" } };
+  const on2 = people.withPerson(changed, 2, lids, lids.options[1]);
+  assert.equal(kit.pickOf(on2.character, lids).id, lids.options[1].id);
+  assert.equal(people.castOf(on2).people[0].character.name, "Ada");
+  assert.equal(people.withPerson(on2, 0, lids, lids.options[1]).character.name, "Ada");
+});
+test("a beard is left off a face being looked at; the people are kept with the kit", () => {
+  const face = slot("Face"), beard = slot("Facial hair"), c = kit.withPick(doc.character, beard.id, beard.options[0].id);
+  assert.equal(kit.pickOf(people.uncovered(doc, c, face), beard), undefined);
+  assert.ok(kit.pickOf(people.uncovered(doc, c, slot("Mouth")), beard));
+  const d = withCast(), back = kit.readDoc(JSON.parse(JSON.stringify(d)));
+  assert.deepEqual(JSON.parse(JSON.stringify(back.cast)), JSON.parse(JSON.stringify(d.cast)));
+  assert.equal(kit.readDoc({ ...d, cast: { people: "no", on: 9 } }).cast, undefined);
+});

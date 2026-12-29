@@ -28,6 +28,7 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `stack` | every layer's id, back to front |
 | `character` | the character on the canvas |
 | `saved` | presets: a character with an `id` and a `name` |
+| `cast` | the test characters: `people` (each a `character`, and `kept`), and `on`, which of them is on the canvas; for that one `character` above counts. Only for the app, a game ignores it |
 | `levels` | Levels by drawing, `<option id>:<layer id>` |
 | `imports` | which drawing an image file went to, by path |
 | `partId`, `layerId`, `compare`, `guide` | where the person was, and the drawing guide |

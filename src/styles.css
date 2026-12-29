@@ -465,13 +465,6 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .partbody { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 12px; overflow-y: auto; }
 .partbody .tiles { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
 .parttools { display: flex; flex: none; align-items: center; gap: 2px; height: 38px; padding: 0 8px; background: #28282e; border-top: 1px solid #17171a; }
-.builder .tonecards { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); gap: 6px; max-height: 176px; padding: 10px 12px; overflow: hidden auto; }
-.builder .tonecards.big { grid-template-columns: 1fr 1fr; max-height: 380px; }
-.builder .tonecards .option { min-width: 0; padding: 3px; }
-.builder .tonecard { min-width: 0; }
-.builder .tonecard .dot { top: 5px; right: 5px; width: 20px; height: 20px; overflow: visible; }
-/* The ball is small on a small card: the room round it takes the tap too. */
-.builder .tonecard .dot::after { content: ""; position: absolute; inset: -8px; }
 .wears { flex: 0 1 auto; max-height: 48%; }
 .slotspart { flex: 1 1 0; min-height: 180px; border-bottom: 0; }
 .layerlist { flex: 1; min-height: 0; overflow-y: auto; background: #1f1f24; }
@@ -501,16 +494,28 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .nowdrawing { margin-top: auto; }
 .nowdrawing .grey { width: auto; max-width: 100%; max-height: 300px; aspect-ratio: var(--ar, 1); align-self: center; }
 .nowdrawing .pair .small { padding: 0; }
-/* On the canvas while slots are hidden: what shows, and the way back. */
-.seen { top: auto; right: auto; bottom: 10px; left: 10px; display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 10px; border: 1px solid #34343b; border-radius: 8px; }
+/* Under the canvas, clear of the drawing: what shows, and in colour or grey. */
+.seeing { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 0 10px 8px; }
+.seeing .pill button { height: 32px; }
+/* The test characters, under the canvas. */
+.people { display: flex; flex: none; align-items: center; justify-content: center; gap: 8px; padding: 8px 10px; border-top: 1px solid #34343b; background: #232328; }
+.person { position: relative; flex: 0 1 128px; min-width: 0; }
+.person .face { display: block; width: 100%; height: auto; padding: 0; overflow: hidden; border: 2px solid transparent; }
+.person .face[aria-pressed="true"] { border-color: #8fa5dc; }
+.person canvas { display: block; width: 100%; height: auto; aspect-ratio: var(--ar, 1); background: #2f2a36; }
+.person .pin { position: absolute; top: 4px; right: 4px; width: 32px; height: 32px; border-radius: 6px; background: #232328b0; }
+.person .pin[aria-pressed="true"] { color: #fff; background: #4a5672; }
+.peopletools { display: flex; flex: none; flex-direction: column; gap: 6px; }
+.peopletools .small { justify-content: flex-start; }
 /* Narrow and upright screens keep the panel along the bottom, scrolling as one. */
 @media (max-width: 900px) {
   .app.draw, .app.draw.narrow { grid-template-columns: minmax(0, 1fr); }
   .builder { overflow-y: auto; }
   .wears, .slotspart { flex: none; max-height: none; }
   .layerlist, .partbody { overflow: visible; }
-  .builder .tonecards { max-height: none; }
-  .side.strip { flex-direction: row; padding: 8px 10px; overflow-x: auto; }
+  .person { flex-basis: 84px; }
+  .app.draw .side { max-height: 26vh; }
+    .side.strip { flex-direction: row; padding: 8px 10px; overflow-x: auto; }
 }
 /* Beside the open panel on a small iPad, the zoom bar keeps clear of the buttons in the corner. */
 @media (min-width: 901px) and (max-width: 1100px) { .zoombar.onstage input[type="range"] { width: 56px; } }

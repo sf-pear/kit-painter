@@ -3,7 +3,8 @@ import { isBlend, type Blend } from "./paint/blend";
 import type { MappedLayer } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
-import { axesOf, clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, materialOf, readLists, startLists, withColour, withList, type ColourList } from "./lists";
+import type { Cast } from "./people";
+import { axesOf, axisOf, clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, materialOf, readLists, startLists, withColour, withList, type ColourList } from "./lists";
 
 export { hasOwnColour, materialOf } from "./lists";
 
@@ -34,7 +35,7 @@ export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v[
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "name", "colours", "toneId", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "stack", "partId", "layerId", "character", "compare", "levels", "imports", "guide", "saved"];
+const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "stack", "partId", "layerId", "character", "compare", "levels", "imports", "guide", "saved", "cast"];
 export type Doc = {
   format: typeof FORMAT;
   /** What the kit is called; empty until it has a name. */
@@ -55,6 +56,8 @@ export type Doc = {
   layerId: string;
   /** The character on the canvas. */
   character: Character;
+  /** The test characters shown while drawing; absent until they are first rolled. */
+  cast?: Cast | undefined;
   compare: Compare;
   /** Characters kept in Build. */
   saved: Saved[];
@@ -213,6 +216,8 @@ export function readDoc(v: unknown): Doc | undefined {
     colours: isObj(x.colours) ? (x.colours as Record<string, string>) : undefined,
     toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
   });
+  const cast = isObj(v["cast"]) ? (v["cast"] as Cast) : undefined;
+  const people = (Array.isArray(cast?.people) ? cast.people : []).filter((p) => isObj(p) && isObj(p.character)).map((p) => ({ character: character(p.character), ...(p.kept ? { kept: true as const } : {}) }));
   return {
     ...others(v, DOC_FIELDS),
     format: FORMAT,
@@ -227,6 +232,7 @@ export function readDoc(v: unknown): Doc | undefined {
     partId: part.id,
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
     character: character(c),
+    ...(cast && people[cast.on] ? { cast: { people, on: cast.on } } : {}),
     compare: typeof v["compare"] === "string" ? v["compare"] : parts[0]!.id,
     levels: isObj(v["levels"]) ? Object.fromEntries(Object.entries(v["levels"]).flatMap(([key, l]) => { const read = readLevels(l); return read ? [[key, read]] : []; })) : undefined,
     imports: isObj(v["imports"]) ? Object.fromEntries(Object.entries(v["imports"] as Record<string, { optionId: string; layerId: string }>).filter(([, p]) => isObj(p) && typeof p.optionId === "string" && typeof p.layerId === "string")) : undefined,
@@ -274,13 +280,12 @@ export function clipOf(doc: Doc, c: Character, layer: Layer): string | undefined
   const by = openingOf(doc, layer), worn = by && pickOf(c, by.part);
   return by && worn ? pictureKey(worn, by.layer) : undefined;
 }
-/** The slots "Show only this" leaves showing: the one asked for (`group`: with all under its heading) and, for one that sinks into the skin (a tattoo, freckles), the bare face and body it sits on. */
+/** Whether a slot is the bare base the others lie on: the face, the body, the ears. */
+export const isBase = (doc: Doc, p: Part): boolean => !p.many && p.layers.every((l) => !l.mask && materialOf(doc, l).id === "skin");
+/** The slots "Show only this" leaves showing: the one asked for (`group`: with all under its heading), on the base. */
 export function shownAlone(doc: Doc, id: string, group = false): ReadonlySet<string> {
   const heading = group ? doc.parts.find((p) => p.id === id)?.group?.trim() : undefined;
-  const mats = (p: Part) => p.layers.filter((l) => !l.mask).map((l) => materialOf(doc, l));
-  const sinks = doc.parts.some((p) => p.id === id && mats(p).some((m) => blendOf(m) !== "normal"));
-  const bare = (p: Part) => !p.many && !p.layers.some((l) => l.mask) && mats(p).every((m) => m.id === "skin");
-  return new Set(doc.parts.filter((p) => p.id === id || (heading && p.group?.trim() === heading) || (sinks && bare(p))).map((p) => p.id));
+  return new Set(doc.parts.filter((p) => p.id === id || (heading && p.group?.trim() === heading) || isBase(doc, p)).map((p) => p.id));
 }
 /** Parts as they are listed: the ones under one heading together, where the first of them is. */
 export function groupsOf(parts: readonly Part[]): { name: string | undefined; parts: Part[] }[] {
@@ -318,13 +323,17 @@ export function withLevels(doc: Doc, key: string, levels: Levels | undefined): D
   return { ...doc, levels: levels ? { ...rest, [key]: levels } : rest };
 }
 
-/** The grid's columns: the character with one thing changed per column. */
-export function columnsOf(doc: Doc): { key: string; name: string; /** What it is a column of, when that is a colour. */ colour?: string; character: Character }[] {
-  const c = doc.character;
+/** The comparison's columns: one thing changed per column, on whoever a row is (`of`). */
+export function columnsOf(doc: Doc): { key: string; name: string; /** What it is a column of, when that is a colour. */ colour?: string; of: (c: Character) => Character }[] {
   const axis = comparedAxis(doc);
-  if (axis) return listFor(doc, axis).colours.map(({ id, name, colour }) => ({ key: id, name, colour, character: withColour(c, axis, id) }));
+  if (axis) {
+    // A colour needs something to be seen on: who wears nothing of it gets what the canvas has, or the first there is.
+    const having = doc.parts.filter((p) => p.layers.some((l) => axisOf(doc, l) === axis)), first = having[0];
+    const dressed = (c: Character) => (!first || having.some((p) => wornOf(c, p).length) ? c : wearingOnly(c, first, (pickOf(doc.character, first) ?? first.options[0]!).id));
+    return listFor(doc, axis).colours.map(({ id, name, colour }) => ({ key: id, name, colour, of: (c) => withColour(dressed(c), axis, id) }));
+  }
   const part = doc.parts.find((p) => p.id === doc.compare) ?? doc.parts[0]!;
-  return part.options.map((o) => ({ key: o.id, name: o.name, character: wearingOnly(c, part, o.id) }));
+  return part.options.map((o) => ({ key: o.id, name: o.name, of: (c) => wearingOnly(c, part, o.id) }));
 }
 
 const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;

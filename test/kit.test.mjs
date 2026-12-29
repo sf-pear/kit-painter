@@ -96,12 +96,13 @@ test("a kept layer's blend and opacity are shown and stored", () => {
   assert.deepEqual(shown(with_({ blend: "nonsense", opacity: 7 })), ["normal", 1]);
 });
 
-test("Show only this: a tattoo keeps the bare face and body under it, a hairstyle shows alone", () => {
+test("Show only this: the bare face, body and ears stay under it", () => {
   const doc = kit.newKit(768, 768, kit.USUAL_PARTS.map((u) => u.name));
   const shown = (name) => doc.parts.filter((p) => kit.shownAlone(doc, doc.parts.find((x) => x.name === name).id).has(p.id)).map((p) => p.name).sort();
   assert.deepEqual(shown("Tattoos"), ["Body", "Ears", "Face", "Tattoos"]);
-  assert.deepEqual(shown("Hair"), ["Hair"]);
+  assert.deepEqual(shown("Hair"), ["Body", "Ears", "Face", "Hair"]);
+  assert.deepEqual(shown("Face"), ["Body", "Ears", "Face"]);
   const eyes = doc.parts.filter((p) => p.group === "Eyes").map((p) => p.id);
   assert.ok(eyes.length > 1);
-  assert.deepEqual([...kit.shownAlone(doc, eyes[0], true)], eyes, "with the rest under its heading");
+  assert.deepEqual([...kit.shownAlone(doc, eyes[0], true)].filter((id) => !kit.isBase(doc, doc.parts.find((p) => p.id === id))), eyes, "with the rest under its heading");
 });

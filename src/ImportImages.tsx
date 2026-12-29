@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { rampOf, type Colours } from "./paint/ramp";
 import { Surface } from "./paint/surface";
 import { fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
-import { USUAL_PARTS, materialOf, ownColourOf, pictureKey, skinOf, toggled, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
+import { USUAL_PARTS, coloursOf, materialOf, ownColourOf, pictureKey, skinOf, toggled, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
 import { guessAll, partOfPlace, placeKey, pruned, remembered, settle, withOption, withPart, type Incoming, type Place } from "./import-names";
 import type { Ask } from "./Ask";
 import { LevelsPanel } from "./LevelsPanel";
@@ -79,7 +79,7 @@ export function ImportImages({ doc, files, drawn, ask, done, close }: {
   }, [doc, files]);
 
   const c = draft.character;
-  const colours: Colours = useMemo(() => ({ skin: skinOf(draft, c), hair: c.hair, eyes: c.eyes, brows: c.brows }), [draft, c]);
+  const colours: Colours = useMemo(() => coloursOf(c, skinOf(draft, c)), [draft, c]);
   const rampFor = (item: Item) => {
     const layer = item.place && partOfPlace(draft, item.place)?.layers.find((l) => l.id === item.place!.layerId);
     // Not placed yet: grey, through the ink's straight black to white.

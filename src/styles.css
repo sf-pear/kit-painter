@@ -487,3 +487,9 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 /* The brush's outline: white in black, so it shows on any colour, and as thin at any zoom. */
 .brushring { display: none; position: absolute; box-sizing: border-box; aspect-ratio: 1; transform: translate(-50%, -50%); border: calc(1px / var(--z)) solid #fff; border-radius: 50%; box-shadow: 0 0 0 calc(1px / var(--z)) rgb(0 0 0 / 0.7), inset 0 0 0 calc(1px / var(--z)) rgb(0 0 0 / 0.35); pointer-events: none; }
 .heading .tip { height: 28px; font-size: 13px; letter-spacing: 0; text-transform: none; }
+
+/* Categories under one heading. */
+.catgroup, .buildgroup { display: flex; flex: none; flex-direction: column; gap: 4px; }
+.buildgroup { gap: 12px; }
+.catgroup > button, .buildgroup > button { display: flex; align-items: center; justify-content: space-between; }
+.catlist { display: flex; flex-direction: column; gap: 4px; margin-left: 6px; padding-left: 6px; border-left: 1px solid #3d3d45; }

@@ -11,7 +11,7 @@ import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import {
-  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, OWN_COLOURS, START, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  COMPARE_EYES, COMPARE_HAIR, EYE_COLOURS, HAIR_COLOURS, START, clipOf, coloursOf, groupsOf, paletteOf, ownColourOf, hasOwnColour, materialOf, columnsOf, greyOf, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   oneOf, randomCharacter, readDoc, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -77,6 +77,8 @@ export function download(blob: Blob, name: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+
+const flipped = (set: ReadonlySet<string>, one: string): ReadonlySet<string> => { const next = new Set(set); if (!next.delete(one)) next.add(one); return next; };
 
 export function App() {
   const [painting] = useState(() => new Painting(START.width, START.height));
@@ -171,6 +173,9 @@ export function App() {
   defaultGuideNow.current = defaultGuide;
   const deletePreset = async (p: GuidePreset) => { if (await ask.confirm(COPY.guideDeletePreset(p.name), COPY.remove)) setPresets((list) => list.filter((x) => x.id !== p.id)); };
   const [tonesOpen, setTonesOpen] = useState(true);
+  /** The headings of categories that are open in the list under the canvas, and folded away in Build. */
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(new Set());
+  const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(new Set());
   /** Asking what a new option starts from. */
   const [starting, setStarting] = useState(false);
   /** The canvas as the plain grey that is really painted, instead of through the colour ramps. */
@@ -202,7 +207,7 @@ export function App() {
   const tone = doc.tones.find((t) => t.id === character.toneId) ?? doc.tones[0]!;
   const material = materialOf(doc, layer);
   const levels = target ? doc.levels?.[target] : undefined;
-  const colourRamp = rampOf(material, { skin: tone.colour, hair: character.hair, eyes: character.eyes, brows: character.brows }, ownColourOf(character, layer));
+  const colourRamp = rampOf(material, coloursOf(character, tone.colour), ownColourOf(character, layer));
   // Ink darkens what is under it: its shades are shown as they look on the skin.
   const onSkin = useMemo(() => {
     const [r, g, b] = hexRgb(tone.colour), out = new Uint8Array(256 * 4);
@@ -275,10 +280,13 @@ export function App() {
         // The reference: another option of the category being drawn, faint, over everything.
         const ref = now.current.reference, refOption = now.current.mode === "draw" && ref?.partId === p.id && ref.optionId !== drawn?.id ? p.options.find((o) => o.id === ref.optionId) : undefined;
         const faint = refOption ? stackOf(d, wearingOnly(c, p, refOption.id), skinOf(d, c), p).map((x) => ({ ...x, opacity: (x.opacity ?? 1) * 0.4 })) : [];
+        // While an opening or something it cuts is drawn, what it cuts off stays faintly there.
+        const cutting = now.current.mode !== "draw" || !drawnKey ? undefined : l.mask ? drawnKey : l.clip && clipOf(d, c, l);
         mapper.render(
           [...stackOf(d, c, skinOf(d, c)).filter((x) => now.current.mode !== "draw" || !d.parts.some((q) => now.current.hidden.has(q.id) && q.layers.some((y) => x.id.endsWith(`:${y.id}`))))
           .map((x) => ({
             ...x,
+            ...(cutting && x.clip === cutting && (l.mask || x.id === drawnKey) ? { rest: 0.25 } : {}),
             ...(now.current.greyView ? { ramp: greyRamp(d, x.id) } : {}),
             ...(now.current.flash && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
           })), ...faint],
@@ -1408,9 +1416,20 @@ export function App() {
         {mode === "draw" && (
           <div className={dockOpen ? "dock" : "dock folded"}>
             {dockOpen && <div className="cats">
-              {doc.parts.map((p) => (
-                <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)} onContextMenu={(e) => openCtx(e, "part", () => choosePart(p))}><span>{p.name}</span><span className="count">{p.options.length}</span></button>
-              ))}
+              {groupsOf(doc.parts).map((g) => {
+                const list = g.parts.map((p) => (
+                  <button key={p.id} className="small" aria-pressed={p.id === part.id} onClick={() => choosePart(p)} onContextMenu={(e) => openCtx(e, "part", () => choosePart(p))}><span>{p.name}</span><span className="count">{p.options.length}</span></button>
+                ));
+                const name = g.name;
+                if (name === undefined) return list;
+                const open = openGroups.has(name);
+                return (
+                  <div className="catgroup" role="group" aria-label={name} key={`group:${name}`}>
+                    <button className="small" aria-expanded={open} aria-pressed={!open && g.parts.includes(part)} onClick={() => { setOpenGroups(flipped(openGroups, name)); if (!open && !g.parts.includes(part)) choosePart(g.parts[0]!); }}><span>{name}</span>{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>
+                    {open && <div className="catlist">{list}</div>}
+                  </div>
+                );
+              })}
               <button className="small add" onClick={() => setAdding(true)}>{COPY.addPart}</button>
             </div>}
             <div className="dockmain">
@@ -1516,16 +1535,27 @@ export function App() {
               {swatches(HAIR_COLOURS, character.brows ?? character.hair, (brows) => setCharacter((c) => ({ ...c, brows })))}
             </>
           )}
+          {doc.parts.some((p) => p.layers.some((l) => materialOf(doc, l).source === "beard")) && (
+            <>
+              <div className="heading">
+                <span>{COPY.beardColour}</span>
+                <button className="small" aria-pressed={!character.beard} onClick={() => setCharacter((c) => ({ ...c, beard: undefined }))}>{COPY.matchHair}</button>
+              </div>
+              {swatches(HAIR_COLOURS, character.beard ?? character.hair, (beard) => setCharacter((c) => ({ ...c, beard })))}
+            </>
+          )}
 
-          {doc.parts.map((p) => (
+          {groupsOf(doc.parts).map((g) => {
+            const list = g.parts.map((p) => (
             <div className="group" key={p.id}>
               <div className="heading">{p.name}</div>
               {p.layers.filter((l) => hasOwnColour(doc, l)).map((l, _, own) => (
                 <div className="ownrow" key={l.id}>
                   {own.length > 1 && <span className="status">{l.name}</span>}
-                  {swatches(OWN_COLOURS, ownColourOf(character, l), (colour) => setCharacter((c) => ({ ...c, colours: { ...c.colours, [l.id]: colour } })))}
+                  {swatches(paletteOf(doc, l), ownColourOf(character, l), (colour) => setCharacter((c) => ({ ...c, colours: { ...c.colours, [l.id]: colour } })))}
                 </div>
               ))}
+              {p.fades && slider(COPY.partStrength, Math.round((character.fades?.[p.id] ?? 1) * 100), 0, 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: v / 100 } })), `${Math.round((character.fades?.[p.id] ?? 1) * 100)}%`)}
               <div className="tiles">
                 {p.canBeEmpty && !p.many && (
                   <button className="option" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>
@@ -1539,7 +1569,17 @@ export function App() {
                 ))}
               </div>
             </div>
-          ))}
+            ));
+            const name = g.name;
+            if (name === undefined) return list;
+            const open = !foldedGroups.has(name);
+            return (
+              <div className="buildgroup" role="group" aria-label={name} key={`group:${name}`}>
+                <button className="small" aria-expanded={open} onClick={() => setFoldedGroups(flipped(foldedGroups, name))}><span>{name}</span>{open ? <ChevronUpIcon /> : <ChevronDownIcon />}</button>
+                {open && list}
+              </div>
+            );
+          })}
 
           <div className="group">
             <div className="heading">
@@ -1548,7 +1588,7 @@ export function App() {
             </div>
             {doc.saved.map((s) => (
               <div className="kept" key={s.id}>
-                <button className="small" onClick={() => setDoc({ ...doc, character: { picks: s.picks, hair: s.hair, eyes: s.eyes, brows: s.brows, toneId: s.toneId, name: s.name, colours: s.colours } })}>{s.name}</button>
+                <button className="small" onClick={() => setDoc({ ...doc, character: (({ id: _id, ...c }) => c)(s) })}>{s.name}</button>
                 <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => void ask.confirm(COPY.askDelete(s.name), COPY.remove).then((yes) => yes && setDoc((d) => ({ ...d, saved: d.saved.filter((x) => x.id !== s.id) })))}>×</button>
               </div>
             ))}

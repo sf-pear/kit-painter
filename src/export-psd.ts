@@ -1,6 +1,6 @@
 import type { Painting } from "./paint/painting";
-import { materialOf, wornOf, type Doc } from "./kit";
-import { coloured, drawingOf, fileNames, flat, shadeNow, stacked } from "./bake";
+import { wornOf, type Doc } from "./kit";
+import { coloured, cutNow, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, stacked } from "./bake";
 import { psd, type PsdGroup } from "./psd";
 import { download } from "./App";
 
@@ -11,14 +11,14 @@ export function exportPsd(doc: Doc, painting: Painting) {
   const once = (name: string) => { let one = name; for (let n = 2; used.has(one); n++) one = `${name} (${n})`; used.add(one); return one; };
   const groups: PsdGroup[] = [];
   for (const { part, layer } of stacked(doc)) {
-    const m = materialOf(doc, layer), colour = shadeNow(doc, layer)?.colour ?? "", worn = wornOf(doc.character, part);
-    const label = part.layers.length > 1 ? `${part.name} ${layer.name}` : part.name;
+    const m = fadedFor(doc, part, layer, doc.character), cut = cutNow(doc, painting, doc.character, layer), many = drawnLayers(part).length > 1, colour = shadeNow(doc, layer)?.colour ?? "", worn = wornOf(doc.character, part);
+    const label = many ? `${part.name} ${layer.name}` : part.name;
     const layers = part.options.flatMap((o) => {
       const key = drawingOf(painting, o, layer);
       if (!key) return [];
       const on = worn.some((w) => w.id === o.id);
-      const name = once(o.name.toLowerCase().startsWith(part.name.toLowerCase()) ? `${o.name}${part.layers.length > 1 ? ` ${layer.name}` : ""}` : `${label} ${o.name}`);
-      return [{ name, pixels: coloured(doc, painting, key, m, colour, false), box: painting.layer(key).bounds()!, opacity: m.opacity, multiply: !!m.multiply, hidden: !on }];
+      const name = once(o.name.toLowerCase().startsWith(part.name.toLowerCase()) ? `${o.name}${many ? ` ${layer.name}` : ""}` : `${label} ${o.name}`);
+      return [{ name, pixels: coloured(doc, painting, key, m, colour, false, undefined, cut), box: painting.layer(key).bounds()!, opacity: m.opacity, multiply: !!m.multiply, hidden: !on }];
     });
     if (layers.length) groups.push({ name: once(label), layers });
   }

@@ -5,6 +5,9 @@ import { Fragment } from "react";
 import { LayersIcon, SlidersIcon } from "./icons";
 import { COPY, materialAbout, materialName } from "./copy";
 
+/** Among the materials: the layer is an opening, not a picture. */
+const OPENING = "opening:";
+
 /**
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
  * left off, the layers it is drawn on (and how each is coloured), and where those layers sit among all the others.
@@ -25,6 +28,8 @@ export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, op
 }) {
   const edit = (change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? change(p) : p)) }));
   const editLayer = (id: string, change: Partial<Layer>) => edit((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, ...change } : l)) }));
+  /** Every opening of the kit, for layers to be cut by. */
+  const openings = doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: `${p.name} · ${l.name}` })));
   const addLayer = () => {
     const id = crypto.randomUUID();
     setDoc((d) => ({
@@ -75,17 +80,37 @@ export function PartSettings({ doc, part, setDoc, forget, confirm, openOrder, op
           {COPY.many}
         </label>
 
+        <label className="check">
+          <input type="checkbox" checked={!!part.fades} onChange={(e) => edit((p) => ({ ...p, fades: e.target.checked || undefined }))} />
+          {COPY.fades}
+        </label>
+        <label className="row two">
+          <span>{COPY.group}</span>
+          <input type="text" list="part-groups" value={part.group ?? ""} onChange={(e) => edit((p) => ({ ...p, group: e.target.value || undefined }))} />
+          <datalist id="part-groups">{[...new Set(doc.parts.flatMap((p) => p.group ?? []))].map((g) => <option key={g} value={g} />)}</datalist>
+        </label>
+
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (
           <Fragment key={l.id}>
           <div className={`layerrow${hasOwnColour(doc, l) ? " coloured" : ""}`}>
             <input type="text" aria-label={COPY.name} value={l.name} onChange={(e) => editLayer(l.id, { name: e.target.value })} />
-            <select aria-label={COPY.material} title={materialAbout(materialOf(doc, l))} value={l.material} onChange={(e) => editLayer(l.id, { material: e.target.value })}>
+            <select aria-label={COPY.material} title={l.mask ? COPY.openingAbout : materialAbout(materialOf(doc, l))} value={l.mask ? OPENING : l.material} onChange={(e) => editLayer(l.id, e.target.value === OPENING ? { material: "plain", mask: true, clip: undefined } : { material: e.target.value, mask: undefined })}>
               {doc.materials.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
+              <option value={OPENING}>{COPY.openingLayer}</option>
             </select>
             {hasOwnColour(doc, l) && <input type="color" aria-label={COPY.layerColour} title={COPY.layerColour} value={l.colour ?? OWN_COLOUR} onChange={(e) => editLayer(l.id, { colour: e.target.value })} />}
             <button className="small" disabled={part.layers.length < 2} onClick={() => void deleteLayer(l)}>{COPY.remove}</button>
           </div>
+          {!l.mask && openings.length > 0 && (
+            <label className="row two">
+              <span>{COPY.cutBy}</span>
+              <select value={openings.some((o) => o.id === l.clip) ? l.clip : ""} onChange={(e) => editLayer(l.id, { clip: e.target.value || undefined })}>
+                <option value="">{COPY.notCut}</option>
+                {openings.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+              </select>
+            </label>
+          )}
           </Fragment>
         ))}
 

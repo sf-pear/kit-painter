@@ -2,7 +2,7 @@ import { zipSync, strToU8 } from "fflate";
 import { DEFAULT_MATERIALS, OWN_COLOUR, isFixed, rampOf, type Material } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
-import { EYE_COLOURS, HAIR_COLOURS, materialOf, pickOf, pictureKey, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { EYE_COLOURS, HAIR_COLOURS, fadeOf, openingOf, materialOf, pickOf, pictureKey, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
 
@@ -14,11 +14,13 @@ const SHADER = `shader_type canvas_item;
 // Shows a grey kit picture through a colour ramp (a 256x1 texture from ramps/).
 uniform sampler2D ramp : filter_linear, repeat_disable;
 uniform float opacity = 1.0;
+// The opening that cuts it (the eyelids' cuts the iris); left unset, nothing is cut.
+uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
 
 void fragment() {
 	vec4 s = texture(TEXTURE, UV);
 	vec3 c = texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-	COLOR = vec4(c, s.a * opacity);
+	COLOR = vec4(c, s.a * opacity * texture(mask, UV).a);
 }
 `;
 const INK_SHADER = `shader_type canvas_item;
@@ -26,11 +28,12 @@ render_mode blend_mul;
 // Ink on skin (a tattoo): darkens what is under it, so the skin's shading shows through.
 uniform sampler2D ramp : filter_linear, repeat_disable;
 uniform float opacity = 0.78;
+uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
 
 void fragment() {
 	vec4 s = texture(TEXTURE, UV);
 	vec3 c = texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-	COLOR = vec4(mix(vec3(1.0), c, s.a * opacity), 1.0);
+	COLOR = vec4(mix(vec3(1.0), c, s.a * opacity * texture(mask, UV).a), 1.0);
 }
 `;
 const README = `Kit Painter export
@@ -48,11 +51,18 @@ follows the layer's "source":
   skin          ramps/<material>-<skin tone>.png   (the tone's "ramps" in kit.json)
   hair, eyes    ramps/<material>-<that colour>.png
   brows         ramps/<material>-<the character's "brows" colour>.png
+  beard         ramps/<material>-<the character's "beard" colour>.png
   own           the ramp named in the stack; a character that wears it in another colour says so under "colours":
                 use ramps/<material>-<that colour>.png
   none          ramps/<material>.png
 "materials" in kit.json has the steps each ramp was made from. A part marked "many" can show several of its
 options at once: one sprite per option worn.
+
+A layer with a "clip" ("Eyelids/Opening") is cut by that part's opening: set "mask" to the opening's PNG of the option
+the character wears, and set it again whenever that option changes. Openings are never shown, so they aren't in the
+stack. An option whose opening has nothing on it (its file is missing from "openings") cuts nothing: leave "mask" unset.
+A part with "fades": true (freckles, ageing) shows as strongly as the character's "fades" says, 0 to 1: multiply the
+layer's opacity by it.
 
 Checked in Godot 4.7 (Forward+ and Compatibility): with the PNGs imported as Godot imports them by default, the
 result matches the app except for the faintest edge pixels, which you won't see. For a match to the last pixel,
@@ -113,6 +123,7 @@ function coloursFor(doc: Doc, m: Material): string[] {
   switch (m.source) {
     case "hair": return [...new Set([...HAIR_COLOURS, ...characters.map((c) => c.hair)])];
     case "brows": return [...new Set([...HAIR_COLOURS, ...characters.map((c) => c.brows ?? c.hair)])];
+    case "beard": return [...new Set([...HAIR_COLOURS, ...characters.map((c) => c.beard ?? c.hair)])];
     case "eyes": return [...new Set([...EYE_COLOURS, ...characters.map((c) => c.eyes)])];
     case "own": return [...new Set(layers.flatMap((l) => [l.colour ?? OWN_COLOUR, ...characters.flatMap((c) => c.colours?.[l.id] ?? [])]))];
     default: return [];
@@ -150,7 +161,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   const toneFile = unique(doc.tones, (t) => safe(t.name));
   const nameOf = materialFiles(used, (m) => (m.source === "skin" ? doc.tones.map((t) => `-${toneFile(t)}`) : m.source === "none" ? [""] : coloursFor(doc, m).map((c) => `-${safe(c)}`)));
   const ramp = async (m: Material, colour: string, name = safe(colour)) => {
-    files[`ramps/${nameOf(m)}${name ? `-${name}` : ""}.png`] = await bytes(await rampPng(rampOf(m, { skin: colour, hair: colour, eyes: colour, brows: colour }, colour)));
+    files[`ramps/${nameOf(m)}${name ? `-${name}` : ""}.png`] = await bytes(await rampPng(rampOf(m, { skin: colour, hair: colour, eyes: colour, brows: colour, beard: colour }, colour)));
   };
   for (const m of used) {
     if (m.source === "skin") for (const t of doc.tones) await ramp(m, t.colour, toneFile(t));
@@ -170,16 +181,20 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     stack: doc.stack.flatMap((id) => {
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === id));
       const l = p?.layers.find((x) => x.id === id);
-      if (!p || !l) return [];
-      const m = materialOf(doc, l), own = l.colour ?? OWN_COLOUR;
-      return [{ part: partName(p), layer: layerName(p, l), material: nameOf(m), source: m.source, ...(m.source === "own" ? { colour: own, ramp: `${nameOf(m)}-${safe(own)}.png` } : m.source === "none" ? { ramp: `${nameOf(m)}.png` } : {}), opacity: m.opacity, multiply: !!m.multiply }];
+      if (!p || !l || l.mask) return [];
+      const by = openingOf(doc, l), m = materialOf(doc, l), own = l.colour ?? OWN_COLOUR;
+      return [{ part: partName(p), layer: layerName(p, l), material: nameOf(m), source: m.source, ...(m.source === "own" ? { colour: own, ramp: `${nameOf(m)}-${safe(own)}.png` } : m.source === "none" ? { ramp: `${nameOf(m)}.png` } : {}), opacity: m.opacity, multiply: !!m.multiply, ...(by ? { clip: `${partName(by.part)}/${layerName(by.part, by.layer)}` } : {}) }];
     }),
+    // The openings that cut something, by the options they are painted for.
+    openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ part: partName(p), layer: layerName(p, l), files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [optionName(p, o), file.get(pictureKey(o, l))!])) }))),
     materials: used.map((m) => ({ name: nameOf(m), title: materialName(m), source: m.source, base: m.base, opacity: m.opacity, multiply: !!m.multiply, steps: m.steps.map((x) => (isFixed(x) ? { at: x.at, colour: x.fixed } : x)) })),
     parts: doc.parts.map((p) => ({
       name: partName(p),
       folder: folder(p),
       canBeEmpty: !!p.canBeEmpty || !!p.many,
       many: !!p.many,
+      ...(p.group ? { group: p.group } : {}),
+      ...(p.fades ? { fades: true } : {}),
       options: p.options.map((o) => ({ name: optionName(p, o), files: Object.fromEntries(p.layers.map((l) => [layerName(p, l), file.get(pictureKey(o, l))!])) })),
     })),
     tones: doc.tones.map((t) => ({ name: toneName(t), colour: t.colour, ramps: toneFile(t) })),
@@ -189,6 +204,8 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       hair: c.hair,
       eyes: c.eyes,
       brows: c.brows ?? c.hair,
+      beard: c.beard ?? c.hair,
+      fades: Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => [partName(p), fadeOf(c, p)])),
       // "<part>/<layer>": the colour this character wears it in, where it isn't the kit's.
       colours: Object.fromEntries(doc.parts.flatMap((p) => p.layers.filter((l) => c.colours?.[l.id]).map((l) => [`${partName(p)}/${layerName(p, l)}`, c.colours![l.id]!]))),
       picks: Object.fromEntries(doc.parts.map((p) => [partName(p), p.many ? wornOf(c, p).map((o) => optionName(p, o)) : worn(c, p)])),

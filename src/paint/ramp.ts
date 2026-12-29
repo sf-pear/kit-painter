@@ -8,10 +8,10 @@
  */
 export type Tone = { id: string; name: string; colour: string };
 /** The colours a character is shown in. */
-export type Colours = { skin: string; hair: string; eyes: string; /** The eyebrows' own colour; absent: the hair's. */ brows?: string | undefined };
+export type Colours = { skin: string; hair: string; eyes: string; /** The eyebrows' own colour; absent: the hair's. */ brows?: string | undefined; /** The beard's; absent: the hair's. */ beard?: string | undefined };
 
 /** Where a material's colour comes from: one of the character's, one of the layer's own, or nowhere (only fixed steps). */
-export const SOURCES = ["skin", "hair", "eyes", "brows", "own", "none"] as const;
+export const SOURCES = ["skin", "hair", "eyes", "brows", "beard", "own", "none"] as const;
 export type Source = (typeof SOURCES)[number];
 /**
  * The source colour changed, in OKLab. Lightness becomes `light` times what it was, then `white` of the way to
@@ -101,7 +101,7 @@ const picked = (at: number): Step => step(at, 1, 1, 0);
 const fixed = (at: number, colour: string): Step => ({ at, fixed: colour });
 const shades = (...list: [at: number, name?: string][]): Shade[] => list.map(([at, name]) => (name ? { at, name } : { at }));
 
-/** Hair's steps, which eyebrows and a layer's own colour start from too. */
+/** Hair's steps, which eyebrows, beards and a layer's own colour start from too. */
 const HAIR = {
   steps: [step(0, 0.24, 0.9, -16), step(0.24, 0.56, 1.1, -8), picked(0.54), step(0.76, 1.15, 1, 6, 0.1, 1.5), step(0.94, 1.3, 0.75, 10, 0.3, 1.25), step(1, 1.3, 0.75, 10, 0.3, 1.25)],
   base: 0.54,
@@ -129,11 +129,24 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
   },
   { id: "hair", source: "hair", ...HAIR },
   { id: "brows", source: "brows", ...HAIR },
+  { id: "beard", source: "beard", ...HAIR },
   {
     // The iris: its lightest grey is a white catchlight.
     id: "eyes", source: "eyes", base: 0.62, opacity: 0.92,
     steps: [step(0, 0.388, 0.93, -6.4, 0.064), step(0.35, 0.388, 0.93, -6.4, 0.064), picked(0.62), step(0.88, 0.967, 0.449, 7, 0.508, 1.5), fixed(1, "#ffffff")],
     shades: shades([0.2, "darkest"], [0.48], [0.62, "base"], [0.75], [0.88, "light"], [1, "catchlight"]),
+  },
+  {
+    // The white of the eye: mostly light greys, which stay near the picked colour, so a black or amber one is shaded too.
+    id: "whites", source: "own", base: 0.9, opacity: 1,
+    steps: [step(0, 0.3, 1.1, -6), step(0.4, 0.62, 1.2, -6), step(0.72, 0.84, 1.15, -4), picked(0.9), step(1, 1.04, 0.9, 0, 0.12)],
+    shades: shades([0.2, "darkest"], [0.4, "deepShadow"], [0.6, "shadow"], [0.76, "softShadow"], [0.9, "base"], [1, "highlight"]),
+  },
+  {
+    // The pupil: near black as it is, with room above for a glow.
+    id: "pupil", source: "own", base: 0.3, opacity: 1,
+    steps: [step(0, 0.4, 0.9, -8), picked(0.3), step(0.65, 1.2, 1.1, 4, 0.12, 1.5), step(1, 1.3, 0.8, 8, 0.4)],
+    shades: shades([0.05, "darkest"], [0.3, "base"], [0.48], [0.65, "light"], [0.85, "shine"], [1, "highlight"]),
   },
   { id: "own", source: "own", ...HAIR },
   // Three for clothes. They share the own colour's base, so a drawing can go from one to another.
@@ -199,6 +212,7 @@ export const sourceColour = (material: Material, c: Colours, own?: string): stri
   switch (material.source) {
     case "own": return own ?? OWN_COLOUR;
     case "brows": return c.brows ?? c.hair;
+    case "beard": return c.beard ?? c.hair;
     case "none": return "";
     default: return c[material.source];
   }

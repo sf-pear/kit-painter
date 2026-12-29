@@ -114,81 +114,30 @@ Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only cha
 - Automatic: a push of no distance changes nothing; pixels outside the brush stay identical; mirrored pushes are symmetrical; 50 small pushes stay sharper than redrawing 50 times; pushing right and then back returns close to the start.
 - In the app: make a smirk and a smile from a starter mouth, at 100% and zoomed in, in all four tones; check the original option is untouched; undo and redo; a 300 px brush on the largest canvas.
 
-### 3. Eyes in three parts
+### 3. Eyes in parts (built)
 
-**What you see**
-- New kits get these categories in place of Eyeball and the skin-coloured lids:
+**What there is**
+- New kits and the starter kit have a group, **Eyes**: Eye whites, Iris, Pupils, Eye shine, Eyelids, Eyelashes. A category's group is set in its settings; any categories can share one.
+- Eyelids has a layer that is an **Opening**: never shown itself, it cuts the layers clipped to it (`mask` and `clip` in the kit). An empty Opening cuts nothing. What is cut off stays faintly visible while you draw it or the opening.
+- Eye shine is above the pupil, so any pupil goes with it. Whites and pupils have materials and colours of their own.
+- The beard has a colour of its own, like the eyebrows; both match the hair until changed, and always do in Random.
+- A category can have a **strength** set per character (`fades`): the starter's Face lines and Freckles do.
 
-| Category | Layers, back to front | Colour |
-|---|---|---|
-| Eye whites | White | Its own, near white to start |
-| Iris | Iris, Catchlight | Eye colour; the catchlight stays white |
-| Pupils | Pupil | Its own, near black to start |
-| Eyes (the shape) | Opening, Lid shadow, Lashes | Opening has none; Lid shadow follows the skin; Lashes are ink |
+**Decided**
+- Lids stay painted in skin, above the eyeball. Lashes are part of the painted lids; Eyelashes is for extra ones.
+- No Lid shadow layer from the start.
+- Kits from before are not converted. They look and export as they did.
 
-- Eyelashes stays as a category you can add, for extra lashes over any shape.
-- The Opening is painted like anything else, but shows no colour. What you paint is where the eye shows through; the rest of the whites, iris and pupil is cut off.
-- Any shape goes with any whites, iris and pupil. No lid has to match the face: the face itself shows around the opening.
-- The Catchlight sits above the pupil, otherwise the pupil would cover it.
+**Exports**
+- Godot: openings are PNGs, listed under `openings`; the shaders have a `mask`. Checked in Godot 4.7 (Compatibility) against the app.
+- PNG and Ren'Py: each white, iris, pupil and shine once per eye shape. Strength is not in these files.
+- Picrew: cut to the eyelids the character wears, at the strength it has. PSD: the same.
 
-**Drawing flow**
-1. Paint whole whites, iris and pupil, bigger than the eye needs. With Mirror on, both eyes are done at once.
-2. In Eyes, paint the Opening. What it cuts off stays faintly visible while you work on it or on a clipped piece.
-3. Paint Lid shadow and Lashes on top.
-4. For another shape, Duplicate and change the opening; Liquify helps here.
-- All irises and pupils must share one position to be swappable. Use as guide covers this.
-- An empty Opening cuts off nothing, so a new kit never looks broken.
-
-**Build tab**
-- Whites, irises, pupils and shapes are each a row of tiles. Eye colour stays where it is. Whites and pupils get colour swatches of their own.
-- Random keeps whites and pupils in the kit's colour most of the time, so not every face gets red eyes.
-
-**What changes in the kit**
-- A layer can be marked `mask` (an Opening), and a layer can have `clip`, the id of the mask that cuts it. A category with an Opening is worn one option at a time.
-- A layer can have `palette`, the colours offered for it. Without one it gets today's clothes colours.
-- If the mask is deleted, the layers it cut are shown whole.
-- In category settings: Opening is a choice in a layer's material list, and other layers get "Clip to". A layer added to a clipped category is clipped too.
-
-**What changes in the code**
-- `src/kit.ts`: the three fields, the new categories, reading and checking them, `stackOf`, Random.
-- `src/paint/tone-map.ts`: a second picture, the mask, whose alpha multiplies the layer's.
-- `src/App.tsx`: the faint cut-off part, and the Build swatches.
-- `src/PartSettings.tsx`, `src/LayerOrder.tsx` (Openings left out), `src/import-names.ts` (pupil, white and iris go to the new categories), `src/copy.ts`.
-- `src/bake.ts` and every export.
-
-**Godot export**
-- The Opening is exported as a PNG per eye shape. In `kit.json` it is marked `"mask": true` and is not drawn; each clipped layer says which one cuts it, `"clip": "Eyes/Opening"`.
-- Both shaders get a `mask` texture that multiplies the alpha, declared `hint_default_white`: with no mask set, nothing is cut, so projects using the old export keep working.
-- The game sets the mask on the whites, iris and pupil whenever the eye shape changes. The README says how.
-- Godot's own `clip_children` would also do it, but it needs those sprites inside the mask's node. The shader keeps today's rule of one sprite per layer in one flat order.
-- Limit: the masks and drawings must be separate full-size textures, not packed in an atlas.
-
-**Other exports**
-- Finished pictures can't clip each other, so the cut has to be in the pixels.
-- PNG and Ren'Py: each iris, white and pupil once per eye shape. 4 shapes × 3 irises × 6 colours is 72 iris files, where today it would be 18. Changing the eye shape in Ren'Py means changing those attributes too, as skin tone already does.
-- Picrew and PSD: cut to the eye shape the current character wears. The README of the Picrew export says so.
-
-**Existing kits**
-- Nothing changes in them. A kit with Eyeball and skin-coloured lids opens, looks and exports as before, because nothing in it is marked `mask` or `clip`.
-- No automatic conversion: an opening can't be reliably worked out from painted lids. To move over by hand, add an Opening to Eyes in its settings, set the eyeball layers' Clip to, paint the opening, and remove the lids.
-- The starter kit keeps its lids at first. Redoing its eyes is separate work, because it needs a painted iris without the shape baked in, and separate pupils.
-- A new kit opened in an older copy of the app would show the Opening as grey paint. Only an offline copy that hasn't updated could do this.
-
-**Risks**
-- It touches the drawing view, Build and all five exports, so it is much the largest of the three.
-- The exports can end up looking different from the app. Each needs its own comparison.
-- Painting where the opening cuts off can be confusing. The faint view is meant to solve that and needs trying out.
-- Both eyes are one drawing, so two different eye colours on one face is not covered.
-
-**Tests**
-- Before starting: save pictures of the old test kit and the starter kit in every tone, and their exports. Afterwards they must be pixel for pixel the same.
-- Automatic: reading kits with a missing or wrong `clip`; deleting a mask; Random; which files the PNG and Ren'Py exports name.
-- In the app: a small kit with 2 shapes, 2 whites, 2 irises and a round and a slit pupil; every combination in every tone; save, reload, export the kit file and open it again.
-- In Godot 4.7: build that character from the export and compare it with the app's own picture, in Forward+ and Compatibility. PNG, Ren'Py, Picrew and PSD: stack the files and compare in the same way.
-
-**To decide before feature 3**
-- Lashes on the eye shape (planned, since they follow its edge) or only in Eyelashes?
-- Is a Lid shadow layer wanted from the start, or added when needed?
+**The starter kit**
+- The iris had holes where its pupil and shine were cut out. They are filled from its own painted pixels, so a narrow pupil doesn't show a gap.
+- The four first eyelids had no opening: it was worked out from their painted ring.
+- Freckles are a stand-in drawn by code, to be painted over. Vitiligo, scars and the other code-drawn pieces were left out.
+- Eyebrows are lightened with Levels; the drawings are as they were painted.
 
 ## Ideas, not decided
 

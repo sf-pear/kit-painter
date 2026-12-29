@@ -9,11 +9,14 @@ import { GripIcon } from "./icons";
  */
 export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: Dispatch<SetStateAction<Doc>>; /** The category being worked on: its layers stand out. */ partId: string; close: () => void }) {
   /** Puts a layer at a place in the list as shown (front on top). */
+  const isOpening = (d: Doc, id: string) => d.parts.some((p) => p.layers.some((l) => l.id === id && l.mask));
+  /** What is shown at all: an opening only cuts, so where it is says nothing. */
+  const shownIds = [...doc.stack].reverse().filter((id) => !isOpening(doc, id));
   const place = (id: string, shown: number) =>
     setDoc((d) => {
-      const list = [...d.stack].reverse().filter((x) => x !== id);
+      const list = [...d.stack].reverse().filter((x) => x !== id && !isOpening(d, x));
       list.splice(Math.max(0, Math.min(list.length, shown)), 0, id);
-      const stack = list.reverse();
+      const stack = [...d.stack.filter((x) => isOpening(d, x)), ...list.reverse()];
       return stack.every((x, i) => x === d.stack[i]) ? d : { ...d, stack };
     });
   const order = useRef<HTMLDivElement>(null);
@@ -22,7 +25,7 @@ export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: D
   const dragTo = (id: string, y: number) => {
     const rows = [...(order.current?.children ?? [])].map((r) => r.getBoundingClientRect());
     const at = rows.findIndex((r) => y < r.top + r.height / 2);
-    const from = [...doc.stack].reverse().indexOf(id);
+    const from = shownIds.indexOf(id);
     const to = at < 0 ? rows.length - 1 : at > from ? at - 1 : at;
     if (to !== from) place(id, to);
   };
@@ -36,8 +39,8 @@ export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: D
         <div className="heading"><span>{COPY.layerOrder}</span><button className="small" onClick={close}>{COPY.done}</button></div>
         <div className="status">{COPY.front}</div>
         <div className="order" ref={order}>
-          {[...doc.stack].reverse().map((id, shown) => {
-            const n = named(id), name = `${n.part.name}${n.part.layers.length > 1 ? ` · ${n.layer.name}` : ""}`;
+          {shownIds.map((id, shown) => {
+            const n = named(id), name = `${n.part.name}${n.part.layers.filter((l) => !l.mask).length > 1 ? ` · ${n.layer.name}` : ""}`;
             return (
               <div className={`orderrow${n.part.id === partId ? " mine" : ""}${dragging === id ? " dragging" : ""}`} key={id}>
                 <button

@@ -31,7 +31,7 @@ import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourDot } from "./ColourDot";
 import { Materials, startLineup, type Shown } from "./Materials";
-import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { SlidersIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { Compare, WHOLE, clampView, cropOfView, type View } from "./Compare";
 
 const CELL = 192;
@@ -44,12 +44,13 @@ const MAX_ZOOM = 16;
 const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 255);
 /** What a drag on the canvas does. */
 type Use = Brush["kind"] | "lasso" | "move";
-/** `retouch`: the strength of dodge and burn, which want far less than the brush. */
-type Tool = { use: Use; size: number; soft: number; strength: number; retouch: number; shade: number };
-const isRetouch = (use: Use) => use === "dodge" || use === "burn";
+/** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
+type Tool = { use: Use; size: number; soft: number; strength: number; retouch: number; push: number; shade: number };
+/** Which of its strengths a tool uses. */
+const strengthOf = (use: Use) => (use === "dodge" || use === "burn" ? "retouch" : use === "push" ? "push" : "strength");
 /** A shade was picked: back to the brush from the tools that don't paint with one. The lasso and Move stay. */
 const toPaint = (use: Use): Use => (use === "lasso" || use === "move" ? use : "paint");
-const START_TOOL: Tool = { use: "paint", size: 24, soft: 0.2, strength: 1, retouch: 0.2, shade: baseShade(START, START.parts[0]!.layers[0]!) };
+const START_TOOL: Tool = { use: "paint", size: 24, soft: 0.2, strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
 
 /** A kit's name from the file or address it came from. */
 const nameFromFile = (path: string) => decodeURIComponent(path.split(/[\\/]/).pop() ?? "").replace(/(\.kit)?\.json$/i, "").replace(/[-_]+/g, " ").trim();
@@ -195,8 +196,8 @@ export function App() {
   const columns = columnsOf(doc);
   /** The swatches for what is being drawn: the steps of its own ramp. The one the brush is on, by name. */
   const shades = material.shades;
-  const strength = isRetouch(tool.use) ? tool.retouch : tool.strength;
-  const shadeless = tool.use === "erase" || isRetouch(tool.use);
+  const strength = tool[strengthOf(tool.use)];
+  const shadeless = tool.use === "erase" || strengthOf(tool.use) !== "strength";
   const shadeOn = shadeless ? undefined : shades.find((sh) => Math.abs(tool.shade - Math.round(sh.at * 255)) < 6);
   const shadeName = shadeOn?.name ? shadeWord(shadeOn.name) : shadeless ? "" : COPY.shadeAt(Math.round((tool.shade / 255) * 100));
 
@@ -605,7 +606,7 @@ export function App() {
       pan.current = null;
       // A second finger: the first one wasn't drawing after all.
       const d = drawing.current;
-      if (d) { drawing.current = null; painting.layer(d.id).end(); stepped(painting.undo()); }
+      if (d) { drawing.current = null; if (!d.begin) { painting.layer(d.id).end(); stepped(painting.undo()); } }
       looping.current = null; setLoop(null);
       pinch.current = measure();
     } else if (e.button === 1 || space.current || (movingNow.current && e.button === 0)) {
@@ -650,7 +651,7 @@ export function App() {
   }, []);
 
   // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
-  const drawing = useRef<{ pointer: number; id: string } | null>(null);
+  const drawing = useRef<{ pointer: number; id: string; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined } | null>(null);
   const penSeen = useRef(false);
   const at = (e: { clientX: number; clientY: number }) => {
     const box = main.current!.getBoundingClientRect();
@@ -674,12 +675,15 @@ export function App() {
       return;
     }
     // The shade picked is the one shown: with levels on, the grey under it is another.
-    const { use, size, soft, strength, retouch, shade } = now.current.tool;
+    const { use, size, soft, shade } = now.current.tool;
     if (use === "lasso" || use === "move") return;
-    const brush: Brush = { kind: use, size, soft, strength: isRetouch(use) ? retouch : strength, shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
-    drawing.current = { pointer: e.pointerId, id: target };
-    painting.remember(target);
-    painting.layer(target).begin(brush, ...at(e), pressure(e));
+    const brush: Brush = { kind: use, size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
+    const [x, y] = at(e), p = pressure(e);
+    const begin = () => { painting.remember(target); painting.layer(target).begin(brush, x, y, p); };
+    // A tap with liquify changes nothing, so it is no undo step: it begins with the first drag.
+    drawing.current = { pointer: e.pointerId, id: target, begin: use === "push" ? begin : undefined };
+    if (use === "push") return;
+    begin();
     stale.current.add(target);
     show();
   };
@@ -692,6 +696,7 @@ export function App() {
     }
     const d = drawing.current;
     if (d?.pointer !== e.pointerId) return;
+    if (d.begin) { d.begin(); d.begin = undefined; }
     const native = e.nativeEvent;
     const points = native.getCoalescedEvents?.() ?? [];
     for (const p of points.length ? points : [native]) painting.layer(d.id).move(...at(p), pressure(p));
@@ -708,6 +713,7 @@ export function App() {
     const d = drawing.current;
     if (d?.pointer !== e.pointerId) return;
     drawing.current = null;
+    if (d.begin) return;
     painting.layer(d.id).end();
     changed(d.id);
   };
@@ -775,6 +781,7 @@ export function App() {
       { name: COPY.eraser, hint: "E", on: tool.use === "erase", pick: () => choose("erase") },
       { name: COPY.dodge, hint: "O", on: tool.use === "dodge", pick: () => choose("dodge") },
       { name: COPY.burn, hint: "Shift O", on: tool.use === "burn", pick: () => choose("burn") },
+      { name: COPY.liquify, hint: "W", on: tool.use === "push", pick: () => choose("push") },
       { name: COPY.lasso, hint: "L", on: lasso, pick: () => choose("lasso") },
       "-",
       { name: COPY.mirror, hint: "M", on: mirror, pick: () => setMirror(!mirror) },
@@ -810,6 +817,7 @@ export function App() {
       else if (k === "b") choose("paint");
       else if (k === "e") choose("erase");
       else if (k === "o") choose(e.shiftKey ? "burn" : "dodge");
+      else if (k === "w") choose("push");
       else if (k === "h") choose("move");
       else if (k === "l") choose("lasso");
       else if (k === "m") setMirror((m) => !m);
@@ -1067,6 +1075,7 @@ export function App() {
             <button className="square" title={`${COPY.eraser} (E)`} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
             <button className="square" title={`${COPY.dodge} (O)`} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
             <button className="square" title={`${COPY.burn} (Shift+O)`} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
+            <button className="square" title={`${COPY.liquify} (W)`} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
             <button className="square" title={`${COPY.mirror} (M)`} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
@@ -1093,7 +1102,7 @@ export function App() {
             <div className="heading">{COPY.brush}</div>
             {slider(COPY.size, tool.size, 1, 300, (size) => setTool({ ...tool, size }), `${tool.size}`)}
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
-            {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [isRetouch(tool.use) ? "retouch" : "strength"]: v / 100 }), `${Math.round(strength * 100)}%`)}
+            {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div>
           <div className="group end">
             <div className="heading"><span>{COPY.wearing}</span><button className="bare" title={COPY.layerOrder} aria-label={COPY.layerOrder} onClick={() => setOrdering(true)}><LayersIcon /></button></div>

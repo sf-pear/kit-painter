@@ -1,4 +1,5 @@
 import { isPlain, levelsTable, type Levels } from "./levels";
+import { Push } from "./push";
 import { Retouch, joined, type Box } from "./retouch";
 
 /**
@@ -8,8 +9,8 @@ import { Retouch, joined, type Box } from "./retouch";
 export type Brush = {
   /** Mirror: every stamp is also made on the other side of this upright line (x in picture pixels). */
   mirror?: number | undefined;
-  /** Paint adds, erase takes away, dodge and burn lighten and darken what is there. */
-  kind: "paint" | "erase" | "dodge" | "burn";
+  /** Paint adds, erase takes away, dodge and burn lighten and darken what is there, push drags it along (liquify). */
+  kind: "paint" | "erase" | "dodge" | "burn" | "push";
   /** Diameter in picture pixels at full pressure. */
   size: number;
   /** 0 = a crisp edge, 1 = fading out from the middle. */
@@ -53,6 +54,9 @@ export class Surface {
   private ctx: CanvasRenderingContext2D;
   private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined } | undefined;
 
+  /** Liquify: the drawing as it was before the first push, kept from push to push so none of them blurs the last. */
+  private pushed: { on: Push; image: ImageData } | undefined;
+
   constructor(readonly w: number, readonly h: number) {
     this.canvas = document.createElement("canvas");
     this.canvas.width = w;
@@ -62,7 +66,9 @@ export class Surface {
 
   /** The layer as it is now, to go back to later (`restore`). */
   snapshot() { return this.ctx.getImageData(0, 0, this.w, this.h); }
-  restore(data: ImageData) { this.ctx.putImageData(data, 0, 0); }
+  restore(data: ImageData) { this.settle(); this.ctx.putImageData(data, 0, 0); }
+  /** What was pushed is the drawing now: the next push starts from it. For anything else that changes the layer. */
+  settle() { this.pushed = undefined; }
 
   private stamp(x: number, y: number, p: number) {
     const s = this.stroke!;
@@ -80,6 +86,12 @@ export class Surface {
   }
 
   begin(brush: Brush, x: number, y: number, p: number) {
+    if (brush.kind === "push") {
+      if (!this.pushed) { const image = this.snapshot(); this.pushed = { on: new Push(image.data, this.w, this.h), image }; }
+      this.stroke = { brush, tip: this.canvas, x, y, p, left: 0 };
+      return;
+    }
+    this.settle();
     const image = brush.kind === "dodge" || brush.kind === "burn" ? this.snapshot() : undefined;
     this.stroke = {
       brush, tip: makeTip(brush.shade, brush.soft), x, y, p, left: 0,
@@ -107,6 +119,15 @@ export class Surface {
     if (!s) return;
     const dist = Math.hypot(x - s.x, y - s.y);
     if (dist === 0) return;
+    if (s.brush.kind === "push" && this.pushed) {
+      const { on, image } = this.pushed, { size, soft, strength, mirror } = s.brush;
+      for (const box of on.drag(s.x, s.y, x, y, size * (0.15 + 0.85 * p), soft, strength, mirror)) {
+        on.apply(box);
+        this.ctx.putImageData(image, 0, 0, box.x0, box.y0, box.x1 - box.x0, box.y1 - box.y0);
+      }
+      s.x = x; s.y = y; s.p = p;
+      return;
+    }
     // Stamps sit a small part of the brush's width apart, so the line is even whatever the speed of the hand.
     let at = s.left;
     for (;;) {
@@ -127,7 +148,7 @@ export class Surface {
     this.ctx.globalCompositeOperation = "source-over";
   }
 
-  clear() { this.ctx.clearRect(0, 0, this.w, this.h); }
+  clear() { this.settle(); this.ctx.clearRect(0, 0, this.w, this.h); }
 
   private trace(loop: readonly (readonly [number, number])[]) {
     this.ctx.beginPath();
@@ -136,6 +157,7 @@ export class Surface {
   }
   /** Adds what another layer has inside a loop (a lasso), where it is. */
   takeInside(loop: readonly (readonly [number, number])[], from: CanvasImageSource) {
+    this.settle();
     this.ctx.save();
     this.trace(loop);
     this.ctx.clip();
@@ -144,6 +166,7 @@ export class Surface {
   }
   /** Takes away what is inside a loop. */
   cutInside(loop: readonly (readonly [number, number])[]) {
+    this.settle();
     this.ctx.save();
     this.ctx.globalCompositeOperation = "destination-out";
     this.trace(loop);

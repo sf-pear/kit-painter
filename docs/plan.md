@@ -44,11 +44,11 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 
 ## Built
 
-On `main`, not pushed yet: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, and dodge and burn (feature 1 below).
+On `main`: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, dodge and burn, and Liquify (features 1 and 2 below).
 
 ## Next: three features, in this order
 
-Feature 1 is built; 2 and 3 are planned, not started. Features 1 and 2 only change the greys of a drawing, so kits and exports stay as they are. Feature 3 changes what a kit can hold.
+Features 1 and 2 are built; 3 is planned, not started. Features 1 and 2 only change the greys of a drawing, so kits and exports stay as they are. Feature 3 changes what a kit can hold.
 
 ### 1. Dodge and burn (built)
 
@@ -81,7 +81,7 @@ Feature 1 is built; 2 and 3 are planned, not started. Features 1 and 2 only chan
 - Automatic (`npm test`), with Node's own test runner and no new dependency: see-through pixels and alpha never change; burn never lightens and dodge never darkens; crossing your own stroke equals one pass; a mirrored stroke is symmetrical.
 - In the app: burn a cheek and look at all four tones, then hair and lips; undo and redo; a kit with Levels on; a second finger cancelling a stroke.
 
-### 2. Liquify
+### 2. Liquify (built)
 
 **What you see**
 - One more button, Liquify (W). Drag, and the paint under the brush moves with it.
@@ -97,8 +97,8 @@ Feature 1 is built; 2 and 3 are planned, not started. Features 1 and 2 only chan
 
 **What changes**
 - `src/paint/push.ts` (new): the movement map and the redrawing, with no screen code.
-- `src/paint/painting.ts`: holds the original and the map for the layer being pushed, and drops them when anything else changes that layer.
-- `src/paint/surface.ts`, `src/App.tsx`, `src/icons.tsx`, `src/copy.ts`: the tool itself.
+- `src/paint/surface.ts`: each layer holds the original and the map while it is being pushed, and drops them when anything else changes it. `src/paint/painting.ts` makes sure only one layer does.
+- `src/App.tsx`, `src/icons.tsx`, `src/copy.ts`: the tool itself.
 - Kit data and exports: nothing.
 
 **Risks**
@@ -107,6 +107,7 @@ Feature 1 is built; 2 and 3 are planned, not started. Features 1 and 2 only chan
 - On the mirror line the two sides must be worked out together, or the middle drifts to one side.
 - Edges can go dark if see-through pixels are mixed in as black, so grey and alpha are weighted together.
 - Memory: the map is about 5 MB for a bust and 34 MB for a 2048 canvas. Only one is kept.
+- Speed: a mirrored 300 px brush on a 2048 canvas takes about 28 ms a step on the desktop it was built on. An iPad may lag there.
 - A mouth drawn on several layers needs a push on each one. Pushing all of an option's layers together can come later.
 
 **Tests**

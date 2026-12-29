@@ -9,6 +9,7 @@ export const COPY = {
   eraser: "Eraser",
   dodge: "Dodge",
   burn: "Burn",
+  liquify: "Liquify",
   undo: "Undo",
   redo: "Redo",
   clear: "Clear layer",

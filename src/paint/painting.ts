@@ -47,6 +47,8 @@ export class Painting {
 
   /** Call before changing a layer: what it looks like now becomes an undo step. */
   remember(id: string, tied = false) {
+    // Only the layer being worked on keeps what liquify needs: it is big.
+    for (const [other, s] of this.layers) if (other !== id) s.settle();
     this.past.push({ id, data: this.layer(id).snapshot(), tied });
     if (this.past.length > MAX_STEPS) { this.past.shift(); if (this.past[0]) this.past[0].tied = false; }
     this.future = [];

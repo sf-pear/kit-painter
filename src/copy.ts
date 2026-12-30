@@ -7,7 +7,7 @@ export const COPY = {
   build: "Build",
   brush: "Brush",
   brushKind: "Kind of brush",
-  brushKinds: { ink: "Ink", solid: "Solid", softPaint: "Soft paint", airbrush: "Airbrush", powder: "Powder / Blush", smudge: "Smudge / Blend", liner: "Liner", pencil: "Pencil", charcoal: "Charcoal", chalk: "Chalk" },
+  brushKinds: { ink: "Ink", solid: "Solid", softPaint: "Soft paint", airbrush: "Airbrush", powder: "Powder / Blush", liner: "Liner", pencil: "Pencil", charcoal: "Charcoal", chalk: "Chalk" },
   brushFailed: "The brushes couldn't be loaded. Check your connection and reload.",
   eraser: "Eraser",
   dodge: "Dodge",

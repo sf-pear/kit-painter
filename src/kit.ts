@@ -1,6 +1,6 @@
 import { blendOf, DEFAULT_MATERIALS, GREY, hexRgb, isKept, readMaterials, type Material, type Tone } from "./paint/ramp";
 import { isBlend, skinLuminance, type Blend } from "./paint/blend";
-import type { MappedLayer } from "./paint/tone-map";
+import type { MappedLayer, Snap } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
 import type { Cast } from "./people";
@@ -32,7 +32,7 @@ export type Layer = {
   clip?: string | undefined;
   /** The id of the cutout that punches a hole in it (shows only outside, e.g. makeup never paints over the eyeball). */
   exclude?: string | undefined;
-  /** The id of the opening whose upper curve this layer snaps to (eyelashes, eye makeup). */
+  /** The id of the opening this layer follows (eyelashes): drawn on one eye shape, it is carried to whichever is worn. */
   snap?: string | undefined;
   /** Tapered horizontal neck/shoulder warp follows the character's Build slider. */
   warpsWithBuild?: true | undefined;
@@ -41,7 +41,8 @@ export type Layer = {
   /** Clipped to the active Head/Face silhouette (e.g. blush never bleeds outside the jaw). */
   clipToHead?: true | undefined;
 };
-export type Option = { id: string; name: string };
+/** `drawnOn`: for a layer that snaps, the option of the opening's part (the eye shape) it was drawn on; absent: that part's first. */
+export type Option = { id: string; name: string; drawnOn?: string | undefined };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours. */
@@ -124,8 +125,8 @@ export const USUAL_PARTS: readonly { name: string; /** One of its options, in wo
   { name: "Eye shine", one: "shine", group: "Eyes", canBeEmpty: true, layers: [{ name: "Shine", material: "plain", clipped: true }] },
   { name: "Eyelids", one: "eye shape", group: "Eyes", layers: [{ name: "Cutout", material: "plain", mask: true }, { name: "Lids", material: "skin" }] },
   { name: "Blush", one: "blush", group: "Makeup", canBeEmpty: true, fades: true, layers: [{ name: "Blush", material: "makeup", list: "makeup", makeupMask: true, clipToHead: true, excluded: true }] },
-  { name: "Eye makeup", one: "eye makeup", group: "Makeup", many: true, fades: true, layers: [{ name: "Makeup", material: "makeup", list: "makeup", makeupMask: true, excluded: true }] },
-  { name: "Eyelashes", one: "eyelashes", group: "Makeup", canBeEmpty: true, layers: [{ name: "Lashes", material: "ink", snapped: true }] },
+  { name: "Eye makeup", one: "eye makeup", group: "Eyes", many: true, fades: true, layers: [{ name: "Makeup", material: "makeup", list: "makeup", makeupMask: true, excluded: true }] },
+  { name: "Eyelashes", one: "eyelashes", group: "Eyes", canBeEmpty: true, layers: [{ name: "Lashes", material: "ink", snapped: true }] },
   { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", material: "brows" }] },
   { name: "Makeup", one: "makeup", group: "Makeup", many: true, fades: true, layers: [{ name: "Colour", material: "makeup", list: "makeup", makeupMask: true }] },
   { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true, warpsWithBuild: true }, { name: "Front", material: "hair", warpsWithBuild: true }] },
@@ -263,6 +264,9 @@ export function readDoc(v: unknown): Doc | undefined {
       ...(l.snap !== undefined && (l.mask || !openings.has(l.snap)) ? { snap: undefined } : {}),
     }));
   }
+  // What was drawn on an option that is gone counts as drawn on the first.
+  const shapes = new Set(parts.filter((p) => p.layers.some((l) => l.mask)).flatMap((p) => p.options.map((o) => o.id)));
+  for (const p of parts) p.options = p.options.map(({ drawnOn, ...o }) => (drawnOn !== undefined && shapes.has(drawnOn) ? { ...o, drawnOn } : o));
   const tones = v["tones"] as Tone[];
   const layerIds = parts.flatMap((p) => p.layers.map((l) => l.id));
   const kept = (Array.isArray(v["stack"]) ? (v["stack"] as string[]) : []).filter((id) => layerIds.includes(id));
@@ -369,17 +373,29 @@ export function excludeOf(doc: Doc, c: Character, layer: Layer): string | undefi
   }
   return undefined;
 }
-/** The opening that snaps a layer's upper curve (eyelashes, eye makeup), with its part. */
+/** The opening a layer follows (eyelashes), with its part. */
 export function snapOpeningOf(doc: Doc, layer: Layer): { part: Part; layer: Layer } | undefined {
   if (!layer.snap) return undefined;
   for (const part of doc.parts) for (const l of part.layers) if (l.id === layer.snap && l.mask) return { part, layer: l };
   return undefined;
 }
-/** The opening picture that snaps a layer on a character, in the option worn. */
-export function snapOf(doc: Doc, c: Character, layer: Layer): string | undefined {
-  const by = snapOpeningOf(doc, layer), worn = by && pickOf(c, by.part);
-  return by && worn ? pictureKey(worn, by.layer) : undefined;
+/** The option of the opening's part (the eye shape) an option was drawn on, for a layer that snaps. */
+export function drawnOnOf(doc: Doc, layer: Layer, option: Option): { part: Part; option: Option } | undefined {
+  const part = snapOpeningOf(doc, layer)?.part;
+  return part && { part, option: part.options.find((o) => o.id === option.drawnOn) ?? part.options[0]! };
 }
+/** The openings an option's layer is carried between on a character. Nothing: it is shown as painted. */
+export function snapOf(doc: Doc, c: Character, layer: Layer, option: Option): Snap | undefined {
+  const by = snapOpeningOf(doc, layer), worn = by && pickOf(c, by.part), on = drawnOnOf(doc, layer, option);
+  return by && worn && on && worn.id !== on.option.id ? { drawn: pictureKey(on.option, by.layer), worn: pictureKey(worn, by.layer) } : undefined;
+}
+/** The character in the eye shape an option was drawn on, where its layer shows exactly as painted. */
+export function asDrawn(doc: Doc, c: Character, layer: Layer, option: Option): Character {
+  const on = drawnOnOf(doc, layer, option);
+  return on ? wearingOnly(c, on.part, on.option.id) : c;
+}
+/** The kit with what an option was drawn on set. */
+export const withDrawnOn = (doc: Doc, optionId: string, drawnOn: string | undefined): Doc => ({ ...doc, parts: doc.parts.map((p) => (p.options.some((o) => o.id === optionId) ? { ...p, options: p.options.map((o) => (o.id === optionId ? { ...o, drawnOn } : o)) } : p)) });
 /** Whether any layer in the kit responds to the Build slider. */
 export const hasBuildWarp = (doc: Doc): boolean => doc.parts.some((p) => p.layers.some((l) => l.warpsWithBuild));
 /** Whether a layer is a soft-painted makeup mask (blush, eye makeup, lipstick). */
@@ -411,13 +427,13 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     if (!part || (only && part.id !== only.id)) return [];
     const layer = part.layers.find((l) => l.id === layerId)!;
     if (layer.mask) return [];
-    const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), exclude = excludeOf(doc, c, layer), snap = snapOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
+    const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), exclude = excludeOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
     const fade = part.fades && (!layer.makeupMask || part.layers.length === 1 || layer.makeupMask) ? fadeOf(c, part) : 1;
     // In a 2-layer slot like Mouth (Lips + Lipstick), `fades` fades only the lipstick/makeupMask layer so the base mouth stays solid!
     const isTintLayer = (x: Layer) => !!x.makeupMask || x.material === "lipstick";
     const layerFade = part.fades && part.layers.some(isTintLayer) && !isTintLayer(layer) ? 1 : fade;
     return wornOf(c, part).map((option) => {
-      const id = pictureKey(option, layer);
+      const id = pictureKey(option, layer), snap = snapOf(doc, c, layer, option);
       return {
         id,
         ramp: levelledRamp(ramp, doc.levels?.[id]),

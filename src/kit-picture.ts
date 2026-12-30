@@ -1,4 +1,4 @@
-import { pictureKey, skinOf, stackOf, wornOf, type Doc } from "./kit";
+import { pictureKey, skinOf, snapOf, stackOf, wornOf, type Doc } from "./kit";
 import { createToneMapper, type ToneMapper } from "./paint/tone-map";
 import { read } from "./store";
 import { readKept } from "./kept";
@@ -16,7 +16,9 @@ export async function kitPicture(id: string, open?: Doc): Promise<string | undef
     const k = SIDE / Math.max(doc.width, doc.height);
     const w = Math.max(1, Math.round(doc.width * k)), h = Math.max(1, Math.round(doc.height * k));
     const layers = new Map<string, HTMLCanvasElement>();
-    for (const key of doc.parts.flatMap((p) => wornOf(doc.character, p).flatMap((o) => p.layers.map((l) => pictureKey(o, l))))) {
+    // What is worn, and the openings it was drawn on.
+    const keys = new Set(doc.parts.flatMap((p) => wornOf(doc.character, p).flatMap((o) => p.layers.flatMap((l) => [pictureKey(o, l), snapOf(doc, doc.character, l, o)?.drawn].filter((k) => k !== undefined)))));
+    for (const key of keys) {
       const blob = await read<Blob>(`picture:${id}:${key}`);
       if (!blob) continue;
       const picture = await createImageBitmap(blob);

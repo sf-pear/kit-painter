@@ -3,7 +3,7 @@ import { blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } fr
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
-import { clampBuild, DEFAULT_BUILD_BAND, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Part } from "./kit";
+import { clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
 
@@ -140,6 +140,8 @@ sprite per option worn.
 A layer with a "clip" is cut by the opening with that id: set "mask" to the opening's PNG of the option worn in its
 slot, and set it again whenever that option changes. Openings are never shown, so they aren't in the stack. An option
 whose opening has nothing on it (it is missing from the opening's "files") cuts nothing: leave "mask" unset.
+A layer with a "snap" (eyelashes) follows the top edge of the opening with that id. Its PNGs are as they were painted:
+right for the option of that opening's slot in "drawnOn". The shaders here don't move them for other eye shapes.
 A slot with "fades": true (freckles, ageing) shows as strongly as the preset's "fades" says, 0 to 1: multiply the
 layer's opacity by it.
 
@@ -244,6 +246,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   const lists = [...new Map(used.flatMap((m) => listsFor(doc, m)).map((l) => [l.id, l])).values()];
 
   // Everything has an id, which stays the same when it is renamed, and points at other things by theirs.
+  const drawnOn = (p: Part, o: Option) => { const id = p.layers.map((l) => drawnOnOf(doc, l, o)?.option.id).find(Boolean); return id ? { drawnOn: id } : {}; };
   const worn = (c: Character, p: Part) => pickOf(c, p)?.id ?? null;
   const kit = {
     format: GAME_FORMAT,
@@ -281,7 +284,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       many: !!p.many,
       ...(p.group ? { group: p.group } : {}),
       ...(p.fades ? { fades: true } : {}),
-      options: p.options.map((o) => ({ id: o.id, name: o.name, files: Object.fromEntries(p.layers.map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
+      options: p.options.map((o) => ({ id: o.id, name: o.name, ...drawnOn(p, o), files: Object.fromEntries(p.layers.map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
     })),
     lists: lists.map((l) => ({ id: l.id, name: l.name, colours: l.colours.map((c) => ({ id: c.id, name: c.name, colour: c.colour })) })),
     presets: presets.map((c) => ({

@@ -24,7 +24,7 @@ test("a new kit's eyes are cut by the eyelids, in whatever order the parts were 
     const shown = kit.stackOf(doc, doc.character, "#c89068");
     assert.ok(!shown.some((x) => x.id.endsWith(opening.id)), "the opening itself is never shown");
     assert.equal(shown.filter((x) => x.clip).length, 3);
-    assert.equal(kit.groupsOf(doc.parts).filter((g) => g.name === "Eyes").length, 1);
+    assert.equal(kit.groupsOf(doc, doc.parts).filter((g) => g.name === "Eyes").length, 1);
   }
 });
 test("a layer whose opening is gone, or no opening any more, is whole", () => {
@@ -94,17 +94,6 @@ test("a kept layer's blend and opacity are shown and stored", () => {
   const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
   assert.deepEqual(shown(with_({ blend: "overlay", opacity: 0.4 })), ["overlay", 0.4]);
   assert.deepEqual(shown(with_({ blend: "nonsense", opacity: 7 })), ["normal", 1]);
-});
-
-test("Show only this: the bare face, body and ears stay under it", () => {
-  const doc = kit.newKit(768, 768, kit.USUAL_PARTS.map((u) => u.name));
-  const shown = (name) => doc.parts.filter((p) => kit.shownAlone(doc, doc.parts.find((x) => x.name === name).id).has(p.id)).map((p) => p.name).sort();
-  assert.deepEqual(shown("Tattoos"), ["Body", "Ears", "Face", "Tattoos"]);
-  assert.deepEqual(shown("Hair"), ["Body", "Ears", "Face", "Hair"]);
-  assert.deepEqual(shown("Face"), ["Body", "Ears", "Face"]);
-  const eyes = doc.parts.filter((p) => p.group === "Eyes").map((p) => p.id);
-  assert.ok(eyes.length > 1);
-  assert.deepEqual([...kit.shownAlone(doc, eyes[0], true)].filter((id) => !kit.isBase(doc, doc.parts.find((p) => p.id === id))), eyes, "with the rest under its heading");
 });
 
 test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and skin-aware blends lift on dark skin", async () => {

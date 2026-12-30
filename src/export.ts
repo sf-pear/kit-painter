@@ -3,7 +3,7 @@ import { blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } fr
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
-import { clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
+import { clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, isBase, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
 
@@ -282,7 +282,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       folder: folder(p),
       canBeEmpty: !!p.canBeEmpty || !!p.many,
       many: !!p.many,
-      ...(p.group ? { group: p.group } : {}),
+      ...(isBase(doc, p) ? { base: true } : p.group ? { group: p.group } : {}),
       ...(p.fades ? { fades: true } : {}),
       options: p.options.map((o) => ({ id: o.id, name: o.name, ...drawnOn(p, o), files: Object.fromEntries(p.layers.map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
     })),

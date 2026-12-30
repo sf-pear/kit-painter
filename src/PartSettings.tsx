@@ -1,7 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import { hasOwnColour, listFor, withLayerList, withOwnList } from "./lists";
-import { materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
+import { folderOf, inFolder, isBase, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { Fragment } from "react";
+import type { Ask } from "./Ask";
+import { FolderPick } from "./FolderPick";
 import { LayerBlend } from "./LayerBlend";
 import { LayersIcon, SlidersIcon } from "./icons";
 import { COPY, materialAbout, materialName } from "./copy";
@@ -15,7 +17,7 @@ const NEW_LIST = "new:";
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
  * left off, the layers it is drawn on (and how each is coloured), and where those layers sit among all the others.
  */
-export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forget, confirm, openOrder, openMaterials, close }: {
+export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forget, ask, openOrder, openMaterials, close }: {
   doc: Doc;
   part: Part;
   setDoc: Dispatch<SetStateAction<Doc>>;
@@ -25,8 +27,8 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
   keepLayer: (layer: Layer, keep: boolean) => void;
   /** Drops pictures that no longer belong to anything. */
   forget: (keys: string[]) => void;
-  /** Asks before something is deleted. */
-  confirm: (text: string) => Promise<boolean>;
+  /** Asks before something is deleted, and for names. */
+  ask: Ask;
   /** Opens the list of what is in front of what. */
   openOrder: () => void;
   /** Opens the materials, on a layer's. */
@@ -58,7 +60,7 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
     }));
   };
   const deleteLayer = async (l: Layer) => {
-    if (part.layers.length < 2 || !(await confirm(COPY.deleteLayer(l.name)))) return;
+    if (part.layers.length < 2 || !(await ask.confirm(COPY.deleteLayer(l.name), COPY.remove))) return;
     forget(part.options.map((o) => pictureKey(o, l)));
     setDoc((d) => ({
       ...d,
@@ -68,13 +70,13 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
     }));
   };
   const deletePart = async () => {
-    if (doc.parts.length < 2 || !(await confirm(COPY.deletePart(part.name)))) return;
+    if (doc.parts.length < 2 || !(await ask.confirm(COPY.deletePart(part.name), COPY.remove))) return;
     forget(part.options.flatMap((o) => part.layers.map((l) => pictureKey(o, l))));
     close();
     setDoc((d) => {
       const parts = d.parts.filter((p) => p.id !== part.id);
       const next = parts[0]!;
-      return { ...d, parts, stack: d.stack.filter((id) => !part.layers.some((l) => l.id === id)), partId: next.id, layerId: next.layers[next.layers.length - 1]!.id };
+      return { ...d, parts, base: d.base.filter((id) => id !== part.id), stack: d.stack.filter((id) => !part.layers.some((l) => l.id === id)), partId: next.id, layerId: next.layers[next.layers.length - 1]!.id };
     });
   };
   return (
@@ -99,11 +101,7 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
           <input type="checkbox" checked={!!part.fades} onChange={(e) => edit((p) => ({ ...p, fades: e.target.checked || undefined }))} />
           {COPY.fades}
         </label>
-        <label className="row two">
-          <span>{COPY.group}</span>
-          <input type="text" list="part-groups" value={part.group ?? ""} onChange={(e) => edit((p) => ({ ...p, group: e.target.value || undefined }))} />
-          <datalist id="part-groups">{[...new Set(doc.parts.flatMap((p) => p.group ?? []))].map((g) => <option key={g} value={g} />)}</datalist>
-        </label>
+        <FolderPick doc={doc} value={isBase(doc, part) || folderOf(doc, part)} ask={ask} pick={(to) => setDoc((d) => inFolder(d, part.id, to))} />
 
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (

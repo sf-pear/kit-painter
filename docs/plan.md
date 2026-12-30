@@ -102,11 +102,12 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 
 ### Step 2. The builder in the side panel (built, being tried)
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
-- "Show only this" stays on until it is turned off, from a button, the slot's menu, Alt-click on the eye, or holding the eye on a touch screen, as in Pixel Forge.
+- Every slot and folder has a Show only button beside its eye. It shows that slot or folder on the base; again, and everything is back. An eye turned on meanwhile adds to what shows.
+- The base (Face, Body, Ears at first) is a folder with a lock in place of the eyes: it always shows. The kit says which slots are in it, and a slot's settings change it.
 - The left side keeps the brush, and the grey picture of what is being drawn (the owner wants it there, big).
 - The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.
-- Two sections, each with its own bar: what the chosen slot can wear, and the slots as a list of layers, as in Photoshop: an eye, a small picture and a name a line, a slot's layers under it. "Show only this" follows it to the next slot.
-- The Equipped list became a "Worn only" button. To settle by trying it: whether that is enough, and whether Build stays as a view of its own (only it has Save picture, the character's name and the kept characters).
+- Two sections, each with its own bar: what the chosen slot can wear, and the slots as a list of layers, as in Photoshop: an eye, a small picture and a name a line, a slot's layers under it. "Just this" follows it to the next slot.
+- Slots with nothing on stay listed, faint, saying None. To settle by trying it: whether Build stays as a view of its own (only it has Save picture, the character's name and the kept characters).
 
 ### Step 3. Test characters (built, being tried)
 - The rule: **what is being drawn stays, everything around it can change.**
@@ -114,7 +115,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - The character on the canvas is one of the four. A tap puts another there, and what is changed on the canvas stays with that person.
 - Random rolls the others, not the pinned ones nor the one on the canvas. The dice on the canvas changes that one around the slot being drawn.
 - Compare (P) opens where the canvas is: the one option being drawn on nine people, no two alike, with both sidebars still there. Another option tapped on the right shows on all nine. The same people stay until Random. A beard is left off while faces are looked at.
-- One switch under the canvas: whole character, all under the slot's heading (Only Eyes), or only the slot (S). The base (face, body, ears) always stays under it. Beside it Colour or Grey (C). Drawing starts on Grey and only the slot: the people below show it in colour.
+- One switch under the canvas: Whole character or Just this (S). The base and the slot being drawn always show. Beside it Colour or Grey (C). Drawing starts on Grey and only the slot: the people below show it in colour.
 - The people are kept with the kit (`cast`).
 - Still to do: presets picked from there; measured on the iPad.
 

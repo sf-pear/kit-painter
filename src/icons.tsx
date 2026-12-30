@@ -71,3 +71,7 @@ export const DropperIcon = () => icon(<><path d="m2 22 1-1h3l9-9" /><path d="M3 
 export const HistoryIcon = () => icon(<><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l3 2" /></>);
 /** Duplicate: two overlapping rectangles. */
 export const CopyIcon = () => icon(<><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>);
+/** Show only this: one thing, picked out. */
+export const OnlyIcon = () => icon(<><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /><path d="M12 2v3" /><path d="M12 19v3" /><path d="M2 12h3" /><path d="M19 12h3" /></>);
+/** The base: always there. */
+export const LockIcon = () => icon(<><rect width="16" height="10" x="4" y="11" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></>);

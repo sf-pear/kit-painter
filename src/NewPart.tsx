@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { USUAL_PARTS, type Doc, type OwnPart } from "./kit";
+import type { Ask } from "./Ask";
+import { FolderPick } from "./FolderPick";
 import { COPY, materialAbout, materialName } from "./copy";
 
 /** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
-export function NewPart({ doc, add, close }: { doc: Doc; add: (name: string, own?: OwnPart) => void; close: () => void }) {
+export function NewPart({ doc, add, ask, close }: { doc: Doc; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
   const [own, setOwn] = useState<OwnPart>({ name: "", material: "own", many: false, canBeEmpty: true, group: "" });
   const name = own.name.trim();
   const taken = doc.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
   const usual = USUAL_PARTS.filter((u) => !doc.parts.some((p) => p.name === u.name));
-  const groups = [...new Set(doc.parts.flatMap((p) => p.group ?? []))];
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <form className="window" role="dialog" aria-label={COPY.addPart} onSubmit={(e) => { e.preventDefault(); if (name && !taken) add(name, { ...own, name }); }}>
@@ -23,11 +24,7 @@ export function NewPart({ doc, add, close }: { doc: Doc; add: (name: string, own
           <span>{COPY.name}</span>
           <input type="text" value={own.name} aria-invalid={taken} onChange={(e) => setOwn({ ...own, name: e.target.value })} />
         </label>
-        <label className="row two">
-          <span>{COPY.group}</span>
-          <input type="text" list="new-part-groups" placeholder="e.g. Body, Eyes, Makeup…" value={own.group ?? ""} onChange={(e) => setOwn({ ...own, group: e.target.value })} />
-          <datalist id="new-part-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
-        </label>
+        <FolderPick doc={doc} value={own.base || own.group || undefined} ask={ask} pick={(to) => setOwn({ ...own, base: to === true, group: to === true ? "" : to ?? "" })} />
         <label className="row two">
           <span>{COPY.material}</span>
           <select value={own.material} title={materialAbout(doc.materials.find((m) => m.id === own.material)!)} onChange={(e) => setOwn({ ...own, material: e.target.value })}>

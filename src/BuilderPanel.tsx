@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { groupsOf, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { isBase, oneOf, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { axesOf } from "./lists";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, MaskIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
-import { useHold } from "./useHold";
+import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, LockIcon, MaskIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
+import { canHide, folderKey } from "./showing";
 
 export type BuilderActions = {
   fold: () => void;
@@ -12,10 +12,11 @@ export type BuilderActions = {
   /** Goes to a slot, to draw on it; on one of its layers, or the front one. */
   choose: (p: Part, l?: Layer) => void;
   settings: () => void;
-  /** Hides slots or layers while drawing, by id, or shows them again when they all are hidden. */
+  /** Hides slots while drawing, by id, or shows them when they all are hidden. */
   hide: (ids: string[]) => void;
-  /** Shows only this slot, or all of them again. */
-  only: (p: Part) => void;
+  hideLayer: (id: string) => void;
+  /** Shows only this slot, or folder, by name; or everything again. */
+  only: (what: Part | string) => void;
   tap: (o: Option) => void;
   takeOff: () => void;
   newOption: () => void;
@@ -32,7 +33,7 @@ export type BuilderActions = {
 };
 
 /** Draw's right side, in two sections: what the chosen slot can wear, and the slots as a list of layers. */
-export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly, setWornOnly, folded, foldGroup, unseen, reference, canDraw, small, thumb, colourPick, slider, act }: {
+export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, colourPick, slider, act }: {
   doc: Doc;
   part: Part;
   layer: Layer;
@@ -41,13 +42,13 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   /** Whether the chosen slot's options are shown. */
   open: boolean;
   setOpen: (open: boolean) => void;
-  wornOnly: boolean;
-  setWornOnly: (on: boolean) => void;
   /** The headings folded away. */
   folded: ReadonlySet<string>;
   foldGroup: (name: string) => void;
   /** The slots and layers that don't show on the canvas just now. */
   unseen: ReadonlySet<string>;
+  /** The slot or folder "Show only" is on for. */
+  alone: string | undefined;
   /** The option used as a guide. */
   reference: string | undefined;
   canDraw: boolean;
@@ -59,28 +60,30 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
   act: BuilderActions;
 }) {
   const c = doc.character, worn = wornOf(c, part);
-  const hold = useHold((id) => { const p = doc.parts.find((x) => x.id === id || x.layers.some((l) => l.id === id)); if (p) act.only(p); });
   const [dragId, setDragId] = useState<string>();
   const [overId, setOverId] = useState<string>();
 
   // The row being drawn on stays in sight.
   const row = useRef<HTMLDivElement>(null);
-  useEffect(() => { void row.current?.scrollIntoView({ block: "nearest" }); }, [part.id, layer.id, open]);
+  useEffect(() => { void row.current?.scrollIntoView({ block: "nearest" }); }, [part.id, layer.id, open, doc.parts.length]);
 
   const tool = (name: string, icon: ReactNode, run: () => void, more: { disabled?: boolean; on?: boolean; about?: string | undefined } = {}) => (
     <button className="bare" title={more.about ?? name} aria-label={name} disabled={more.disabled} aria-pressed={more.on} onClick={run}>{icon}</button>
   );
-  /** An eye: hides what `ids` name. `p`: the slot that Alt-click or a hold shows alone. */
-  const eye = (name: string, ids: string[], off: boolean, disabled: boolean, p?: Part) => (
-    <button
-      className="bare eye" disabled={disabled} aria-pressed={off} title={`${off ? COPY.showPart(name) : COPY.hidePart(name)}${p ? `\n${COPY.showOnlyHow}` : ""}`} aria-label={off ? COPY.showPart(name) : COPY.hidePart(name)}
-      {...(p ? hold.bind(p.id) : {})} onContextMenu={(e) => e.preventDefault()}
-      onClick={(e) => { if (hold.swallow()) return; if (e.altKey && p) act.only(p); else act.hide(ids); }}
-    >{off ? <EyeOffIcon /> : <EyeIcon />}</button>
+  /** An eye: hides something, or shows it. `fixed`: why it can't be hidden. */
+  const eye = (name: string, off: boolean, disabled: boolean, tap: () => void, fixed?: string) => {
+    const label = fixed ?? (off ? COPY.showPart(name) : COPY.hidePart(name));
+    return <button className="bare eye" disabled={disabled || !!fixed} aria-pressed={off} title={label} aria-label={label} onClick={tap}>{off ? <EyeOffIcon /> : <EyeIcon />}</button>;
+  };
+  /** Beside the eye: shows only this slot or folder, on the base. */
+  const onlyButton = (name: string, what: Part | string, disabled: boolean) => (
+    <button className="bare only" disabled={disabled} aria-pressed={alone === (typeof what === "string" ? folderKey(what) : what.id)} title={COPY.showOnlyIt(name)} aria-label={COPY.showOnlyIt(name)} onClick={() => act.only(what)}><OnlyIcon /></button>
   );
+  /** In place of the eye on the base. */
+  const lock = (label: string) => <span className="lock" role="img" title={label} aria-label={label}><LockIcon /></span>;
 
   const slot = (p: Part, inGroup = false) => {
-    const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1;
+    const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1, base = isBase(doc, p);
     const deep = inGroup ? " in1" : "";
     return (
       <div
@@ -99,7 +102,10 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
         onDragEnd={() => { setDragId(undefined); setOverId(undefined); }}
       >
         <div className={`layerline${deep}${chosen ? (many ? " open" : " on") : ""}${off || !on.length ? " off" : ""}${overId === p.id ? " dropover" : ""}`} ref={chosen && !many ? row : undefined}>
-          {eye(p.name, [p.id], off, !on.length, p)}
+          {base ? lock(COPY.baseAlways(p.name)) : <>
+            {eye(p.name, off, !on.length, () => act.hide([p.id]), chosen ? COPY.drawnAlways(p.name) : undefined)}
+            {onlyButton(p.name, p, !on.length)}
+          </>}
           <button className="linename" aria-current={(chosen && !many) || undefined} onClick={() => act.choose(p)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p))}>
             <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
             <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
@@ -112,7 +118,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
           const isMask = !!l.mask || l.material === "lipstick";
           return (
             <div key={l.id} className={`layerline sub${deep}${here ? " on" : ""}${gone || !on.length ? " off" : ""}`} ref={here ? row : undefined}>
-              {l.mask ? <span className="noeye" /> : eye(`${p.name} ${l.name}`, [l.id], gone, off || !on.length)}
+              {l.mask ? <span className="noeye" /> : eye(`${p.name} ${l.name}`, gone, off || !on.length, () => act.hideLayer(l.id), here ? COPY.drawnAlways(l.name) : undefined)}
               <button className="linename" aria-current={here || undefined} onClick={() => act.choose(p, l)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p, l))}>
                 <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} />
                 <span className="names"><span>{l.name}{isMask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
@@ -135,9 +141,9 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
             value={part.id}
             onChange={(e) => { const next = doc.parts.find((x) => x.id === e.target.value); if (next) act.choose(next); }}
           >
-            {groupsOf([...doc.parts].reverse()).map((g) => (
-              g.name ? (
-                <optgroup key={g.name} label={g.name}>
+            {slotList(doc).map((g) => (
+              g.name || g.base ? (
+                <optgroup key={g.name ?? "base"} label={g.name ?? COPY.baseFolder}>
                   {g.parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </optgroup>
               ) : (
@@ -181,24 +187,24 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
       <section className="panelpart slotspart">
         <header className="partbar">
           <span className="barname">{COPY.slots}</span>
-          <button className="small" aria-pressed={wornOnly} onClick={() => setWornOnly(!wornOnly)}>{COPY.wornOnly}</button>
         </header>
         <div className="layerlist">
-          {/* Front on top, back on bottom — matching Photoshop/Procreate and Layer Order. */}
-          {groupsOf([...doc.parts].reverse()).map((g) => {
-            // The slot being drawn stays listed, worn or not.
-            const listed = g.parts.filter((p) => !wornOnly || p.id === part.id || wornOf(c, p).length);
-            if (!listed.length) return null;
-            const name = g.name;
-            if (name === undefined) return listed.map((p) => slot(p));
-            const shown = !folded.has(name), ids = g.parts.filter((p) => wornOf(c, p).length).map((p) => p.id), off = ids.length > 0 && ids.every((id) => unseen.has(id));
+          {/* Front on top, back on bottom — matching Photoshop/Procreate and Layer Order. The base is last. */}
+          {slotList(doc).map((g) => {
+            const name = g.name ?? (g.base && COPY.baseFolder);
+            if (!name) return g.parts.map((p) => slot(p));
+            const shown = !folded.has(name), wearing = g.parts.filter((p) => wornOf(c, p).length), can = wearing.filter((p) => canHide(doc, p));
+            const off = wearing.length > 0 && wearing.every((p) => unseen.has(p.id));
             return (
-              <div role="group" aria-label={name} key={`group:${name}`}>
+              <div role="group" aria-label={name} key={g.base ? "base" : folderKey(name)}>
                 <div className={`layerline folder${off ? " off" : ""}${!shown && g.parts.includes(part) ? " open" : ""}`}>
-                  {eye(name, ids, off, !ids.length)}
+                  {g.base ? lock(COPY.baseShows) : <>
+                    {eye(name, off, !can.length, () => act.hide(can.map((p) => p.id)))}
+                    {onlyButton(name, name, !wearing.length)}
+                  </>}
                   <button className="linename" aria-expanded={shown} onClick={() => foldGroup(name)}>{shown ? <ChevronDownIcon /> : <ChevronRightIcon />}<FolderIcon /><span className="names"><span>{name}</span></span></button>
                 </div>
-                {shown && listed.map((p) => slot(p, true))}
+                {shown && g.parts.map((p) => slot(p, true))}
               </div>
             );
           })}

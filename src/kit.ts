@@ -65,7 +65,7 @@ export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v[
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "build", "name", "colours", "toneId", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
+const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "base", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 export type Doc = {
   format: typeof FORMAT;
   /** What the kit is called; empty until it has a name. */
@@ -80,6 +80,8 @@ export type Doc = {
   /** How each kind of layer is coloured: data, so a kit carries its own look. */
   materials: Material[];
   parts: Part[];
+  /** The slots everything else lies on, by id: listed in the folder Base, and always shown while drawing. */
+  base: string[];
   /** Every layer's id, back to front. */
   stack: string[];
   partId: string;
@@ -102,15 +104,15 @@ export type Doc = {
 
 type UsualLayer = { name: string; material: string; back?: true; list?: string; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blend?: Blend };
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
-export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] }[] = [
-  { name: "Body", one: "body", group: "Body", layers: [{ name: "Skin", material: "skin", warpsWithBuild: true }] },
+export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; /** Part of the base, in place of a folder. */ base?: true; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] }[] = [
+  { name: "Body", one: "body", base: true, layers: [{ name: "Skin", material: "skin", warpsWithBuild: true }] },
   { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", material: "ink", keep: true, blend: "skin-ink", warpsWithBuild: true }] },
   { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
   { name: "Bottoms", one: "bottom", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
   { name: "Tops", one: "top", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own", warpsWithBuild: true }] },
   { name: "Clothes", one: "clothes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own", warpsWithBuild: true }] },
-  { name: "Ears", one: "ears", group: "Body", layers: [{ name: "Skin", material: "skin" }] },
-  { name: "Face", one: "face shape", group: "Body", layers: [{ name: "Skin", material: "skin" }] },
+  { name: "Ears", one: "ears", base: true, layers: [{ name: "Skin", material: "skin" }] },
+  { name: "Face", one: "face shape", base: true, layers: [{ name: "Skin", material: "skin" }] },
   { name: "Face lines", one: "face line", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Skin", material: "skin" }] },
   { name: "Freckles and marks", one: "mark", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Shadow", material: "shadow" }] },
   { name: "Tattoos", one: "tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", material: "ink" }] },
@@ -138,7 +140,7 @@ const usualPart = (part: Part) => USUAL_PARTS.find((u) => u.name.toLowerCase() =
 export const oneOf = (part: Part): string => usualPart(part)?.one ?? part.name.trim().toLowerCase();
 
 /** A part of your own: its name and the three things asked about it. */
-export type OwnPart = { name: string; material: string; many: boolean; canBeEmpty: boolean; group?: string };
+export type OwnPart = { name: string; material: string; many: boolean; canBeEmpty: boolean; group?: string; base?: boolean };
 
 /** A new part with one empty option, and where its layers go in the stack: a usual one by name, or one of your own. */
 export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
@@ -190,7 +192,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   const stack = [...drawn.filter(isBack).map((l) => l.id), ...doc.stack, ...drawn.filter((l) => !isBack(l)).map((l) => l.id)];
   // Its first option is worn at once, so there is something to draw on.
   const character = withPicks(doc.character, part, [part.options[0]!.id]);
-  return { ...doc, lists: layers.reduce((all, l) => withList(all, l.list), doc.lists), parts: [...others, part], stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
+  return { ...doc, lists: layers.reduce((all, l) => withList(all, l.list), doc.lists), parts: [...others, part], base: usual?.base || own?.base ? [...doc.base, part.id] : doc.base, stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
 const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", makeup: "Makeup", own: "Colour", brows: "Brows", beard: "Hair", whites: "White", pupil: "Pupil" };
@@ -222,6 +224,7 @@ export const START: Doc = {
   lists: startLists(),
   materials: [...DEFAULT_MATERIALS],
   parts: [{ id: "face", name: "Face", layers: [{ id: "face-skin", name: "Skin", material: "skin" }], options: [{ id: "face-1", name: "Face 1" }] }],
+  base: ["face"],
   stack: ["face-skin"],
   partId: "face",
   layerId: "face-skin",
@@ -231,7 +234,7 @@ export const START: Doc = {
 
 /** A new, empty kit: a canvas of a size, with the usual categories named, stacked in the usual order. */
 export function newKit(width: number, height: number, names: readonly string[], name = ""): Doc {
-  let doc: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], stack: [], character: { ...START.character, picks: {} } };
+  let doc: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], base: [], stack: [], character: { ...START.character, picks: {} } };
   for (const u of USUAL_PARTS) if (names.includes(u.name)) doc = newPart(doc, u.name);
   if (!doc.parts.length) doc = newPart(doc, "Face");
   const first = doc.parts[0]!;
@@ -303,6 +306,7 @@ export function readDoc(v: unknown): Doc | undefined {
     lists: readLists(v["lists"]),
     materials,
     parts,
+    base: Array.isArray(v["base"]) ? parts.filter((p) => (v["base"] as unknown[]).includes(p.id)).map((p) => p.id) : parts.filter((p) => usualPart(p)?.base).map((p) => p.id),
     stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],
     partId: part.id,
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
@@ -400,22 +404,30 @@ export const withDrawnOn = (doc: Doc, optionId: string, drawnOn: string | undefi
 export const hasBuildWarp = (doc: Doc): boolean => doc.parts.some((p) => p.layers.some((l) => l.warpsWithBuild));
 /** Whether a layer is a soft-painted makeup mask (blush, eye makeup, lipstick). */
 export const isMakeupLayer = (doc: Doc, layer: Layer): boolean => !layer.mask && (!!layer.makeupMask || materialOf(doc, layer).id === "makeup");
-/** Whether a slot is the bare base the others lie on: the face, the body, the ears. */
-export const isBase = (doc: Doc, p: Part): boolean => !p.many && p.layers.every((l) => !l.mask && materialOf(doc, l).id === "skin");
-/** The slots "Show only this" leaves showing: the one asked for (`group`: with all under its heading), on the base. */
-export function shownAlone(doc: Doc, id: string, group = false): ReadonlySet<string> {
-  const heading = group ? doc.parts.find((p) => p.id === id)?.group?.trim() : undefined;
-  return new Set(doc.parts.filter((p) => p.id === id || (heading && p.group?.trim() === heading) || isBase(doc, p)).map((p) => p.id));
-}
-/** Parts as they are listed: the ones under one heading together, where the first of them is. */
-export function groupsOf(parts: readonly Part[]): { name: string | undefined; parts: Part[] }[] {
-  const out: { name: string | undefined; parts: Part[] }[] = [];
+/** Whether a slot is part of the base the others lie on: the face, the body, the ears. The kit says which. */
+export const isBase = (doc: Pick<Doc, "base">, p: Part): boolean => doc.base.includes(p.id);
+/** The folder a slot is in, by name; nothing for the base, which is a folder of its own. */
+export const folderOf = (doc: Pick<Doc, "base">, p: Part): string | undefined => (isBase(doc, p) ? undefined : p.group?.trim() || undefined);
+export type Folder = { name: string | undefined; /** The base. */ base?: true; parts: Part[] };
+/** Slots as they are listed: the ones in one folder together, where the first of them is. */
+export function groupsOf(doc: Pick<Doc, "base">, parts: readonly Part[]): Folder[] {
+  const out: Folder[] = [];
   for (const p of parts) {
-    const name = p.group?.trim() || undefined, there = name && out.find((g) => g.name === name);
-    if (there) there.parts.push(p); else out.push({ name, parts: [p] });
+    const base = isBase(doc, p), name = folderOf(doc, p), there = base ? out.find((g) => g.base) : name && out.find((g) => g.name === name);
+    if (there) there.parts.push(p); else out.push({ name, ...(base ? { base } : {}), parts: [p] });
   }
   return out;
 }
+/** Slots as Draw lists them: front first, the base last. */
+export const slotList = (doc: Doc): Folder[] => { const all = groupsOf(doc, [...doc.parts].reverse()); return [...all.filter((g) => !g.base), ...all.filter((g) => g.base)]; };
+/** The kit's folders by name, as listed; the base is not among them. */
+export const foldersOf = (doc: Doc): string[] => slotList(doc).flatMap((g) => g.name ?? []);
+/** A slot moved to a folder, by name; `true`: to the base; nothing: to none. A folder is there while a slot is in it. */
+export const inFolder = (doc: Doc, partId: string, to: string | true | undefined): Doc => ({
+  ...doc,
+  base: to === true ? [...doc.base.filter((id) => id !== partId), partId] : doc.base.filter((id) => id !== partId),
+  parts: doc.parts.map((p) => (p.id === partId ? { ...p, group: to === true ? undefined : to?.trim() || undefined } : p)),
+});
 
 /** A character's layers, back to front, each through its material's ramp, on a skin colour. `only`: just that part's. */
 export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): MappedLayer[] {

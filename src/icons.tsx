@@ -63,7 +63,7 @@ export const LinkIcon = () => icon(<><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0
 export const CloseUpIcon = () => icon(<><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /><path d="M11 8v6" /><path d="M8 11h6" /></>);
 /** Mask: a square with a circular cutout in the middle. */
 export const MaskIcon = () => icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="12" cy="12" r="4" /></>);
-/** Smudge / Blend: soft fingertip blending curve. */
+/** Smudge: soft fingertip blending curve. */
 export const SmudgeIcon = () => icon(<><path d="M12 4a3 3 0 0 1 3 3v5l2.5 1.5a2 2 0 0 1 .7 2.7l-1.2 2A3 3 0 0 1 14.4 20H10a4 4 0 0 1-4-4v-3.5a1.5 1.5 0 0 1 3 0V7a3 3 0 0 1 3-3Z" /><path d="M5 19c2 1.2 5 1.2 7 0" /></>);
 /** Eyedropper: sample a shade from the canvas. */
 export const DropperIcon = () => icon(<><path d="m2 22 1-1h3l9-9" /><path d="M3 21v-3l9-9" /><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z" /></>);

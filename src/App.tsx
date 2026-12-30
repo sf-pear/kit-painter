@@ -1,4 +1,4 @@
-import { TIPS, myPaint, withSoftness, type TipId } from "./brushes";
+import { TIPS, brushFor, myPaint, softOfTip, widthOf, type TipId } from "./brushes";
 import { BrushPicker } from "./BrushPicker";
 import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
@@ -65,6 +65,8 @@ const MAX_ZOOM = 16;
 const MASK_TINT = Uint8Array.from({ length: 256 * 4 }, (_, i) => [148, 118, 224, 255][i & 3]!);
 /** The grey a layer is started with: where its material shows the picked colour itself. */
 const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 255);
+/** The grey the brush starts with on a layer. Lines along the eye (eyelashes, liner) start on the darkest: the material's own colour can be as pale as the face. */
+const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(Math.min(...materialOf(doc, l).shades.map((s) => s.at)) * 255) : baseShade(doc, l));
 /** What a drag on the canvas does. */
 type Use = Brush["kind"] | "lasso" | "move" | "dropper";
 /** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
@@ -74,9 +76,11 @@ type Tool = { use: Use; tip: TipId; size: number; soft: number; strength: number
 const strengthOf = (use: Use) => (use === "dodge" || use === "burn" ? "retouch" : use === "push" ? "push" : "strength");
 /** A shade was picked: back to the brush from the tools that don't paint with one. The lasso and Move stay. */
 const toPaint = (use: Use): Use => (use === "lasso" || use === "move" ? use : "paint");
+/** The smallest circle shown round the pointer, in screen pixels. */
+const SMALLEST_RING = 5;
 /** How long one frame may spend on a stroke (liquify with a big brush): the rest waits for the next. */
 const WORK_MS = 6;
-const START_TOOL: Tool = { use: "paint", tip: "ink", size: TIPS.ink.size, soft: TIPS.ink.soft, strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
+const START_TOOL: Tool = { use: "paint", tip: "ink", size: TIPS.ink.size, soft: softOfTip("ink"), strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
 /** Logarithmic brush-size slider (0..1000 <-> 1..300px) so 1–30px gets smooth 1px precision across the first half. */
 const sizeToSlider = (size: number) => Math.round((Math.log(Math.max(1, Math.min(300, size))) / Math.log(300)) * 1000);
 const sliderToSize = (v: number) => Math.max(1, Math.min(300, Math.round(300 ** (v / 1000))));
@@ -498,7 +502,7 @@ export function App() {
     setDoc(d);
     setZoom(NO_ZOOM);
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
-    if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
+    if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
     return true;
   }, [painting, startOver]);
   /** Keeps a kit from a file in this browser, beside the others, and says what it is kept as. */
@@ -526,13 +530,6 @@ export function App() {
           current = entry.id;
         }
       }
-      // Drop kits saved in an older format so they never clutter the menu or trigger version errors.
-      const valid: KitEntry[] = [];
-      for (const k of list) {
-        if (await readKept(k.id)) valid.push(k);
-        else await dropKept(k.id);
-      }
-      list = valid;
       const first = list.find((k) => k.id === current);
       let open = false;
       for (const k of [...(first ? [first] : []), ...list.filter((k) => k !== first)]) if ((open = await loadKit(k.id))) break;
@@ -544,7 +541,6 @@ export function App() {
         open = await loadKit(entry.id);
       }
       setKits(list);
-      void write("kits", list);
       if (!open) {
         // The ready-made faces couldn't be fetched: the welcome asks what to start, and nothing is kept until it is answered.
         kitId.current = crypto.randomUUID();
@@ -590,7 +586,7 @@ export function App() {
     setMode("draw");
     setZoom(NO_ZOOM);
     const l = d.parts[0]!.layers.at(-1)!;
-    setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(d, l) }));
+    setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
   };
   const deleteKit = async (kit: KitEntry) => {
     if (kits.length < 2 || !(await ask.confirm(COPY.deleteKit(kit.name || COPY.unnamedKit), COPY.remove))) return;
@@ -740,7 +736,7 @@ export function App() {
   const tipSizes = useRef<Partial<Record<TipId, number>>>({});
   const chooseTip = (tip: TipId) => {
     tipSizes.current[tool.tip] = tool.size;
-    setTool({ ...tool, tip, size: tipSizes.current[tip] ?? TIPS[tip].size, soft: TIPS[tip].soft });
+    setTool({ ...tool, tip, size: tipSizes.current[tip] ?? TIPS[tip].size, soft: softOfTip(tip) });
   };
   const [loop, setLoop] = useState<(readonly [number, number])[] | null>(null);
   const looping = useRef<{ pointer: number; points: (readonly [number, number])[] } | null>(null);
@@ -875,8 +871,8 @@ export function App() {
 
   // ----- the brush's outline: a circle where the pointer is, as big as what it paints (and its mirror image) -----
   const rings = useRef<(HTMLDivElement | null)[]>([]);
-  /** Where the pointer is on the screen, and how big the brush is there; nothing when it is off the canvas. */
-  const ringAt = useRef<{ clientX: number; clientY: number; p: number } | null>(null);
+  /** Where the pointer is on the screen, and how hard a pen presses there; nothing when it is off the canvas. */
+  const ringAt = useRef<{ clientX: number; clientY: number; p?: number | undefined } | null>(null);
   const showRing = () => {
     const spot = ringAt.current, el = main.current, st = stage.current, on = !!spot && !!el && !!st && mode === "draw" && !!target && !lasso && !moving && tool.use !== "dropper";
     let across = 0;
@@ -884,8 +880,8 @@ export function App() {
       const box = el.getBoundingClientRect(), sbox = st.getBoundingClientRect();
       const rawX = ((spot.clientX - box.left) / box.width) * painting.w;
       const rawY = ((spot.clientY - box.top) / box.height) * painting.h;
-      const d = Math.max(1, tool.size * (tool.use === "paint" ? 1 : 0.15 + 0.85 * spot.p));
-      across = Math.max(6, (d / painting.w) * box.width);
+      const d = tool.use === "paint" ? widthOf(tool.tip, tool.size, tool.soft, spot.p) : Math.max(1, tool.size * (0.15 + 0.85 * (spot.p ?? 1)));
+      across = (d / painting.w) * box.width;
       rings.current.forEach((ring, i) => {
         if (!ring) return;
         const px = i ? 2 * mirrorAt * painting.w - rawX : rawX;
@@ -895,14 +891,15 @@ export function App() {
         ring.style.height = `${across}px`;
       });
     }
-    const seen = on && across > 0;
+    // Too small a circle to see: the crosshair stays, never a circle bigger than the stroke.
+    const seen = on && across >= SMALLEST_RING;
     for (const ring of rings.current) if (ring) ring.style.display = seen ? "block" : "none";
     if (el) el.style.cursor = seen ? "none" : "";
   };
   /** A finger only has an outline while it paints; a mouse, and a pen that can hover, always do. */
   const followRing = (e: ReactPointerEvent) => {
     const painting = drawing.current?.pointer === e.pointerId;
-    ringAt.current = e.type === "pointerleave" || (e.pointerType === "touch" && !painting) ? null : { clientX: e.clientX, clientY: e.clientY, p: painting ? pressure(e) : 1 };
+    ringAt.current = e.type === "pointerleave" || (e.pointerType === "touch" && !painting) ? null : { clientX: e.clientX, clientY: e.clientY, p: painting && e.pointerType === "pen" ? e.pressure : undefined };
     showRing();
   };
   useEffect(showRing);
@@ -938,10 +935,11 @@ export function App() {
     // Alt held: dodge burns and burn dodges.
     const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
     if (use === "lasso" || use === "move" || (keeps && use !== "erase" && use !== "smudge")) return;
-    const brush: Brush = { kind: use, size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
-    if (use === "paint") {
+    const made = use === "paint" ? brushFor(tip, size, soft) : undefined;
+    const brush: Brush = { kind: use, size: made?.size ?? size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined };
+    if (made) {
       if (!engine.current) return;
-      brush.myPaint = { engine: engine.current, text: withSoftness(TIPS[tip].text, soft) };
+      brush.myPaint = { engine: engine.current, text: made.text };
     }
     const [x, y] = at(e), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
     const toolName = use === "paint" ? COPY.brushKinds[tip] : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
@@ -1113,12 +1111,12 @@ export function App() {
     const f = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
     setTool((t) => ({ ...t, shade: Math.round(f * 255), use: toPaint(t.use) }));
   };
-  /** A layer of another material starts on that material's own colour. */
+  /** A layer of another material starts on that material's own colour; makeup, cutouts and eyelashes start with their own brush too. */
   const shadeFor = (next: Layer, nextPart?: Part) => {
     const m = materialOf(doc, next);
     if (isMakeupLayer(doc, next)) {
       const tip: TipId = next.clipToHead ? "powder" : "airbrush";
-      setTool((t) => ({ ...t, use: "paint", shade: 255, tip, size: TIPS[tip].size, soft: TIPS[tip].soft }));
+      setTool((t) => ({ ...t, use: "paint", shade: 255, tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
       setGreyView(false);
       if (next.clipToHead || next.snap) setMirror(true);
       if (nextPart?.fades && (doc.character.fades?.[nextPart.id] ?? 1) <= 0) {
@@ -1127,21 +1125,25 @@ export function App() {
       return;
     }
     if (next.mask) {
-      setTool((t) => ({ ...t, use: "paint", shade: 255, tip: "solid", size: TIPS.solid.size }));
+      setTool((t) => ({ ...t, use: "paint", shade: 255, tip: "solid", size: TIPS.solid.size, soft: softOfTip("solid") }));
       return;
     }
-    if (!isKept(m) && m.id !== material.id) setTool((t) => ({ ...t, shade: baseShade(doc, next) }));
+    if (isKept(m)) return;
+    const shade = startShade(doc, next);
+    if (next.snap) { if (next.id !== layer.id) setTool((t) => ({ ...t, shade, tip: "liner", size: TIPS.liner.size, soft: softOfTip("liner") })); return; }
+    // The same material can still start on another shade, after a cutout or eyelashes.
+    if (m.id !== material.id || layer.mask || shade !== startShade(doc, layer)) setTool((t) => ({ ...t, shade }));
   };
 
   /** Auto-fills an Opening mask from its sibling Lids layer, or a Lipstick mask from its sibling Lips layer. */
-  const guessMask = (targetPart: Part = part, targetLayer: Layer = layer, targetOpt: Option | undefined = option) => {
-    if (!targetOpt) return;
-    const sibling = targetPart.layers.find((x) => !x.mask && x.id !== targetLayer.id);
+  const guessMask = () => {
+    if (!option) return;
+    const sibling = part.layers.find((x) => !x.mask && x.id !== layer.id);
     if (!sibling) return;
-    const srcKey = pictureKey(targetOpt, sibling), dstKey = pictureKey(targetOpt, targetLayer);
+    const srcKey = pictureKey(option, sibling), dstKey = pictureKey(option, layer);
     if (!painting.has(srcKey) || !painting.layer(srcKey).bounds()) return;
-    const derived = targetLayer.mask ? autoEyeOpening(painting.layer(srcKey).canvas) : autoLipMask(painting.layer(srcKey).canvas);
-    painting.remember(dstKey, false, `${targetLayer.mask ? COPY.guessOpening : COPY.guessLipstick} · ${targetPart.name}`);
+    const derived = layer.mask ? autoEyeOpening(painting.layer(srcKey).canvas) : autoLipMask(painting.layer(srcKey).canvas);
+    painting.remember(dstKey, false, `${layer.mask ? COPY.guessOpening : COPY.guessLipstick} · ${part.name}`);
     painting.layer(dstKey).load(derived);
     changed(dstKey);
   };
@@ -1153,14 +1155,6 @@ export function App() {
     setDoc((d) => ({ ...d, partId: p.id, layerId: next.id }));
     setShowing("slot");
     shadeFor(next, p);
-    // If clicking into an empty Cutout or Lipstick mask, auto-populate a rough starting mask from its sibling!
-    if (next.mask || next.material === "lipstick") {
-      const opt = pickOf(doc.character, p);
-      const dstKey = opt && pictureKey(opt, next);
-      if (opt && dstKey && (!painting.has(dstKey) || !painting.layer(dstKey).bounds())) {
-        guessMask(p, next, opt);
-      }
-    }
     flashLayer();
   };
   /** An eye tapped. While only one slot shows, the tap adds to or takes from what shows, and that is kept. */
@@ -1307,7 +1301,7 @@ export function App() {
     setDoc(next);
     setIncoming(undefined);
     const l = next.parts.flatMap((p) => p.layers).find((x) => x.id === next.layerId);
-    if (l && !l.keep) setTool((t) => ({ ...t, use: toPaint(t.use), shade: baseShade(next, l) }));
+    if (l && !l.keep) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(next, l) }));
     for (const key of keys) changed(key);
   };
 
@@ -1498,7 +1492,7 @@ export function App() {
             <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
             <canvas ref={grey} className="grey" width={CELL * 2} height={tall(CELL * 2)} />
             {(layer.mask || layer.material === "lipstick") && part.layers.length > 1 && (
-              <button className="small withicon" disabled={!target} onClick={() => guessMask()}><MaskIcon /><span>{layer.mask ? COPY.guessOpening : COPY.guessLipstick}</span></button>
+              <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{layer.mask ? COPY.guessOpening : COPY.guessLipstick}</span></button>
             )}
             <button ref={levelsButton} className="small withicon" disabled={!target || keeps} aria-pressed={levelsOpen} aria-expanded={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}><LevelsIcon /><span>{COPY.levels}</span></button>
             <div className="pair">

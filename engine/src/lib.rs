@@ -85,6 +85,23 @@ impl Layer {
     }
 }
 
+/// A dab finer than a pixel would fall between the pixels and leave nothing: it is made a pixel wide, and fainter
+/// the finer it was.
+fn fine(dab: &Dab) -> Dab {
+    let share = if dab.hardness <= 0.0 {
+        // What the brush's own edge smoothing makes of a dab too small for it.
+        (1.0 + dab.hardness) / (1.0 - dab.hardness)
+    } else if dab.radius < 1.0 {
+        dab.radius
+    } else if dab.radius < 1.5 && dab.hardness < 0.5 {
+        // As small and so soft, it would be too faint to see.
+        return Dab { hardness: 0.5, ..*dab };
+    } else {
+        return *dab;
+    };
+    Dab { radius: 1.0, hardness: 0.5, aspect_ratio: 1.0, opaque: dab.opaque * share.clamp(0.25, 1.0), ..*dab }
+}
+
 impl TiledSurface for Layer {
     fn tile_request_start(&mut self, tx: i32, ty: i32) -> &mut TilePixels {
         let Some(i) = self.index(tx, ty) else { return &mut self.off };
@@ -97,6 +114,7 @@ impl TiledSurface for Layer {
         self.index(tx, ty).map(|i| self.tile(i))
     }
     fn draw_dab(&mut self, dab: &Dab) -> bool {
+        let dab = &fine(dab);
         let mut hit = draw_dab_default(self, dab);
         if let Some(line) = self.mirror {
             hit |= draw_dab_default(self, &Dab { x: 2.0 * line - dab.x, angle: -dab.angle, ..*dab });
@@ -187,7 +205,7 @@ pub extern "C" fn begin(e: &mut Engine, size: f32, strength: f32, shade: f32, mi
     e.layer.painted = false;
     e.brush = e.picked.clone();
     let brush = &mut e.brush;
-    brush.get_mut(BrushSetting::Radius).base_value = (size / 2.0).max(0.3).ln();
+    brush.get_mut(BrushSetting::Radius).base_value = (size / 2.0).max(0.1).ln();
     let opaque = brush.get_mut(BrushSetting::Opaque);
     opaque.base_value *= strength;
     for point in opaque.inputs.iter_mut().flat_map(|input| input.points.iter_mut()) {
@@ -200,6 +218,10 @@ pub extern "C" fn begin(e: &mut Engine, size: f32, strength: f32, shade: f32, mi
     brush.set(BrushSetting::Paint, SettingValue::constant(0.0));
     // The random numbers go on from the last stroke, so no two have the same grain.
     e.state.reset();
+    // The first dab is thinned for the ones that will overlap it, like all the rest: else it is a dark blob.
+    for dabs in [BrushSetting::DabsPerActualRadius, BrushSetting::DabsPerBasicRadius, BrushSetting::DabsPerSecond] {
+        e.state.prev_settings.values[dabs.index()] = e.brush.get(dabs).base_value;
+    }
     e.last = (x, y, pressure);
     e.brush.stroke_to(&mut e.state, &mut e.layer, x, y, pressure, tilt_x, tilt_y, 0.0);
 }
@@ -219,6 +241,10 @@ pub extern "C" fn finish(e: &mut Engine) {
     e.brush.finish_stroke(&mut e.state, &mut e.layer);
     let (x, y, p) = e.last;
     let step = e.brush.get(BrushSetting::Radius).base_value.exp() * 0.25;
+    if !e.layer.painted {
+        // A tap is one dab with none to overlap it: it is laid down in full.
+        e.state.prev_settings = Default::default();
+    }
     for i in 1..=8 {
         if e.layer.painted {
             break;

@@ -17,21 +17,6 @@ function StrokePreview({ tip }: { tip: TipId }) {
       </svg>
     );
   }
-  if (tip === "smudge") {
-    return (
-      <svg className="brushline" viewBox="0 0 56 16" aria-hidden="true">
-        <defs>
-          <linearGradient id={`${id}-g`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.95" />
-            <stop offset="60%" stopColor="currentColor" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-          <filter id={id} x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="1.5" /></filter>
-        </defs>
-        <path d="M5 9 C19 4, 34 12, 51 7" fill="none" stroke={`url(#${id}-g)`} strokeWidth="6" strokeLinecap="round" filter={`url(#${id})`} />
-      </svg>
-    );
-  }
   if (tip === "softPaint") {
     return (
       <svg className="brushline" viewBox="0 0 56 16" aria-hidden="true">

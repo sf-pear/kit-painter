@@ -1,6 +1,6 @@
 # How people make mix-and-match characters
 
-Researched 29 December 2026. Follows [research-kit-painter-vs-drawing-apps.md](research-kit-painter-vs-drawing-apps.md).
+Researched 29 December 2026. Follows [kit-painter-vs-drawing-apps.md](kit-painter-vs-drawing-apps.md).
 
 1. The usual method is layers: one drawing per part, stacked when the game runs or on upload. Not every combination drawn.
 2. Source files people hand over are mostly layered PSD, separate PNGs, or (pixel art) sprite sheets with identical grids.

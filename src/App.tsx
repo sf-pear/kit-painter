@@ -10,14 +10,14 @@ import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
 import { Beside } from "./Beside";
 import { People } from "./People";
-import { around, castOf, crowd, rolled, uncovered, wearing, withGuest, withKept, withNewPerson, withPerson } from "./people";
+import { around, castOf, crowd, rolled, wearing, withGuest, withKept, withNewPerson, withPerson } from "./people";
 import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
-  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
   fadeOf, fadingLayers, buildGroups, movedInBuild, charactersOf, hasLayer, layersOf, withNewLayer, withoutOption, isOff, playerAxes, playerPicks, withSwitch,
@@ -367,11 +367,11 @@ export function App() {
       // The test characters, all in what is being drawn; the one on the canvas as they are there.
       const cast = castOf(d);
       cast.people.forEach((one, i) => {
-        const card = smalls.current.get(`person:${i}`), as = i === cast.on ? c : uncovered(d, wearing(d, one.character, p, drawn), p);
+        const card = smalls.current.get(`person:${i}`), as = i === cast.on ? c : wearing(d, one.character, p, drawn);
         if (card) mapper.render(stackOf(d, as, skinOf(d, as)), card, cropOfView(now.current.closeView));
       });
       if (now.current.comparing) now.current.guests.forEach((one, i) => {
-        const cell = smalls.current.get(`guest:${i}`), as = uncovered(d, wearing(d, one, p, drawn), p);
+        const cell = smalls.current.get(`guest:${i}`), as = wearing(d, one, p, drawn);
         if (cell) mapper.render(stackOf(d, as, skinOf(d, as)), cell, cropOfView(now.current.closeView));
       });
       // The Materials window's characters.
@@ -1062,6 +1062,8 @@ export function App() {
       setDoc((d) => renamedFolder(d, name, next));
       setShowing((s) => (s.alone?.by === folderKey(name) ? { ...s, alone: { ...s.alone, by: folderKey(next) } } : s));
     }),
+    keepSlot: (p) => setDoc((d) => withKeptPart(d, p.id)),
+    showWith: (p, other) => { const next = withShownWith(doc, p.id, other.id); setDoc(next); if (p.id === part.id && isJustThis(showing, part.id, doc)) setShowing((s) => justThis(part.id, next, s)); },
     keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), moveFolder: (name, by) => setDoc((d) => movedFolder(d, name, by)),
     addSlot: (folder) => setAdding({ folder }),
     ungroup: (name) => { setDoc((d) => ungrouped(d, name)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
@@ -1511,6 +1513,7 @@ export function App() {
           space={room} pictures={kitPictures} kits={kits} currentId={kitId.current} name={doc.name} open={menu === "kits"} setOpen={(open) => setMenu(open ? "kits" : undefined)}
           openKit={(id) => void switchKit(id)} renameKit={(k) => void renameKit(k)} duplicateKit={(k) => void duplicateKit(k)} downloadKit={(k) => void downloadKit(k)} deleteKit={(k) => void deleteKit(k)}
           newKit={() => setCreating("new")} openFile={() => kitPicker.current?.click()}
+          update={() => void flush().then(() => location.reload())}
         />
         <button className="small quiet num" title={COPY.canvasSizeTitle(W, H)} aria-label={COPY.canvasSizeTitle(W, H)} onClick={() => setSizing(true)}>{COPY.canvasSizeIs(W, H)}</button>
         <span className="status">{!ready ? COPY.opening : exporting ? COPY.exporting : saving ? COPY.saving : COPY.saved}</span>
@@ -1711,7 +1714,7 @@ export function App() {
           <div className="seeing">
             <div className="pill" role="group" aria-label={COPY.showOnCanvas}>
               <button className="small" aria-pressed={isWhole(showing)} title={`${COPY.wholeCharacter} (S)`} onClick={() => setShowing(WHOLE_CHARACTER)}>{COPY.wholeCharacter}</button>
-              <button className="small" aria-pressed={isJustThis(showing, part.id)} title={`${COPY.showOnlyIt(part.name)} (S)`} onClick={() => setShowing((s) => justThis(part.id, doc, s))}>{COPY.justThis}</button>
+              <button className="small" aria-pressed={isJustThis(showing, part.id, doc)} title={`${COPY.showOnlyIt(part.name)} (S)`} onClick={() => setShowing((s) => justThis(part.id, doc, s))}>{COPY.justThis}</button>
             </div>
             <div className="pill" role="group" aria-label={COPY.showAs}>
               <button className="small" aria-pressed={!greyView} title={`${COPY.inColour} (C)`} onClick={() => setGreyView(false)}>{COPY.inColour}</button>

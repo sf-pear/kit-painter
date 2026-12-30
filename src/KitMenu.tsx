@@ -4,6 +4,7 @@ import { COPY } from "./copy";
 import { ContextMenu } from "./ContextMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
 import { MoreIcon } from "./icons";
+import { VERSION, builtOn, newerVersion } from "./version";
 
 /** How much room something takes, in words: 340 KB, 4.2 MB, 1.8 GB. */
 const roomOf = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : bytes < 1e9 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1e9).toFixed(1)} GB`);
@@ -14,7 +15,7 @@ export type Space = { used: number; quota: number; kits: Record<string, number> 
  * The kit's name in the header, and under it the kits kept in this browser: tap one to open it, or its ⋯ for what
  * can be done to it, open or not. Then the two ways to get another: a new one, or one from a file.
  */
-export function KitMenu({ space, pictures, kits, currentId, name, open, setOpen, openKit, renameKit, duplicateKit, downloadKit, deleteKit, newKit, openFile }: {
+export function KitMenu({ space, pictures, kits, currentId, name, open, setOpen, openKit, renameKit, duplicateKit, downloadKit, deleteKit, newKit, openFile, update }: {
   /** Only when the room is running out: then it is worth knowing what each kit takes. */
   space: Space | undefined;
   /** Each kit's character, small, by the kit's id. */
@@ -31,10 +32,14 @@ export function KitMenu({ space, pictures, kits, currentId, name, open, setOpen,
   deleteKit: (kit: KitEntry) => void;
   newKit: () => void;
   openFile: () => void;
+  /** Saves, then loads the app again: the published version. */
+  update: () => void;
 }) {
   const [more, setMore] = useState<{ kit: KitEntry; x: number; y: number }>();
   const closeMore = useCallback(() => setMore(undefined), []);
   const close = () => setOpen(false);
+  /** Whether a newer version is published: not asked yet, asking, or the answer (nothing: it couldn't be asked). */
+  const [newer, setNewer] = useState<"unasked" | "asking" | boolean | undefined>("unasked");
   return (
     <>
       <HeaderMenu className="kitname" label={name || COPY.unnamedKit} title={COPY.kitMenu} open={open} setOpen={setOpen}>
@@ -62,6 +67,13 @@ export function KitMenu({ space, pictures, kits, currentId, name, open, setOpen,
         <hr />
         <MenuItem label={COPY.newKitMenu} close={close} act={newKit} />
         <MenuItem label={COPY.openKitMenu} close={close} act={openFile} />
+        <hr />
+        <div className="version">
+          <span>{COPY.versionIs(VERSION.version, builtOn(VERSION.built))}</span>
+          {newer === true
+            ? <><span className="new">{COPY.newVersion}</span><button className="small" onClick={update}>{COPY.update}</button></>
+            : <><span>{newer === "asking" ? COPY.checking : newer === false ? COPY.upToDate : newer === undefined ? COPY.cantCheck : ""}</span><button className="small" disabled={newer === "asking"} onClick={() => { setNewer("asking"); void newerVersion().then(setNewer); }}>{COPY.checkUpdates}</button></>}
+        </div>
       </HeaderMenu>
       {open && more && (
         <ContextMenu x={more.x} y={more.y} close={closeMore} rows={[

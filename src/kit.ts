@@ -45,7 +45,7 @@ export type Layer = {
 /** `drawnOn`: for a layer that snaps, the option of the opening's part (the eye shape) it was drawn on; absent: that part's first. */
 export type Option = { id: string; name: string; drawnOn?: string | undefined };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
-export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined; /** False: the player doesn't pick which option, the game always shows the same. Absent: the player picks. */ player?: false | undefined };
+export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined; /** False: the player doesn't pick which option, the game always shows the same. Absent: the player picks. */ player?: false | undefined; /** Stays showing while something else is shown alone, as a folder kept showing does. */ keep?: true | undefined; /** The slots shown with it when only it shows, by id (for eye makeup: the eyes). */ with?: string[] | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours: by the palette they are in, or by the layer where every layer has its own. */
 export type Character = { picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined; /** The switches turned off, by layer id. */ off?: string[] | undefined };
 export type Saved = Character & { id: string; name: string };
@@ -505,7 +505,15 @@ export const isMakeupLayer = (doc: Doc, layer: Layer): boolean => !layer.mask &&
 /** The folder a slot is in, by name. */
 export const folderOf = (p: Part): string | undefined => p.group?.trim() || undefined;
 /** Whether a slot stays showing while something else is shown alone: its folder says so. */
-export const keepsShowing = (doc: Pick<Doc, "folders">, p: Part): boolean => { const name = folderOf(p); return !!name && doc.folders.some((f) => f.name === name && f.keep); };
+export const keepsShowing = (doc: Pick<Doc, "folders">, p: Part): boolean => { const name = folderOf(p); return !!p.keep || (!!name && doc.folders.some((f) => f.name === name && f.keep)); };
+/** A slot kept showing, or no longer. */
+export const withKeptPart = (doc: Doc, id: string): Doc => ({ ...doc, parts: doc.parts.map((p) => (p.id === id ? { ...p, keep: p.keep ? undefined : true } : p)) });
+/** Another slot shown with a slot when only it shows, or no longer. */
+export const withShownWith = (doc: Doc, id: string, other: string): Doc => ({ ...doc, parts: doc.parts.map((p) => {
+  if (p.id !== id) return p;
+  const now = (p.with ?? []).filter((x) => doc.parts.some((q) => q.id === x)), next = now.includes(other) ? now.filter((x) => x !== other) : [...now, other];
+  return { ...p, with: next.length ? next : undefined };
+}) });
 /** The folders with one there; a new one comes first. The one called Base starts out kept showing: the rest is drawn on it. */
 const withFolder = (folders: Folder[], name: string | undefined): Folder[] => (!name || folders.some((f) => f.name === name) ? folders : [{ name, ...(name === "Base" ? { keep: true as const } : {}) }, ...folders]);
 export type Listed = { /** Absent: slots in no folder. */ name?: string; keep?: true | undefined; parts: Part[] };

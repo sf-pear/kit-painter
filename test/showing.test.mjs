@@ -114,3 +114,13 @@ test("a layer's eye hides that layer, but not the one being drawn", () => {
   assert.ok(showing.unseenOf(d, s).has(back.id));
   assert.ok(!showing.unseenOf(d, s).has(front.id));
 });
+test("a slot kept showing by itself, and one shown with another", () => {
+  const kept = { ...kit.withKeptPart(doc, id("Nose")), partId: id("Hair") };
+  assert.deepEqual(seen(kept, showing.justThis(id("Hair"), kept)), [...BASE, "Hair", "Nose"].sort());
+  const d = { ...kit.withShownWith(doc, id("Hair"), id("Eyebrows")), partId: id("Hair") }, on = showing.justThis(id("Hair"), d);
+  assert.deepEqual(seen(d, on), [...BASE, "Eyebrows", "Hair"].sort());
+  assert.ok(showing.isJustThis(on, id("Hair"), d));
+  // Going to draw on what only came along shows that one by itself.
+  assert.deepEqual(seen({ ...d, partId: id("Eyebrows") }, showing.drawingOn(d, on, id("Eyebrows"))), [...BASE, "Eyebrows"].sort());
+  assert.equal(kit.withShownWith(d, id("Hair"), id("Eyebrows")).parts.find((p) => p.name === "Hair").with, undefined);
+});

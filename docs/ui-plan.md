@@ -69,6 +69,12 @@ Folders are made, renamed and ordered here. So are palettes: the palette menu at
 3. Layers that differ per option, and "keeps its colours" with the real colour brush (phase 3, steps 4 and 5 below). Changes the kit format. After this Sabrina can paint what she wants to keep.
    **Done, on `main` (2026-12-30):** a layer can say `only` which options have it; made in Draw with the layers button under the options ("New layer, only on Coat"), and listed only where it exists. In the Kit tab a layer's palette menu has "None, keeps its colours". On such a layer the brush paints in a colour picked on the left, and the eyedropper picks a colour from it. The format number stays 10. Not done: dodge, burn and liquify in colour; reordering layers inside one option apart from Layer order.
 4. Then what makes drawing better, as she finds it while painting: the colour picker, brush feel, the iPad.
+   **Also done, on `main` (2026-12-30), from her feedback:**
+   - The picker's three sliders have their names beside them.
+   - Version and date in the kit menu, with "Check for updates" and "Save and update" (`src/version.ts`, `version.json` written at build). It never reloads by itself.
+   - Test characters have a lock ("Don't change"), not a pin. The pin now only means "keep showing".
+   - A slot can be kept showing by itself, and can say which other slots show with it when only it shows ("Also show", in the slot's menu). `keep` and `with` on a slot, in `docs/kit-format.md`.
+   - Docs: the prototype migration plan is deleted, `docs/plan.md` is trimmed to what is not built, research is in `docs/research/`, and there is a `CLAUDE.md`.
    **The colour picker is done, on `main` (2026-12-30):** the classic kind (her word, after trying a field with only a hue bar): one field to tap or drag in, then hue, saturation and brightness as three sliders that move with it, the colour before beside the new one (tap to go back), and the code (`src/ColourDot.tsx`). It works with a finger and the Pencil, and is also what picks the colour painted with on a layer that keeps its colours. Brush feel and the iPad wait for what Sabrina finds on the real iPad.
 
 Put off until after that: the rest of the Palettes window (it works after its step 2), phases 1 and 2 (shared parts), 4 (names), 6 (panels), 8 and 9. From the review, also later: choosing which colours to export and showing how many files come out; any colour at all in the game.

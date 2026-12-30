@@ -5,7 +5,7 @@ For anyone who reads or writes a kit: this app, Pixel Forge, a game. Every step 
 **Rules**
 - An id never changes and is never shown. A name is for people. Everything points at other things by id.
 - A field an app doesn't know is kept as it is and written back.
-- New fields that mean nothing when absent (`buildOrder`, `player`, `optional`, `off`, `only`) were added without raising `format`: every kit of format 10 still reads the same.
+- New fields that mean nothing when absent (`buildOrder`, `player`, `optional`, `off`, `only`, a slot's `keep` and `with`) were added without raising `format`: every kit of format 10 still reads the same.
 - `format` is now 10 (10: a palette's shades are one list, each with an id; 9: palettes). It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted, and one kept in the browser is taken away. The sample kit is then made again.
 
 ## The kit file (`.kit.json`)
@@ -25,7 +25,7 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `palettes[].base` | the id of the shade that is the picked colour itself: the grey painting starts on |
 | `palettes[].blend` | how it is mixed with what is under it, as in `blends`; absent: normal. Ink has `multiply` |
 | `palettes[].tune` | what was changed on top of the shades: `{ all?, colours? }`. `all` is for every colour; `colours` is by colour id, and is added to `all` for that colour. Each has changes by shade id: `{ value, saturation, temperature }`, -1 to 1. `value` is how far the shade is moved along the strip (black, the shades in order each the same way from the next, white): 1 is all the way to white, -1 to black, and it takes the colour the strip has there; a shade stops short of the ones beside it. `saturation` and `temperature` are laid over that colour. Absent: nothing was changed |
-| `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades?, player? }`. `player`: false where the player doesn't pick which option; absent: the player picks. `group`: the name of the folder it is listed in; without one it is listed outside the folders |
+| `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades?, player?, keep?, with? }`. `player`: false where the player doesn't pick which option; absent: the player picks. `keep`: it stays showing while something else is shown alone, as a folder's `keep`. `with`: the ids of the slots shown with it when only it shows. `group`: the name of the folder it is listed in; without one it is listed outside the folders |
 | `blends` | `{ id, name, blend, opacity }[]`: the named blends a layer that keeps its colours can sit with, tuned once for every layer that uses one. `blend`: `normal`, `multiply`, `overlay`, `soft-light`, `skin-ink` or `skin-makeup` (the sums are in `src/paint/blend.ts`). `opacity`: 0 to 1. A kit starts with one, Tattoo |
 | `folders` | the folders slots are listed in, in that order: `{ name, keep? }`. `keep`: its slots stay showing while drawing with something else shown alone. One can be empty. A folder a slot names that is not here is added |
 | `buildOrder` | the folders' names in the order Build lists them: the order things are chosen in (Base, Face, Eyes, Hair). Absent, or for a folder not named: the ones kept showing first, then the rest as in `folders` |

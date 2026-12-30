@@ -1,4 +1,4 @@
-import { folderOf, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { folderOf, keepsShowing, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { listFor } from "./lists";
 import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
@@ -43,6 +43,9 @@ export type MenuActs = {
   deleteSlot: (p: Part) => void;
   renameFolder: (name: string) => void;
   keepFolder: (name: string) => void;
+  keepSlot: (p: Part) => void;
+  /** Another slot is shown with a slot when only it shows, or no longer. */
+  showWith: (p: Part, other: Part) => void;
   moveFolder: (name: string, by: -1 | 1) => void;
   addSlot: (folder: string) => void;
   ungroup: (name: string) => void;
@@ -84,6 +87,9 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       return [
         { name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) },
         eye(s.unseen.has(p.id), none || !canHide(doc, p), () => act.hide([p.id])),
+        { name: COPY.keepShowing, on: keepsShowing(doc, p), disabled: !p.keep && keepsShowing(doc, p), pick: () => act.keepSlot(p) },
+        // What is kept showing shows anyway.
+        { name: COPY.alsoShow, rows: doc.parts.filter((x) => x.id !== p.id && !keepsShowing(doc, x)).map((x) => ({ name: x.name, on: !!p.with?.includes(x.id), pick: () => act.showWith(p, x) })) },
         "-",
         { name: COPY.newOne(oneOf(p)), pick: () => act.newOption(p) },
         { name: COPY.renameShort, pick: () => act.renameSlot(p) },
@@ -160,7 +166,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       { name: COPY.redo, hint: "Ctrl Y", disabled: !s.redo, pick: act.redo },
       "-",
       { name: COPY.wholeCharacter, hint: "S", on: isWhole(s.showing), pick: act.whole },
-      { name: COPY.justThis, hint: "S", on: isJustThis(s.showing, drawn.id), pick: act.justThis },
+      { name: COPY.justThis, hint: "S", on: isJustThis(s.showing, drawn.id, doc), pick: act.justThis },
       "-",
       { name: COPY.inColour, hint: "C", on: !s.grey, pick: () => act.grey(false) },
       { name: COPY.inGrey, hint: "C", on: s.grey, pick: () => act.grey(true) },

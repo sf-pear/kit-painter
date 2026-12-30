@@ -69,12 +69,12 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
   };
   /** One of the three sliders: a bar in the colours it goes through, dragged or tapped. */
   const slide = (name: string, at: number, background: string, to: (x: number) => [number, number, number]) => (
-    <div
+    <div className="colourrow"><span>{name}</span><div
       className="colourslide" role="slider" tabIndex={0} aria-label={name} title={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at * 100)} style={{ background }}
       {...dragged((x) => set(to(x)))} onKeyDown={(e) => keys(e, (dx, dy) => to(within(at + (dx || dy) * 0.02)))}
     >
       <i style={{ left: `${at * 100}%`, background: toHex(h, s, v) }} />
-    </div>
+    </div></div>
   );
   return (
     <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>

@@ -48,10 +48,7 @@ test("a person tapped comes to the canvas, and who was there goes back as they w
   assert.equal(people.castOf(on2).people[0].character.name, "Ada");
   assert.equal(people.withPerson(on2, 0, lids, lids.options[1]).character.name, "Ada");
 });
-test("a beard is left off a face being looked at; the people are kept with the kit", () => {
-  const face = slot("Face"), beard = slot("Facial hair"), c = kit.withPick(doc.character, beard.id, beard.options[0].id);
-  assert.equal(kit.pickOf(people.uncovered(doc, c, face), beard), undefined);
-  assert.ok(kit.pickOf(people.uncovered(doc, c, slot("Mouth")), beard));
+test("the people are kept with the kit", () => {
   const d = withCast(), back = kit.readDoc(JSON.parse(JSON.stringify(d)));
   assert.deepEqual(JSON.parse(JSON.stringify(back.cast)), JSON.parse(JSON.stringify(d.cast)));
   assert.equal(kit.readDoc({ ...d, cast: { people: "no", on: 9 } }).cast, undefined);

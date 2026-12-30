@@ -1,6 +1,6 @@
 # Kit Painter plan
 
-Last updated 29 December 2026. Research behind it: [drawing apps comparison](research-kit-painter-vs-drawing-apps.md), [how people make character kits](research-how-people-make-character-kits.md).
+What the app does and where it is going, as functions. The interface and the order of work are in [ui-plan.md](ui-plan.md). Trimmed 30 December 2026: what is built is no longer described here, the code and `docs/kit-format.md` say it. Research behind it: [drawing apps comparison](research/kit-painter-vs-drawing-apps.md), [how people make character kits](research/how-people-make-character-kits.md).
 
 ## What it is for
 
@@ -50,7 +50,7 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 
 ## Built
 
-On `main`: materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, dodge and burn, Liquify, and eyes in parts (described below).
+On `main`: colour lists, layers that keep their colours with blend and opacity, the builder in the side panel, test characters, the Kit tab, what the player can change, materials as data, the Materials window, Levels per drawing, bulk image import, exports as coloured PNG, Ren'Py, Picrew and PSD, the Ready-made faces starter kit, dodge and burn, Liquify, and eyes in parts.
 
 ## Next: the character builder, in steps
 
@@ -66,26 +66,6 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Code moves, colours and fades what is painted. It never adds drawing: no shadows or marks made by code.
 - One step at a time, each tried before the next.
 
-### Step 0. Groundwork (small, built)
-- `kit.json` gets a format number, an id beside every name, and the words slot, option and preset.
-- A kit file from a newer app is refused with a message, so an older copy never drops part of it without a word.
-- `scripts/make-starter.mjs` still makes the old eyes and would overwrite the starter kit: bring it up to date.
-- The pupil and its shine stay two slots, as they are now (the owner's choice, after looking at other builders). The shine is drawn once and sits on every pupil, so a kit can offer round, slit or goat pupils without redrawing it. A kit with one shine simply has one option.
-
-### Step 1. Colour lists (built)
-- The kit has its own lists: skin, hair, eyes, eyeball, pupil, clothes, accessories. A layer points at the list it uses, and a slot can be given a list of its own.
-- A slot with several coloured layers has a colour for each layer: a jacket and its trim.
-- A colour is an id, a name and a colour, as a skin tone is. Characters keep the id, so changing a colour changes everyone who wears it.
-- Add, change, name, delete. Deleting a colour that characters wear says how many and moves them to one you pick. A list's last colour stays.
-- Draw's right panel shows the list for what is being painted. Skin is always one tap away.
-- Eyebrows and beard use the hair list and sit under Hair colour in Build, each with a lock. Locked, they are the hair's colour, and one picked for them is picked for the hair. Unlocked, they start from the colour they had.
-- Build, Random and Compare use the lists. Exports carry the listed colours and nothing else, and PNG and Ren'Py say how many pictures they will make.
-- New kits and the starter have four colours per list, skin tones too: a simple palette to start from.
-
-### Keep colours layers (small, built, being tried)
-- A layer's settings and the import table offer Greyscale or Keep colours. The app, Godot and every other export show a Keep colours layer as it is.
-- To try: how a coloured tattoo sits on shaded skin, with and without the darkening the ink uses.
-
 ### Trial: face sliders (done, thrown away)
 - Every eyelid on every face and skin tone, the noses and mouths too, and two moved faces in Godot. **Sliders work: step 5 goes ahead.** Numbers are for a 768 canvas.
 - **Does a moved eyelid's edge show?** Not on plain skin. It shows by the nose, where the lid's skin covers the nose's shading: a pale notch when the eyes are 8 closer, slight at 4.
@@ -96,33 +76,6 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - **What a slot stores:** its limits; what it follows; whether it is a pair, split at the middle line; one centre (two for a pair), the same for all its options, or eyes jump when the eyelid changes.
 - **What follows what:** the eyebrows follow the eyes up, down and sideways. Facial hair follows the mouth up and down, or the lips cover the moustache. Face lines and cheek tattoos stay put, and look fine within the limits.
 - **Godot:** a pair is two sprites of the same picture, each showing half. "Fix Alpha Border" must stay on, or resized lids get a pale outline. Then it matches closely, not to the pixel.
-
-### Blend and opacity for coloured pictures (built, being tried)
-- A Keep colours layer has a Blend (Normal, Multiply, Overlay, Soft light) and an Opacity, in Draw's left panel and in the slot's settings. They replace "Darken what's under it", which became Multiply.
-- Seen on rough test tattoos: Overlay and Soft light nearly vanish on pale skin and turn black lines pale; Multiply nearly vanishes on deep skin; Normal a little see-through reads on every tone. To judge on a painted rose.
-- Godot, PSD and Picrew (for the character on the canvas) show every blend. Ren'Py has only Multiply, and its file says so. PNGs name the blend in the README.
-- Later, if missed: saving your own settings by name.
-
-### Step 2. The builder in the side panel (built, being tried)
-- The right panel holds what Build has now: every slot with its options and its strength. It replaces the bottom panel.
-- Every slot and folder has a Show only button beside its eye. It shows that slot or folder with the pinned folders; again, and everything is back. An eye turned on meanwhile adds to what shows.
-- Folders are all alike, and the kit keeps them: their names, their order and which are pinned. A folder can be empty. Slots go in by dragging or by their menu; one in no folder is listed outside the folders. The slot picker on top is grouped by the same folders.
-- A pinned folder keeps showing while something else shows alone. Base (Face, Body, Ears) is only the one that starts out pinned. What is pinned can still be hidden by its eyes, its menu or Shift+S; it stays so from slot to slot, until it is shown or Whole character is picked.
-- The left side keeps the brush, and the colour of the layer being drawn, right above the shades it gives (moved from the right on 2026-12-30). A layer that keeps its own colours has neither. It also has the grey picture of what is being drawn (the owner wants it there, big).
-- Every slot, folder, layer, option, colour and test character has a menu, on a right-click or its "⋯" button; so has the canvas, where a finger or pen held still is drawing and never opens it. What the canvas menu does has a button too.
-- The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.
-- Two sections, each with its own bar: what the chosen slot can wear, and the slots as a list of layers, as in Photoshop: an eye, a small picture and a name a line, a slot's layers under it. "Just this" follows it to the next slot.
-- Slots with nothing on stay listed, faint, saying None. To settle by trying it: whether Build stays as a view of its own (only it has Save picture, the character's name and the kept characters).
-
-### Step 3. Test characters (built, being tried)
-- The rule: **what is being drawn stays, everything around it can change.**
-- Four people under the canvas, one per skin tone at first, as different as the kit allows. All wear the option being drawn and follow every stroke. They took the place of the skin tone cards; skin is an ordinary colour choice of the slots painted in it.
-- The character on the canvas is one of the four. A tap puts another there, and what is changed on the canvas stays with that person.
-- Random rolls the others, not the pinned ones nor the one on the canvas. The dice on the canvas changes that one around the slot being drawn.
-- Compare (P) opens where the canvas is: the one option being drawn on nine people, no two alike, with both sidebars still there. Another option tapped on the right shows on all nine. The same people stay until Random. A beard is left off while faces are looked at.
-- One switch under the canvas: Whole character or Just this (S). The base and the slot being drawn always show. Beside it Colour or Grey (C). Drawing starts on Grey and only the slot: the people below show it in colour.
-- The people are kept with the kit (`cast`).
-- Still to do: presets picked from there; measured on the iPad.
 
 ### Step 4. Random characters with rules
 - **Odds:** each slot and option can be common, rare or never.
@@ -148,97 +101,6 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - **PNG and Ren'Py:** as drawn, at full strength, sliders in the middle. **Picrew and PSD:** as the character on the canvas has them.
 
 **After these:** "Try it", a view that shows only what a player could change; then the same builder in Pixel Forge, for pixel kits too.
-
-## The first three features, all built
-
-### 1. Dodge and burn (built)
-
-**What you see**
-- Two more buttons beside the eraser: Dodge (O) and Burn (Shift+O).
-- They use the same Size, Soft edge and Strength sliders. Dodge and burn remember their own Strength and start at 20%, because the brush's 100% would go straight to black or white.
-- One stroke changes a spot by the Strength once, however slowly you draw or cross your own line. Another stroke goes further.
-- Only what is already painted changes. Nothing is added outside it, and see-through edges stay as they are.
-- Mirror, pen pressure (size) and undo work as they do for the brush.
-
-**How it works**
-- Burn moves each grey towards black by the Strength; dodge moves it towards white. The material's ramp then gives the colour, so a burn on skin is that skin's shadow in every tone, and a burn on hair is that hair's shadow.
-- Example: 20% burn takes skin from its Base (0.86) to about 0.69, which is halfway between its Core shadow and its Halftone.
-- A stroke is collected in a mask, and the result is always worked out from the drawing as it was when the stroke began. This keeps one stroke even and stops rounding errors from adding up.
-
-**What changes**
-- `src/paint/retouch.ts` (new): the grey maths, with no screen code, so it can be tested alone.
-- `src/paint/surface.ts`: `Brush.erase` becomes a `kind` (paint, erase, dodge, burn), and the stroke mask is added.
-- `src/App.tsx`: brush, eraser, lasso and move are separate on/off states today. They become one chosen tool first, so that features 1 and 2 don't add more.
-- `src/icons.tsx`, `src/copy.ts`: two icons and two names.
-- Kit data and exports: nothing.
-
-**Risks**
-- Some greys have no room to move. The ends of several ramps are flat (skin above 0.94, Shadow above 0.84), so dodging there shows nothing. That is right for the material but can feel broken.
-- The same Strength looks stronger on one material than another. The 20% start needs judging by eye on skin, hair and lips.
-- With Levels on, the stored grey is changed, not the shown one. Greys that Levels cuts off to black or white may show no change.
-- A large soft brush on a 2048 canvas must keep up with the pen, so only the touched area is redrawn. Measured with a mirrored 300 px brush: about 4 ms a step, and about 0.1 s once when the stroke begins.
-
-**Tests**
-- Automatic (`npm test`), with Node's own test runner and no new dependency: see-through pixels and alpha never change; burn never lightens and dodge never darkens; crossing your own stroke equals one pass; a mirrored stroke is symmetrical.
-- In the app: burn a cheek and look at all four tones, then hair and lips; undo and redo; a kit with Levels on; a second finger cancelling a stroke.
-
-### 2. Liquify (built)
-
-**What you see**
-- One more button, Liquify (W). Drag, and the paint under the brush moves with it.
-- Size is the area, Soft edge is how gently the push fades out, Strength is how closely the paint follows.
-- Smirk: right-click a mouth, Duplicate, push one corner up. Smile: the same with Mirror on. Use as guide shows the original faintly underneath.
-- It works on the chosen layer only, like every other tool. Undo takes back one push.
-
-**How it works**
-- It is only an editing tool. The result is ordinary pixels in that option's drawing. Nothing is warped when the game runs, and exports don't change.
-- **Limiting softness.** Moving pixels again and again blurs them, so pushes don't move pixels that were already moved. The app keeps the drawing from before the first push and a map of how far each spot has moved. Every push changes the map, and the picture is redrawn once from the original.
-- That holds over many strokes on the same layer. It starts afresh when you paint, undo, or change layer or kit; each fresh start costs one slight softening.
-- Redrawing uses a sharp filter (bicubic). Pixels that haven't moved are copied exactly.
-
-**What changes**
-- `src/paint/push.ts` (new): the movement map and the redrawing, with no screen code.
-- `src/paint/surface.ts`: each layer holds the original and the map while it is being pushed, and drops them when anything else changes it. `src/paint/painting.ts` makes sure only one layer does.
-- `src/App.tsx`, `src/icons.tsx`, `src/copy.ts`: the tool itself.
-- Kit data and exports: nothing.
-
-**Risks**
-- Hard pushes can fold or smear the paint. Each step moves less than a small part of the brush's width, and the edge always fades a little, even at Soft edge 0.
-- Thin lines such as lashes still soften or thicken when stretched far. Redrawing them is better there.
-- On the mirror line the two sides must be worked out together, or the middle drifts to one side.
-- Edges can go dark if see-through pixels are mixed in as black, so grey and alpha are weighted together.
-- Memory: the map is about 5 MB for a bust and 34 MB for a 2048 canvas. Only one is kept.
-- Speed: a mirrored 300 px brush on a 2048 canvas takes about 28 ms a step on the desktop it was built on. An iPad may lag there.
-- A mouth drawn on several layers needs a push on each one. Pushing all of an option's layers together can come later.
-
-**Tests**
-- Automatic: a push of no distance changes nothing; pixels outside the brush stay identical; mirrored pushes are symmetrical; 50 small pushes stay sharper than redrawing 50 times; pushing right and then back returns close to the start.
-- In the app: make a smirk and a smile from a starter mouth, at 100% and zoomed in, in all four tones; check the original option is untouched; undo and redo; a 300 px brush on the largest canvas.
-
-### 3. Eyes in parts (built)
-
-**What there is**
-- New kits and the starter kit have a group, **Eyes**: Eye whites, Iris, Pupils, Eye shine, Eyelids, Eyelashes. A category's group is set in its settings; any categories can share one.
-- Eyelids has a layer that is an **Opening**: never shown itself, it cuts the layers clipped to it (`mask` and `clip` in the kit). An empty Opening cuts nothing. What is cut off stays faintly visible while you draw it or the opening.
-- Eye shine is above the pupil, so any pupil goes with it. Whites and pupils have materials and colours of their own.
-- The beard has a colour of its own, like the eyebrows; both are locked to the hair until unlocked, and always are in Random.
-- A category can have a **strength** set per character (`fades`): the starter's Face lines and Freckles do.
-
-**Decided**
-- Lids stay painted in skin, above the eyeball. Lashes are part of the painted lids; Eyelashes is for extra ones.
-- No lid shadow layer, and none made by code: a shadow on the eye is painted.
-- Kits from before are not converted. They look and export as they did.
-
-**Exports**
-- Godot: openings are PNGs, listed under `openings`; the shaders have a `mask`. Checked in Godot 4.7 (Compatibility) against the app.
-- PNG and Ren'Py: each white, iris, pupil and shine once per eye shape. Strength is not in these files.
-- Picrew: cut to the eyelids the character wears, at the strength it has. PSD: the same.
-
-**The starter kit**
-- The iris had holes where its pupil and shine were cut out. They are filled from its own painted pixels, so a narrow pupil doesn't show a gap.
-- The four first eyelids had no opening: it was worked out from their painted ring.
-- Freckles are a stand-in drawn by code, to be painted over. Vitiligo, scars and the other code-drawn pieces were left out.
-- Eyebrows are lightened with Levels; the drawings are as they were painted.
 
 ## Ideas, not decided
 

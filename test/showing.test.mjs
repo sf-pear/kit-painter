@@ -18,33 +18,55 @@ const seen = (d, s) => { const off = showing.unseenOf(d, s); return d.parts.filt
 const BASE = ["Body", "Ears", "Face"];
 const again = (d) => kit.readDoc(JSON.parse(JSON.stringify(d)));
 
-test("the starter and a new kit come with Face, Body and Ears in Base, listed last", () => {
+const part = (d, name) => d.parts.find((p) => p.name === name);
+const listed = (d) => kit.slotList(d).map((g) => [g.name, g.parts.map((p) => p.name)]);
+
+test("the starter and a new kit come with Face, Body and Ears in Base, listed last and kept showing", () => {
   for (const d of [doc, kit.newKit(768, 768, kit.USUAL_PARTS.map((u) => u.name))]) {
-    assert.deepEqual(d.parts.filter((p) => kit.isBase(d, p)).map((p) => p.name).sort(), BASE);
     const last = kit.slotList(d).at(-1);
-    assert.equal(last.base, true);
-    assert.equal(last.parts.length, 3);
-    assert.equal(kit.slotList(d).filter((g) => g.base).length, 1);
+    assert.deepEqual([last.name, last.keep, last.parts.map((p) => p.name).sort()], ["Base", true, BASE]);
+    assert.deepEqual(d.folders.filter((f) => f.keep).map((f) => f.name), ["Base"]);
   }
 });
-test("Base is what the kit says, not what is painted in skin; it is kept, and can be emptied", () => {
-  const tailed = kit.newPart(doc, "Tail", { name: "Tail", material: "skin", many: false, canBeEmpty: true });
-  const tail = tailed.parts.find((p) => p.name === "Tail");
-  assert.equal(kit.isBase(tailed, tail), false);
-  const moved = again(kit.inFolder(tailed, tail.id, true));
-  assert.equal(kit.isBase(moved, moved.parts.find((p) => p.name === "Tail")), true);
-  let none = doc;
-  for (const p of BASE) none = kit.inFolder(none, id(p), undefined);
-  assert.deepEqual(again(none).base, []);
-  assert.deepEqual(again({ ...doc, base: ["gone", "face"] }).base, ["face"]);
+test("Base is a folder like any other: renamed, no longer kept showing, or taken away", () => {
+  const named = again(kit.renamedFolder(doc, "Base", "Body parts"));
+  assert.deepEqual(named.folders.at(-1), { name: "Body parts", keep: true });
+  assert.deepEqual(seen({ ...named, partId: id("Hair") }, showing.justThis(id("Hair"))), [...BASE, "Hair"].sort());
+  const off = again(kit.withKeptFolder(doc, "Base"));
+  assert.deepEqual(seen({ ...off, partId: id("Hair") }, showing.justThis(id("Hair"))), ["Hair"]);
+  const none = again(kit.ungrouped(doc, "Base"));
+  assert.ok(!none.folders.some((f) => f.name === "Base"));
+  assert.deepEqual([listed(none)[0][0], [...listed(none)[0][1]].sort()], [undefined, BASE], "slots in no folder are listed outside the folders");
 });
-test("a slot moves between folders, and is in one at a time", () => {
-  const face = doc.parts.find((p) => p.name === "Face"), eyes = kit.inFolder(doc, face.id, "Eyes"), f = eyes.parts.find((p) => p.id === face.id);
-  assert.deepEqual([kit.folderOf(eyes, f), kit.isBase(eyes, f)], ["Eyes", false]);
-  const back = kit.inFolder(eyes, face.id, true), b = back.parts.find((p) => p.id === face.id);
-  assert.deepEqual([kit.folderOf(back, b), kit.isBase(back, b), b.group], [undefined, true, undefined]);
+test("any folder can be kept showing", () => {
+  const d = { ...kit.withKeptFolder(doc, "Eyes"), partId: id("Hair") }, eyes = d.parts.filter((p) => p.group === "Eyes").map((p) => p.name);
+  assert.deepEqual(seen(d, showing.justThis(id("Hair"))), [...BASE, ...eyes, "Hair"].sort());
+  const worn = d.parts.filter((p) => kit.wornOf(d.character, p).length).map((p) => p.name);
+  assert.deepEqual(seen(d, showing.withKeptEyes(d, showing.justThis(id("Hair")))).filter((n) => worn.includes(n)), ["Hair"], "all of them hidden at once");
 });
-test("Just this: the slot being drawn on the base, whichever it is", () => {
+test("folders keep their order, can be empty, and move up and down", () => {
+  const d = again(kit.withNewFolder(doc, " Props ")), names = (x) => x.folders.map((f) => f.name);
+  assert.deepEqual(names(d), ["Props", ...names(doc)]);
+  assert.deepEqual(listed(d)[0], ["Props", []]);
+  assert.equal(kit.withNewFolder(d, "Eyes").folders.length, d.folders.length, "one there already isn't made again");
+  const down = kit.movedFolder(d, "Props", 1);
+  assert.deepEqual(names(down).slice(0, 2), [names(doc)[0], "Props"]);
+  assert.equal(kit.movedFolder(d, "Props", -1), d);
+});
+test("a slot moves between folders, is in one at a time, and the folder it left stays", () => {
+  const eyes = kit.inFolder(doc, id("Blush"), "Eyes");
+  assert.equal(part(eyes, "Blush").group, "Eyes");
+  assert.deepEqual(listed(eyes).find(([n]) => n === "Makeup"), ["Makeup", []]);
+  assert.equal(kit.inFolder(eyes, id("Blush"), undefined).parts.find((p) => p.name === "Blush").group, undefined);
+  assert.equal(kit.inFolder(doc, id("Blush"), "New one").folders[0].name, "New one");
+});
+test("a kit from before Base was a folder like the others still has it", () => {
+  const { folders: _, ...was } = doc, old = { ...was, base: ["body", "ears", "face"], parts: doc.parts.map((p) => (p.group === "Base" ? { ...p, group: undefined } : p)) };
+  const d = again(old), last = kit.slotList(d).at(-1);
+  assert.deepEqual([last.name, last.keep, last.parts.map((p) => p.name).sort(), d.base], ["Base", true, BASE, undefined]);
+  assert.deepEqual(d.folders.map((f) => f.name).sort(), doc.folders.map((f) => f.name).sort());
+});
+test("Just this: the slot being drawn with what is kept showing, whichever it is", () => {
   assert.deepEqual(seen(at("Hair"), showing.justThis(id("Hair"))), [...BASE, "Hair"].sort());
   assert.deepEqual(seen(at("Face"), showing.justThis(id("Face"))), BASE);
 });
@@ -64,7 +86,7 @@ test("an eye adds to what shows alone: Eyelids, then Eyeball, without the eyelas
 });
 test("Show only a folder: all of it, on the base, drawn on one of its slots", () => {
   const d = at("Hair"), to = showing.drawnIn(d, "Eyes"), there = at(to.name), on = showing.showOnly(d, showing.justThis(id("Hair")), "Eyes");
-  assert.equal(kit.folderOf(d, to), "Eyes");
+  assert.equal(kit.folderOf(to), "Eyes");
   assert.deepEqual(seen(there, on), [...BASE, ...d.parts.filter((p) => p.group === "Eyes").map((p) => p.name)].sort());
   assert.equal(showing.drawnIn(at("Iris"), "Eyes").name, "Iris", "the one drawn stays drawn");
 });
@@ -75,22 +97,22 @@ test("the slot being drawn can't be hidden", () => {
   assert.ok(!seen(d, hidden).includes("Nose") && !showing.isWhole(hidden));
   assert.ok(seen(at("Nose"), hidden).includes("Nose"));
 });
-test("the base can be hidden and shown, alone or on the whole character", () => {
-  const d = at("Hair"), alone = showing.justThis(id("Hair")), bare = showing.withBase(d, alone);
+test("what is kept showing can be hidden and shown, alone or on the whole character", () => {
+  const d = at("Hair"), alone = showing.justThis(id("Hair")), bare = showing.withKeptEyes(d, alone);
   assert.deepEqual(seen(d, bare), ["Hair"]);
-  assert.deepEqual(seen(d, showing.withBase(d, bare)), [...BASE, "Hair"].sort());
+  assert.deepEqual(seen(d, showing.withKeptEyes(d, bare)), [...BASE, "Hair"].sort());
   assert.deepEqual(seen(d, showing.withEyes(d, alone, [id("Ears")])), ["Body", "Face", "Hair"], "one of its slots");
-  const whole = showing.withBase(d, showing.WHOLE_CHARACTER);
+  const whole = showing.withKeptEyes(d, showing.WHOLE_CHARACTER);
   assert.equal(seen(d, whole).length, d.parts.length - 3);
   assert.ok(!showing.isWhole(whole));
 });
-test("a hidden base stays hidden from slot to slot, but the one being drawn shows", () => {
-  const d = at("Hair"), bare = showing.withBase(d, showing.justThis(id("Hair")));
+test("kept showing but hidden, it stays hidden from slot to slot, but the one being drawn shows", () => {
+  const d = at("Hair"), bare = showing.withKeptEyes(d, showing.justThis(id("Hair")));
   assert.deepEqual(seen(at("Nose"), showing.drawingOn(doc, bare, id("Nose"))), ["Nose"]);
   assert.deepEqual(seen(at("Iris"), showing.showOnly(d, bare, "Eyes")), d.parts.filter((p) => p.group === "Eyes").map((p) => p.name).sort());
   const face = showing.drawingOn(doc, bare, id("Face"));
   assert.deepEqual(seen(at("Face"), face), ["Face"]);
-  assert.deepEqual(seen(at("Face"), showing.withBase(at("Face"), face)), BASE);
+  assert.deepEqual(seen(at("Face"), showing.withKeptEyes(at("Face"), face)), BASE);
 });
 test("a layer's eye hides that layer, but not the one being drawn", () => {
   const d = at("Hair"), [back, front] = d.parts.find((p) => p.name === "Hair").layers, s = showing.withLayerEye(showing.withLayerEye(showing.justThis(id("Hair")), back.id), front.id);

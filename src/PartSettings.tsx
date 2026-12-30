@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
 import { hasOwnColour, listFor, withLayerList, withOwnList } from "./lists";
-import { folderOf, inFolder, isBase, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
+import { folderOf, inFolder, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { Fragment, useEffect, useRef } from "react";
 import type { Ask } from "./Ask";
 import { FolderPick } from "./FolderPick";
@@ -101,7 +101,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
           <input type="checkbox" checked={!!part.fades} onChange={(e) => edit((p) => ({ ...p, fades: e.target.checked || undefined }))} />
           {COPY.fades}
         </label>
-        <FolderPick doc={doc} value={isBase(doc, part) || folderOf(doc, part)} ask={ask} pick={(to) => setDoc((d) => inFolder(d, part.id, to))} />
+        <FolderPick doc={doc} value={folderOf(part)} ask={ask} pick={(to) => setDoc((d) => inFolder(d, part.id, to))} />
 
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (

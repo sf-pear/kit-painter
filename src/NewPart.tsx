@@ -5,8 +5,8 @@ import { FolderPick } from "./FolderPick";
 import { COPY, materialAbout, materialName } from "./copy";
 
 /** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
-export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where the new slot goes, when it was asked for on a folder. */ folder?: string | true | undefined; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
-  const [own, setOwn] = useState<OwnPart>({ name: "", material: "own", many: false, canBeEmpty: true, group: folder === true ? "" : folder ?? "", base: folder === true });
+export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where the new slot goes, when it was asked for on a folder. */ folder?: string | undefined; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
+  const [own, setOwn] = useState<OwnPart>({ name: "", material: "own", many: false, canBeEmpty: true, group: folder ?? "" });
   const name = own.name.trim();
   const taken = doc.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
   const usual = USUAL_PARTS.filter((u) => !doc.parts.some((p) => p.name === u.name));
@@ -24,7 +24,7 @@ export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where 
           <span>{COPY.name}</span>
           <input type="text" value={own.name} aria-invalid={taken} onChange={(e) => setOwn({ ...own, name: e.target.value })} />
         </label>
-        <FolderPick doc={doc} value={own.base || own.group || undefined} ask={ask} pick={(to) => setOwn({ ...own, base: to === true, group: to === true ? "" : to ?? "" })} />
+        <FolderPick doc={doc} value={own.group || undefined} ask={ask} pick={(to) => setOwn({ ...own, group: to ?? "" })} />
         <label className="row two">
           <span>{COPY.material}</span>
           <select value={own.material} title={materialAbout(doc.materials.find((m) => m.id === own.material)!)} onChange={(e) => setOwn({ ...own, material: e.target.value })}>

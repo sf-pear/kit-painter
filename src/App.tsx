@@ -17,7 +17,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
-  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, renamedFolder, ungrouped, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -44,8 +44,7 @@ import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
-import { folderNamed } from "./FolderPick";
-import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withBase, withEyes, withLayerEye, type Showing } from "./showing";
+import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withCopy, withoutColour } from "./lists";
 import { download } from "./download";
 import { Materials, lineupOf } from "./Materials";
@@ -110,7 +109,7 @@ export function App() {
   /** Slot settings are open; `at`: for one of its layers. */
   const [settings, setSettings] = useState<false | { at?: string | undefined }>(false);
   /** Adding a slot; `folder`: to this one, or the base. */
-  const [adding, setAdding] = useState<false | { folder?: string | true | undefined }>(false);
+  const [adding, setAdding] = useState<false | { folder?: string | undefined }>(false);
   /** Compare: what is drawn on many people, in place of the canvas. */
   const [comparing, setComparing] = useState(false);
   /** Who Compare shows: the same people until others are asked for. */
@@ -1015,15 +1014,16 @@ export function App() {
     newOption: (p) => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); },
     renameSlot: (p) => void renameSlot(p),
     toFolder: (p, to) => setDoc((d) => inFolder(d, p.id, to)),
-    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => inFolder(d, p.id, folderNamed(name)))),
+    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => inFolder(d, p.id, name))),
     settings: (p, l) => { goTo(p, l ?? (p.id === part.id ? layer : p.layers.at(-1)!)); setSettings({ at: l?.id }); },
     deleteSlot: (p) => void deleteSlot(p),
     renameFolder: (name) => void ask.name(COPY.renameIt(name), name).then((to) => {
       if (!to?.trim() || to.trim() === name) return;
-      const next = folderNamed(to);
+      const next = to.trim();
       setDoc((d) => renamedFolder(d, name, next));
-      setShowing((s) => (s.alone?.by === folderKey(name) ? (next === true ? WHOLE_CHARACTER : { ...s, alone: { ...s.alone, by: folderKey(next) } }) : s));
+      setShowing((s) => (s.alone?.by === folderKey(name) ? { ...s, alone: { ...s.alone, by: folderKey(next) } } : s));
     }),
+    keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), moveFolder: (name, by) => setDoc((d) => movedFolder(d, name, by)),
     addSlot: (folder) => setAdding({ folder }),
     ungroup: (name) => { setDoc((d) => ungrouped(d, name)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
     importTo: (p, l) => { goTo(p, l); picker.current?.click(); },
@@ -1081,7 +1081,7 @@ export function App() {
       else if (k === "]") setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) }));
       else if (k === "0") setZoom(NO_ZOOM);
       else if (e.metaKey || e.ctrlKey) return;
-      else if (k === "s" && e.shiftKey) setShowing((was) => withBase(now.current.doc, was));
+      else if (k === "s" && e.shiftKey) setShowing((was) => withKeptEyes(now.current.doc, was));
       else if (k === "s") setShowing((was) => (was.alone ? WHOLE_CHARACTER : justThis(now.current.doc.partId, now.current.doc, was)));
       else if (k === "c") setGreyView((on) => !on);
       else if (k === "p") compareNow.current();
@@ -1648,6 +1648,7 @@ export function App() {
             small={small} thumb={THUMB} slider={slider}
             act={{
               fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true), addSlot: () => setAdding({}),
+              keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), newFolder: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => withNewFolder(d, name))),
               choose: choosePart, settings: () => setSettings({}), hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
               tap: tapOption, takeOff: () => setCharacter((c) => withPick(c, part.id, null)), newOption: () => addOption(),
               duplicate: () => option && addOption(option),
@@ -1655,10 +1656,11 @@ export function App() {
               rename: () => option && void renameOption(part, option), clear: () => void clearLayer(), remove: () => option && void deleteOption(part, option),
               strength: (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [part.id]: v } })),
               menu: openCtx,
+              toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
               reorder: (fromId, toId) => setDoc((d) => {
                 const fromIdx = d.parts.findIndex((x) => x.id === fromId), toIdx = d.parts.findIndex((x) => x.id === toId);
                 if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return d;
-                const moved = d.parts[fromIdx]!, target = d.parts[toIdx]!;
+                const target = d.parts[toIdx]!, moved = { ...d.parts[fromIdx]!, group: target.group };
                 const parts = d.parts.filter((x) => x.id !== fromId);
                 parts.splice(toIdx, 0, moved);
                 // Also move the slot's drawn layers in `stack` relative to the target slot's layers (keeping Back hair at the back).
@@ -1753,7 +1755,7 @@ export function App() {
             </div>
               );
             });
-            const name = g.name ?? (g.base && COPY.baseFolder);
+            const name = g.name;
             if (!name) return list;
             const open = !foldedGroups.has(name);
             return (

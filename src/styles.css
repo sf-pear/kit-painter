@@ -503,7 +503,11 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .layerline.open { background: #303038; }
 .layerline.on { background: #4a5672; }
 .layerline.on .worn { color: #c9d0e0; }
-.layerline.dropover { outline: 2px solid #e7a35c; outline-offset: -2px; }
+.layerline.dropover, .layerline.dropinto { outline: 2px solid #e7a35c; outline-offset: -2px; }
+.dropinto { background: #3a3a44; }
+.builder .folder > .pin { flex: none; width: 34px; height: 100%; color: #6f6d75; touch-action: manipulation; }
+.builder .folder > .pin[aria-pressed="true"] { background: none; color: #fff; }
+.builder .folder > .pin[aria-pressed="true"] svg { fill: currentColor; }
 .layerline > .grip { align-self: center; opacity: 0.45; }
 .layerline:hover > .grip { opacity: 0.9; }
 .maskbadge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: #7c5cc433; border: 1px solid #a78bfa66; color: #d6c8ff; font-size: 9px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: middle; }

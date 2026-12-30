@@ -295,7 +295,7 @@ const put = (optionId, layerId, pngBuf) => { pictures[`${optionId}:${layerId}`] 
 
 // Body
 const bodyPart = {
-  id: "body", name: "Body",
+  id: "body", name: "Body", group: "Base",
   layers: [{ id: "body-skin", name: "Skin", material: "skin", warpsWithBuild: true }],
   options: [{ id: "body-base", name: "Base" }],
 };
@@ -330,7 +330,7 @@ const clothesPart = {
 
 // Ears
 const earsPart = {
-  id: "ears", name: "Ears",
+  id: "ears", name: "Ears", group: "Base",
   layers: [{ id: "ears-skin", name: "Skin", material: "skin" }],
   options: [
     ["ears-human", "Human", "ears_human"],
@@ -343,7 +343,7 @@ const earsPart = {
 
 // Face
 const facePart = {
-  id: "face", name: "Face",
+  id: "face", name: "Face", group: "Base",
   layers: [{ id: "face-skin", name: "Skin", material: "skin" }],
   options: [
     ["face-oval", "Soft oval", "head_oval"],
@@ -678,7 +678,7 @@ const doc = {
   materials: MATERIALS,
   blends: [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }],
   parts,
-  base: ["body", "ears", "face"],
+  folders: [...["Hair", "Face", "Eyes", "Makeup", "Outfit", "Tattoos & Marks"].map((name) => ({ name })), { name: "Base", keep: true }],
   stack,
   partId: "face",
   layerId: "face-skin",

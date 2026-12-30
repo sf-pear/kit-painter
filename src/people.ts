@@ -1,4 +1,4 @@
-import { isBase, pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
+import { materialOf, pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
 import { axesOf, axisOf, listFor } from "./lists";
 
 /**
@@ -80,9 +80,9 @@ export function wearing(doc: Doc, c: Character, part: Part, option: Option | und
   const on = option ? wearingOnly(c, part, option.id) : { ...c, picks: { ...c.picks, [part.id]: part.many ? [] : null } };
   return part.fades && fade !== undefined ? { ...on, fades: { ...on.fades, [part.id]: fade } } : on;
 }
-/** Without what hides the slot looked at: a beard over a jaw. */
+/** Without what hides the slot looked at: a beard over the skin it grows on. */
 export const uncovered = (doc: Doc, c: Character, part: Part): Character =>
-  isBase(doc, part) ? doc.parts.filter((p) => p.id !== part.id && p.canBeEmpty && isBeard(doc, p)).reduce((x, p) => withPick(x, p.id, null), c) : c;
+  part.layers.some((l) => !l.mask && (materialOf(doc, l).from ?? materialOf(doc, l).id) === "skin") ? doc.parts.filter((p) => p.id !== part.id && p.canBeEmpty && isBeard(doc, p)).reduce((x, p) => withPick(x, p.id, null), c) : c;
 
 /** Another person on the canvas (as `as`, or wearing what is drawn); the one who was there goes back as they are now. */
 export function withPerson(doc: Doc, i: number, part: Part, option: Option | undefined, as?: Character): Doc {

@@ -54,6 +54,7 @@ export const RenameIcon = () => icon(<><path d="M12 4a3 3 0 0 0-3 3v10a3 3 0 0 0
 export const GuideIcon = () => icon(<><circle cx="9" cy="9" r="7" /><circle cx="15" cy="15" r="7" /></>);
 export const PlusIcon = () => icon(<><path d="M5 12h14" /><path d="M12 5v14" /></>);
 export const ChevronRightIcon = () => icon(<path d="m9 18 6-6-6-6" />);
+export const FolderPlusIcon = () => icon(<><path d="M12 10v6" /><path d="M9 13h6" /><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></>);
 export const FolderIcon = () => icon(<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />);
 /** Change a colour. */
 export const PencilIcon = () => icon(<><path d="M21.17 6.81a1 1 0 0 0-3.98-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z" /><path d="m15 5 4 4" /></>);

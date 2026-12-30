@@ -21,6 +21,8 @@ export type Brush = {
   strength: number;
   /** The grey painted with, 0 (deepest shadow) – 255 (highlight). */
   shade: number;
+  /** Paint in this colour (red, green, blue, 0–255) in place of the grey: for a layer that keeps its colours. */
+  colour?: readonly [number, number, number] | undefined;
   /** Paint with a MyPaint brush (a `.myb` file's text) in place of the round one. */
   myPaint?: { engine: MyPaint; text: string } | undefined;
 };
@@ -31,12 +33,12 @@ const TIP = 128;
 /** Liquify: how many long steps the picture may be behind the pen. */
 const MOST_BEHIND = 6;
 
-function makeTip(shade: number, soft: number): HTMLCanvasElement {
+function makeTip(shade: number, soft: number, colour?: readonly [number, number, number]): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = c.height = TIP;
   const ctx = c.getContext("2d")!;
   const g = ctx.createRadialGradient(TIP / 2, TIP / 2, 0, TIP / 2, TIP / 2, TIP / 2);
-  const rgb = `${shade},${shade},${shade}`;
+  const rgb = colour ? colour.join(",") : `${shade},${shade},${shade}`;
   const core = (1 - soft) * 0.94;
   g.addColorStop(0, `rgba(${rgb},1)`);
   if (core > 0.01) g.addColorStop(core, `rgba(${rgb},1)`);
@@ -82,7 +84,7 @@ export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((
 export class Surface {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined; smudge?: { on: Smudge; image: ImageData } | undefined } | undefined;
+  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** A MyPaint stroke in a colour: the layer before it, and what is shown. */ tinted?: { under: ImageData; out: ImageData; colour: readonly [number, number, number] } | undefined; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined; smudge?: { on: Smudge; image: ImageData } | undefined } | undefined;
 
   /** Liquify: the drawing as it was before the first push, kept from push to push so none of them blurs the last. */
   private pushed: { on: Push; image: ImageData } | undefined;
@@ -172,7 +174,19 @@ export class Surface {
   /** Puts what the MyPaint brush changed on the layer. */
   private showMyPaint(engine: MyPaint) {
     const box = engine.changed();
-    if (box) this.ctx.putImageData(new ImageData(engine.pixels(), this.w, this.h), 0, 0, box.x, box.y, box.w, box.h);
+    if (!box) return;
+    const tinted = this.stroke?.tinted;
+    if (!tinted) { this.ctx.putImageData(new ImageData(engine.pixels(), this.w, this.h), 0, 0, box.x, box.y, box.w, box.h); return; }
+    // The engine painted the stroke alone, on nothing: it is laid over the layer as it was, in the colour.
+    const laid = engine.pixels(), { under, out, colour: [r, g, b] } = tinted, u = under.data, o = out.data;
+    for (let y = box.y; y < box.y + box.h; y++) {
+      for (let i = (y * this.w + box.x) * 4, end = i + box.w * 4; i < end; i += 4) {
+        const a = laid[i + 3]! / 255, ua = (u[i + 3]! / 255) * (1 - a), all = a + ua;
+        if (all <= 0) { o[i] = o[i + 1] = o[i + 2] = o[i + 3] = 0; continue; }
+        o[i] = (r * a + u[i]! * ua) / all; o[i + 1] = (g * a + u[i + 1]! * ua) / all; o[i + 2] = (b * a + u[i + 2]! * ua) / all; o[i + 3] = all * 255;
+      }
+    }
+    this.ctx.putImageData(out, 0, 0, box.x, box.y, box.w, box.h);
   }
 
   begin(brush: Brush, x: number, y: number, p: number, more?: PenMore) {
@@ -185,13 +199,14 @@ export class Surface {
     this.settle();
     if (brush.myPaint) {
       const { engine, text } = brush.myPaint;
-      engine.begin(this.snapshot().data, this.w, this.h, text, brush, { x, y, pressure: p, time: 0, ...more });
-      this.stroke = { brush, tip: this.canvas, x, y, p, left: 0 };
+      const under = this.snapshot(), colour = brush.kind === "paint" ? brush.colour : undefined;
+      engine.begin(colour ? new Uint8ClampedArray(under.data.length) : under.data, this.w, this.h, text, colour ? { ...brush, shade: 255 } : brush, { x, y, pressure: p, time: 0, ...more });
+      this.stroke = { brush, tip: this.canvas, x, y, p, left: 0, ...(colour ? { tinted: { under, out: new ImageData(new Uint8ClampedArray(under.data), this.w, this.h), colour } } : {}) };
       return;
     }
     const image = brush.kind === "dodge" || brush.kind === "burn" || brush.kind === "smudge" ? this.snapshot() : undefined;
     this.stroke = {
-      brush, tip: brush.kind === "smudge" ? this.canvas : makeTip(brush.shade, brush.soft), x, y, p, left: 0,
+      brush, tip: brush.kind === "smudge" ? this.canvas : makeTip(brush.shade, brush.soft, brush.kind === "paint" ? brush.colour : undefined), x, y, p, left: 0,
       retouch: image && (brush.kind === "dodge" || brush.kind === "burn") ? { on: new Retouch(image.data, this.w, this.h, brush.kind, brush.strength), image } : undefined,
       smudge: image && brush.kind === "smudge" ? { on: new Smudge(image.data, this.w, this.h), image } : undefined,
     };

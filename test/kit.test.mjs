@@ -164,3 +164,22 @@ test("what the player can change: options, colours and switches, counted", () =>
   assert.deepEqual(again({ ...read, character: off }).character.off, [layer.id]);
   assert.equal(kit.withSwitch(off, layer.id, true).off, undefined);
 });
+
+test("a layer only one option has: drawn for it alone, copied with it, gone with it", () => {
+  let doc = kit.newKit(768, 768, ["Face", "Hair"]);
+  const hair = doc.parts.find((p) => p.name === "Hair"), short = hair.options[0];
+  doc = { ...doc, parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, options: [...p.options, { id: "long", name: "Long" }] } : p)) };
+  doc = kit.withNewLayer(doc, hair.id, "clip", "Hair clip", short.id);
+  const part = () => doc.parts.find((p) => p.id === hair.id), clip = () => part().layers.find((l) => l.id === "clip");
+  assert.deepEqual(clip().only, [short.id]);
+  assert.equal(clip().palette, "hair");
+  assert.equal(doc.stack.at(-1), "clip");
+  assert.ok(kit.pictureKeys(doc).includes(`${short.id}:clip`) && !kit.pictureKeys(doc).includes("long:clip"));
+  const drawn = (id) => kit.stackOf(doc, kit.withPick(doc.character, hair.id, id), "#c89068").map((l) => l.id);
+  assert.ok(drawn(short.id).includes(`${short.id}:clip`));
+  assert.ok(!drawn("long").some((id) => id.endsWith(":clip")));
+  assert.deepEqual(again(doc).parts.find((p) => p.id === hair.id).layers.find((l) => l.id === "clip").only, [short.id]);
+  doc = kit.withoutOption(doc, hair.id, short.id);
+  assert.ok(!clip() && !doc.stack.includes("clip"));
+  assert.deepEqual(part().options.map((o) => o.id), ["long"]);
+});

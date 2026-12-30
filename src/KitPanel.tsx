@@ -1,10 +1,13 @@
 import type { MouseEvent, ReactNode } from "react";
-import { buildGroups, charactersOf, choicesOf, oneOf, pictureKey, type Doc, type Layer, type Option, type Part } from "./kit";
+import { buildGroups, charactersOf, choicesOf, layersOf, oneOf, pictureKey, type Doc, type Layer, type Option, type Part } from "./kit";
 import { axisOf, listFor, lockedTo } from "./lists";
 import type { ColourActions } from "./ColourLists";
 import type { MenuOn } from "./menus";
 import { COPY, materialName } from "./copy";
 import { FolderIcon, FolderPlusIcon, GearIcon, MoreIcon, PencilIcon, PlusIcon, SlidersIcon } from "./icons";
+
+/** In the menu of palettes: no palette, the layer keeps the colours it is painted in. */
+const KEEPS = "keep:";
 
 export type KitActions = {
   /** Goes to Draw on a part: on one of its options, or the one worn. */
@@ -17,6 +20,8 @@ export type KitActions = {
   settings: (p: Part) => void;
   /** Opens the shades of a palette. */
   shades: (paletteId: string) => void;
+  /** Makes a layer keep the colours it is painted in, or takes them out. */
+  keep: (l: Layer, keep: boolean) => void;
   menu: (e: MouseEvent, on: MenuOn) => void;
   newPart: (folder?: string) => void;
   /** Changes the kit: what the player can pick, and which layers are switches. */
@@ -38,7 +43,7 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
   colours: ColourActions;
   act: KitActions;
 }) {
-  const drawings = doc.parts.flatMap((p) => p.options.flatMap((o) => p.layers.filter((l) => !l.mask).map((l) => pictureKey(o, l))));
+  const drawings = doc.parts.flatMap((p) => p.options.flatMap((o) => layersOf(p, o).filter((l) => !l.mask).map((l) => pictureKey(o, l))));
   const done = drawings.filter(isDrawn).length;
 
   const editPart = (id: string, change: (p: Part) => Part) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? change(p) : p)) }));
@@ -48,16 +53,17 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
     const follows = !l.keep && lockedTo(doc, l.palette);
     return (
       <div className="kitlayer" key={l.id}>
-        <span className="kitlayername">{l.name}</span>
-        {l.keep ? <span className="status">{COPY.keptShort}</span> : (
+        <span className="kitlayername">{l.name}{l.only && <span className="status"> · {COPY.onlyOn(p.options.filter((o) => l.only!.includes(o.id)).map((o) => o.name).join(", "))}</span>}</span>
+        <label className="palettepick" title={COPY.material}>
+          <span>{l.keep ? COPY.keptShort : materialName(doc.palettes.find((m) => m.id === l.palette) ?? doc.palettes[0]!)}</span>
+          <select aria-label={COPY.paletteOf(`${p.name} ${l.name}`)} value={l.keep ? KEEPS : l.palette} onChange={(e) => { const to = e.target.value; if (to === KEEPS) act.keep(l, true); else { if (l.keep) act.keep(l, false); act.palette(p, l, to || undefined); } }}>
+            {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
+            <option value={KEEPS}>{COPY.keepsItsColours}</option>
+            <option value="">{COPY.ownList}</option>
+          </select>
+        </label>
+        {!l.keep && (
           <>
-            <label className="palettepick" title={COPY.material}>
-              <span>{materialName(doc.palettes.find((m) => m.id === l.palette) ?? doc.palettes[0]!)}</span>
-              <select aria-label={COPY.paletteOf(`${p.name} ${l.name}`)} value={l.palette} onChange={(e) => act.palette(p, l, e.target.value || undefined)}>
-                {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
-                <option value="">{COPY.ownList}</option>
-              </select>
-            </label>
             <button className="bare" title={COPY.tuneShades} aria-label={`${COPY.tuneShades}: ${p.name} ${l.name}`} onClick={() => act.shades(l.palette)}><SlidersIcon /></button>
           </>
         )}
@@ -93,7 +99,7 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
       </div>
       <div className="kitoptions">
         {p.options.map((o) => {
-          const drawn = p.layers.some((l) => !l.mask && isDrawn(pictureKey(o, l)));
+          const drawn = layersOf(p, o).some((l) => !l.mask && isDrawn(pictureKey(o, l)));
           return <button key={o.id} className={`small chip kitoption${drawn ? "" : " todo"}`} title={drawn ? COPY.drawOn(o.name) : COPY.notDrawn} onClick={() => act.draw(p, o)}><i aria-hidden="true" />{o.name}</button>;
         })}
         <button className="small chip" title={COPY.addOptionTo(p.name)} aria-label={COPY.addOptionTo(p.name)} onClick={() => act.newOption(p)}><PlusIcon /></button>

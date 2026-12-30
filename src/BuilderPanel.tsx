@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { oneOf, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { hasLayer, oneOf, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import type { MenuOn } from "./menus";
 import { COPY, materialName } from "./copy";
 import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, FolderPlusIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, MaskIcon, MoreIcon, OnlyIcon, PinIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
@@ -23,6 +23,8 @@ export type BuilderActions = {
   duplicate: () => void;
   guide: () => void;
   rename: () => void;
+  /** A layer only the option being drawn has. */
+  newLayer: () => void;
   clear: () => void;
   remove: () => void;
   /** Opens a menu: where the pointer is, or under the button pressed. */
@@ -91,7 +93,9 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
   const palette = (_p: Part, l: Layer) => (l.keep && !l.mask ? <span className="palettepick kept">{COPY.keptShort}</span> : null);
 
   const slot = (p: Part, inGroup = false) => {
-    const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1;
+    const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id);
+    // The layers of what is drawn, or worn: one only another option has isn't listed.
+    const its = p.layers.filter((l) => (chosen ? hasLayer(l, option) : !l.only || on.some((o) => hasLayer(l, o)))), many = its.length > 1;
     const deep = inGroup ? " in1" : "";
     return (
       <div
@@ -116,12 +120,12 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
             <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
             <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
           </button>
-          {!many && palette(p, p.layers[0]!)}
+          {!many && palette(p, its[0] ?? p.layers[0]!)}
           {chosen && more(p.name, { kind: "slot", id: p.id })}
           <span className="grip" title={COPY.dragLayer(p.name)} aria-hidden="true"><GripIcon /></span>
         </div>
         {/* Front first, as they lie. */}
-        {many && [...p.layers].reverse().map((l) => {
+        {many && [...its].reverse().map((l) => {
           const here = chosen && l.id === layer.id, gone = off || unseen.has(l.id);
           const isMask = !!l.mask || l.palette === "lipstick";
           return (
@@ -190,6 +194,7 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
               {tool(COPY.duplicate, <CopyIcon />, act.duplicate, { disabled: !option, about: option && COPY.copyOf(option.name) })}
               {tool(COPY.rename, <RenameIcon />, act.rename, { disabled: !option, about: option && COPY.renameIt(option.name) })}
               {tool(COPY.clearLayerShort, <EraserIcon />, act.clear, { disabled: !canDraw })}
+              {tool(option ? COPY.newLayerOn(option.name) : COPY.addLayer, <LayersIcon />, act.newLayer, { disabled: !option })}
               <span className="gap" />
               {tool(COPY.remove, <TrashIcon />, act.remove, { disabled: !option || part.options.length < 2, about: option && COPY.deleteIt(option.name) })}
             </footer>

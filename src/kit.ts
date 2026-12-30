@@ -16,6 +16,8 @@ export { hasOwnColour, materialOf } from "./lists";
  */
 /** `palette`: the id of one of the kit's palettes, which says what its grey means and which colours it can have. */
 export type Layer = {
+  /** The options that have this layer, by id (a coat's buttons). Absent: every option has it. */
+  only?: string[] | undefined;
   /** A switch: the player can turn it off (untidy hairs on an eyebrow). Absent: it always shows. */
   optional?: true | undefined;
   id: string;
@@ -296,6 +298,12 @@ export function readDoc(v: unknown): Doc | undefined {
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
   ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(palettes.some((m) => m.id === l.palette) ? l : { ...l, palette: "own" }, blends)) }));
   if (!parts.length) return undefined;
+  // A layer only some options have: the ones that are still there. One that no option has is gone, unless it is the last.
+  for (const p of parts) {
+    const ids = new Set(p.options.map((o) => o.id));
+    const read = p.layers.map((l) => (Array.isArray(l.only) ? { ...l, only: l.only.filter((id) => ids.has(id)) } : l)).filter((l) => !l.only || l.only.length > 0);
+    if (read.length) p.layers = read;
+  }
   // A cut or snap by an opening that is gone, or that is no opening any more, is cleared.
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));
   for (const p of parts) {
@@ -356,7 +364,7 @@ export function readDoc(v: unknown): Doc | undefined {
 
 /** The picture an option has on a layer is kept under this name (on the device, in a kit file, on the graphics card). */
 export const pictureKey = (option: Option, layer: Layer) => `${option.id}:${layer.id}`;
-export const pictureKeys = (doc: Doc) => doc.parts.flatMap((p) => p.options.flatMap((o) => p.layers.map((l) => pictureKey(o, l))));
+export const pictureKeys = (doc: Doc) => doc.parts.flatMap((p) => p.options.flatMap((o) => layersOf(p, o).map((l) => pictureKey(o, l))));
 
 /** The options of a part a character wears: one or none, or any number for a part worn several at once. */
 export function wornOf(c: Character, part: Part): Option[] {
@@ -382,6 +390,34 @@ export function toggled(c: Character, part: Part, optionId: string): Character {
 export const skinOf = (doc: Doc, c: Character) => colourOf(doc, c, SKIN).colour;
 
 /** How strongly a character shows a part, 0–1. */
+/** Whether an option has a layer: every option has it, unless it is only for some. */
+export const hasLayer = (layer: Layer, option: Option | undefined): boolean => !layer.only || (!!option && layer.only.includes(option.id));
+/** The layers an option is drawn on: its part's, and its own. */
+export const layersOf = (part: Part, option: Option | undefined): Layer[] => part.layers.filter((l) => hasLayer(l, option));
+/**
+ * A new layer on a part, in front of its front-most one, coloured like that one. With an option: only that option
+ * has it (a coat's buttons).
+ */
+export function withNewLayer(doc: Doc, partId: string, id: string, name: string, optionId?: string): Doc {
+  const part = doc.parts.find((p) => p.id === partId);
+  if (!part) return doc;
+  const front = part.layers.reduce((a, b) => (doc.stack.indexOf(b.id) > doc.stack.indexOf(a.id) ? b : a)), at = doc.stack.indexOf(front.id);
+  const layer: Layer = { id, name, palette: [...part.layers].reverse().find((l) => !l.mask)?.palette ?? front.palette, ...(optionId ? { only: [optionId] } : {}) };
+  return { ...doc, parts: doc.parts.map((p) => (p.id === partId ? { ...p, layers: [...p.layers, layer] } : p)), stack: [...doc.stack.slice(0, at + 1), id, ...doc.stack.slice(at + 1)] };
+}
+/** An option taken out of a part, with the layers only it had. */
+export function withoutOption(doc: Doc, partId: string, optionId: string): Doc {
+  const part = doc.parts.find((p) => p.id === partId);
+  if (!part) return doc;
+  const gone = new Set(part.layers.filter((l) => l.only?.length === 1 && l.only[0] === optionId && part.layers.length > 1).map((l) => l.id));
+  const layers = part.layers.filter((l) => !gone.has(l.id)).map((l) => (l.only?.includes(optionId) ? { ...l, only: l.only.filter((id) => id !== optionId) } : l));
+  return {
+    ...doc,
+    parts: doc.parts.map((p) => (p.id === partId ? { ...p, options: p.options.filter((o) => o.id !== optionId), layers } : p)),
+    stack: doc.stack.filter((id) => !gone.has(id)),
+    layerId: gone.has(doc.layerId) ? layers[layers.length - 1]!.id : doc.layerId,
+  };
+}
 /** Whether a switch is turned off on a character. */
 export const isOff = (c: Character, layer: Layer): boolean => !!layer.optional && !!c.off?.includes(layer.id);
 /** A switch turned on or off. */
@@ -550,7 +586,7 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     // In a 2-layer slot like Mouth (Lips + Lipstick), `fades` fades only the lipstick/makeupMask layer so the base mouth stays solid!
     const isTintLayer = (x: Layer) => !!x.makeupMask || x.palette === "lipstick";
     const layerFade = part.fades && part.layers.some(isTintLayer) && !isTintLayer(layer) ? 1 : fade;
-    return wornOf(c, part).map((option) => {
+    return wornOf(c, part).filter((option) => hasLayer(layer, option)).map((option) => {
       const id = pictureKey(option, layer), snap = snapOf(doc, c, layer, option);
       return {
         id,

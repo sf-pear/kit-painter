@@ -3,7 +3,7 @@ import { baseAt, blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Mater
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axesOf, axisOf, colourOf, listFor, type Colour, type ColourList } from "./lists";
-import { clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
+import { layersOf, clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./download";
 
@@ -146,7 +146,8 @@ A slot with "fades": true (freckles, ageing) shows as strongly as the preset's "
 layer's opacity by it.
 What the player can change: a slot with "player": false always shows the same option, and a material with
 "player": false always the same colour. A layer with "optional": true is a switch the player can turn off; a
-preset's "off" lists the layers that are off.
+preset's "off" lists the layers that are off. A layer with "only" is drawn for those options alone; the others
+have no picture for it.
 
 Checked in Godot 4.7 (Forward+ and Compatibility): with the PNGs imported as Godot imports them by default, the
 result matches the app except for the faintest edge pixels, which you won't see. For a match to the last pixel,
@@ -235,7 +236,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   const file = new Map<string, string>();
   for (const p of doc.parts) {
     const used = new Set<string>();
-    for (const o of p.options) for (const l of p.layers) {
+    for (const o of p.options) for (const l of layersOf(p, o)) {
       const name = numbered(p.layers.length > 1 ? `${safe(o.name)}-${safe(l.name)}` : safe(o.name), (n) => !used.has(n));
       used.add(name);
       file.set(pictureKey(o, l), `${name}.png`);
@@ -282,6 +283,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
         ...(l.makeupMask ? { makeupMask: true } : {}),
         ...(l.clipToHead ? { clipToHead: true } : {}),
         ...(l.optional ? { optional: true } : {}),
+        ...(l.only ? { only: l.only } : {}),
       }];
     }),
     // The openings that cut something, by the options they are painted for.
@@ -296,7 +298,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       ...(p.group ? { group: p.group } : {}),
       ...(p.fades ? { fades: true } : {}),
       ...(p.player === false ? { player: false } : {}),
-      options: p.options.map((o) => ({ id: o.id, name: o.name, ...drawnOn(p, o), files: Object.fromEntries(p.layers.map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
+      options: p.options.map((o) => ({ id: o.id, name: o.name, ...drawnOn(p, o), files: Object.fromEntries(layersOf(p, o).map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
     })),
     lists: lists.map((l) => ({ id: l.id, name: l.name, colours: l.colours.map((c) => ({ id: c.id, name: c.name, colour: c.colour })) })),
     presets: presets.map((c) => ({

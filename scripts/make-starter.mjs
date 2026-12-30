@@ -18,7 +18,7 @@ if (!folder) {
 }
 const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/starter.kit.json", import.meta.url));
 
-const FORMAT = 7;
+const FORMAT = 8;
 const SIDE = 768;
 const EYE_LEFT = 318;
 const EYE_RIGHT = 450;

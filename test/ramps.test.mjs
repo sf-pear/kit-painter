@@ -101,10 +101,6 @@ test("tuning is kept in the kit, and nonsense in it isn't", () => {
   const odd = again({ ...doc, materials: doc.materials.map((m) => (m.id === "skin" ? { ...m, tune: { all: { core: { value: 9, saturation: "x" }, nowhere: { value: 1 }, base: {} }, colours: { deep: 3 } } } : m)) });
   assert.deepEqual(skin(odd).tune, { all: { core: { value: 1, saturation: 0, temperature: 0 } } });
 });
-test("materials stored without places get those of the ones they were made from, and the points' names", () => {
-  const bare = ({ places, steps, ...m }) => ({ ...m, steps: steps.map(({ name, ...s }) => s) });
-  assert.deepEqual(ramp.readMaterials(ramp.DEFAULT_MATERIALS.map(bare)), ramp.DEFAULT_MATERIALS);
-});
 test("a copy of a colour, or a list of a layer's own, is tuned as the first; a deleted colour leaves nothing", () => {
   let doc = tune(starter(), "skin", "deep", "core", "value", 0.5);
   const skin = (d) => d.materials.find((m) => m.id === "skin");

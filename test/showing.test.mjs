@@ -60,12 +60,6 @@ test("a slot moves between folders, is in one at a time, and the folder it left 
   assert.equal(kit.inFolder(eyes, id("Blush"), undefined).parts.find((p) => p.name === "Blush").group, undefined);
   assert.equal(kit.inFolder(doc, id("Blush"), "New one").folders[0].name, "New one");
 });
-test("a kit from before Base was a folder like the others still has it", () => {
-  const { folders: _, ...was } = doc, old = { ...was, base: ["body", "ears", "face"], parts: doc.parts.map((p) => (p.group === "Base" ? { ...p, group: undefined } : p)) };
-  const d = again(old), last = kit.slotList(d).at(-1);
-  assert.deepEqual([last.name, last.keep, last.parts.map((p) => p.name).sort(), d.base], ["Base", true, BASE, undefined]);
-  assert.deepEqual(d.folders.map((f) => f.name).sort(), doc.folders.map((f) => f.name).sort());
-});
 test("Just this: the slot being drawn with what is kept showing, whichever it is", () => {
   assert.deepEqual(seen(at("Hair"), showing.justThis(id("Hair"))), [...BASE, "Hair"].sort());
   assert.deepEqual(seen(at("Face"), showing.justThis(id("Face"))), BASE);

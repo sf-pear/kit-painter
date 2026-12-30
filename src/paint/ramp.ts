@@ -296,13 +296,11 @@ export function readMaterials(v: unknown): Material[] {
     }).sort((a, b) => a.at - b.at);
     if (steps.length < 2) return [];
     const base = num(m.base, 0, 1, 0.5);
-    // Stored without places: those of the material it was made from, and the names of the points it still has.
-    const from = DEFAULT_MATERIALS.find((d) => d.id === (m.from ?? m.id)), at = isObj(m.places) ? (m.places as Record<string, unknown>) : undefined;
-    const own = at ? Object.fromEntries(PLACES.flatMap((p) => (p !== "base" && typeof at[p] === "number" ? [[p, num(at[p], 0, 1, 0)] as const] : []))) : from?.places ?? {};
-    const points = at ? steps : steps.map((s): Step => { const name = s.name ?? from?.steps.find((x) => x.at === s.at)?.name; return name ? { ...s, name } : s; });
+    const at = isObj(m.places) ? m.places as Record<string, unknown> : {};
+    const own = Object.fromEntries(PLACES.flatMap((p) => (p !== "base" && typeof at[p] === "number" ? [[p, num(at[p], 0, 1, 0)] as const] : [])));
     const tune = readTune(m.tune);
     const more = Object.fromEntries(Object.entries(m).filter(([k]) => !FIELDS.includes(k)));
-    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps: points, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), places: own, ...(tune ? { tune } : {}) }];
+    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), places: own, ...(tune ? { tune } : {}) }];
   });
   const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
   return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];

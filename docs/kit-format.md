@@ -5,7 +5,7 @@ For anyone who reads or writes a kit: this app, Pixel Forge, a game. Every step 
 **Rules**
 - An id never changes and is never shown. A name is for people. Everything points at other things by id.
 - A field an app doesn't know is kept as it is and written back.
-- `format` is now 7. It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted. The starter kit is then made again.
+- `format` is now 8. It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted. The starter kit is then made again.
 
 ## The kit file (`.kit.json`)
 
@@ -23,7 +23,7 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `lists` | the other colour lists: `{ id, name, colours }`, each colour `{ id, name, colour }` as a skin tone is. Every kit has `hair`, `eyes`, `eyeball`, `pupil`, `clothes` and `accessories`; a kit with a Makeup slot has `makeup`; a layer's own list has an id of its own. A list always has a colour |
 | `materials` | how grey becomes colour: `{ id, name?, from?, source, steps, base, places, tune?, opacity, multiply?, blend? }`. The sums are in `src/paint/ramp.ts` |
 | `materials[].steps` | the points of the ramp, dark to light: `{ at, name? }` with a shift of the picked colour (`light`, `white`, `chroma`, `hue`, `limit`) or a `fixed` colour. `at`: 0 (black) to 1 (white). A `name` is marked on the ramp; `line`, `shine` and `catchlight` are the app's own words |
-| `materials[].places` | where the named places are, 0 to 1: `occlusion`, `core`, `halftone`, `highlight`; the fifth, Base, is `base`. One that means nothing on the material is absent. No `places` at all: those of the material it was made from |
+| `materials[].places` | where the named places are, 0 to 1: `occlusion`, `core`, `halftone`, `highlight`; the fifth, Base, is `base`. One that means nothing on the material is absent. |
 | `materials[].tune` | what was changed on top of the steps: `{ all?, colours? }`. `all` is for every colour; `colours` is by colour id, and is added to `all` for that colour. Each has changes by place (`base` too): `{ value, saturation, temperature }`, -1 to 1. Absent: nothing was changed, and the ramp is just its steps |
 | `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades? }`. `group`: the name of the folder it is listed in; without one it is listed outside the folders |
 | `blends` | `{ id, name, blend, opacity }[]`: the named blends a layer that keeps its colours can sit with, tuned once for every layer that uses one. `blend`: `normal`, `multiply`, `overlay`, `soft-light`, `skin-ink` or `skin-makeup` (the sums are in `src/paint/blend.ts`). `opacity`: 0 to 1. A kit starts with one, Tattoo |

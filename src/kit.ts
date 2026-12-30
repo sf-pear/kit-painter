@@ -57,7 +57,7 @@ export const clampBuild = (v: unknown): number => {
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
 /** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
-export const FORMAT = 7;
+export const FORMAT = 8;
 /** A named way for a layer that keeps its colours to sit on what is under it: tuned once, used by any layer. */
 export type BlendPreset = { id: string; name: string; blend: Blend; /** How solid, 0–1. */ opacity: number };
 /** What a kit starts with: ink that settles into the skin, pale or dark. */
@@ -67,7 +67,7 @@ export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v[
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "build", "name", "colours", "toneId", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "blends", "parts", "folders", "base", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
+const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 /** `keep`: its slots stay showing while something else is shown alone. */
 export type Folder = { name: string; keep?: true | undefined };
 export type Doc = {
@@ -281,8 +281,7 @@ export function readDoc(v: unknown): Doc | undefined {
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
-  // A kit from before Base was a folder like the others says which slots were in it.
-  ).map((p) => ({ ...p, ...(Array.isArray(v["base"]) && v["base"].includes(p.id) ? { group: "Base" } : {}), layers: p.layers.map((l) => readBlend(materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" }, blends)) }));
+  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" }, blends)) }));
   if (!parts.length) return undefined;
   // A cut or snap by an opening that is gone, or that is no opening any more, is cleared.
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));

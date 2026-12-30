@@ -22,10 +22,8 @@ export type Layer = {
   list?: string | undefined;
   /** Its pictures keep their own colours; absent: they are grey and coloured by the material. */
   keep?: true | undefined;
-  /** With `keep`: how it is mixed with what is under it; absent: it covers it. */
-  blend?: Blend | undefined;
-  /** With `keep`: how solid it is, 0–1; absent: fully. */
-  opacity?: number | undefined;
+  /** With `keep`: the id of one of the kit's blends, how it sits on what is under it; absent: it covers it. */
+  blendId?: string | undefined;
   /** An opening: never shown itself, it cuts the layers clipped to it to where it is painted. */
   mask?: true | undefined;
   /** The id of the cutout that cuts it (shows only inside). */
@@ -59,13 +57,17 @@ export const clampBuild = (v: unknown): number => {
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
 /** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
-export const FORMAT = 6;
+export const FORMAT = 7;
+/** A named way for a layer that keeps its colours to sit on what is under it: tuned once, used by any layer. */
+export type BlendPreset = { id: string; name: string; blend: Blend; /** How solid, 0–1. */ opacity: number };
+/** What a kit starts with: ink that settles into the skin, pale or dark. */
+export const START_BLENDS: readonly BlendPreset[] = [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }];
 /** Whether something is a kit, of another format than this app's. */
 export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v["parts"]) && v["format"] !== FORMAT;
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "build", "name", "colours", "toneId", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "parts", "base", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
+const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "blends", "parts", "base", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 export type Doc = {
   format: typeof FORMAT;
   /** What the kit is called; empty until it has a name. */
@@ -79,6 +81,8 @@ export type Doc = {
   lists: ColourList[];
   /** How each kind of layer is coloured: data, so a kit carries its own look. */
   materials: Material[];
+  /** The named blends its layers that keep their colours can sit with. */
+  blends: BlendPreset[];
   parts: Part[];
   /** The slots everything else lies on, by id: listed in the folder Base, and always shown while drawing. */
   base: string[];
@@ -102,11 +106,11 @@ export type Doc = {
   buildBand?: BuildBand | undefined;
 };
 
-type UsualLayer = { name: string; material: string; back?: true; list?: string; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blend?: Blend };
+type UsualLayer = { name: string; material: string; back?: true; list?: string; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blendId?: string };
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
 export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; /** Part of the base, in place of a folder. */ base?: true; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] }[] = [
   { name: "Body", one: "body", base: true, layers: [{ name: "Skin", material: "skin", warpsWithBuild: true }] },
-  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", material: "ink", keep: true, blend: "skin-ink", warpsWithBuild: true }] },
+  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", material: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }] },
   { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
   { name: "Bottoms", one: "bottom", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
   { name: "Tops", one: "top", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own", warpsWithBuild: true }] },
@@ -171,7 +175,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
     many: usual?.many ?? (own?.many || undefined),
     group: usual?.group ?? (own?.group?.trim() || undefined),
     fades: usual?.fades,
-    layers: drawn.map(({ id, name: n, material, list, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, clipToHead, keep, blend }) => ({
+    layers: drawn.map(({ id, name: n, material, list, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, clipToHead, keep, blendId }) => ({
       id,
       name: n,
       material,
@@ -184,7 +188,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
       ...(makeupMask ? { makeupMask } : {}),
       ...(clipToHead ? { clipToHead } : {}),
       ...(keep ? { keep } : {}),
-      ...(blend ? { blend } : {}),
+      ...(blendId ? { blendId } : {}),
     })),
     options: [{ id: crypto.randomUUID(), name: `${name} 1` }],
   };
@@ -192,7 +196,9 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   const stack = [...drawn.filter(isBack).map((l) => l.id), ...doc.stack, ...drawn.filter((l) => !isBack(l)).map((l) => l.id)];
   // Its first option is worn at once, so there is something to draw on.
   const character = withPicks(doc.character, part, [part.options[0]!.id]);
-  return { ...doc, lists: layers.reduce((all, l) => withList(all, l.list), doc.lists), parts: [...others, part], base: usual?.base || own?.base ? [...doc.base, part.id] : doc.base, stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
+  // A blend one of its layers sits with comes along, if the kit lost it.
+  const blends = [...doc.blends, ...START_BLENDS.filter((b) => layers.some((l) => l.blendId === b.id) && !doc.blends.some((x) => x.id === b.id))];
+  return { ...doc, blends, lists: layers.reduce((all, l) => withList(all, l.list), doc.lists), parts: [...others, part], base: usual?.base || own?.base ? [...doc.base, part.id] : doc.base, stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
 const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", makeup: "Makeup", own: "Colour", brows: "Brows", beard: "Hair", whites: "White", pupil: "Pupil" };
@@ -223,6 +229,7 @@ export const START: Doc = {
   ],
   lists: startLists(),
   materials: [...DEFAULT_MATERIALS],
+  blends: [...START_BLENDS],
   parts: [{ id: "face", name: "Face", layers: [{ id: "face-skin", name: "Skin", material: "skin" }], options: [{ id: "face-1", name: "Face 1" }] }],
   base: ["face"],
   stack: ["face-skin"],
@@ -242,20 +249,31 @@ export function newKit(width: number, height: number, names: readonly string[], 
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
-/** A layer's blend and opacity, if they make sense. */
-function readBlend(l: Layer): Layer {
-  if (l.blend === undefined && l.opacity === undefined) return l;
-  const { blend, opacity, ...rest } = l, mix = isBlend(blend) ? blend : "normal";
-  return { ...rest, ...(mix !== "normal" ? { blend: mix } : {}), ...(typeof opacity === "number" && opacity >= 0 && opacity < 1 ? { opacity } : {}) };
+/** The kit's blends as stored: what can't be read is left out. */
+function readBlends(v: unknown): BlendPreset[] {
+  if (!Array.isArray(v)) return [...START_BLENDS];
+  const read = (v as BlendPreset[]).filter((b) => isObj(b) && typeof b.id === "string" && b.id && isBlend(b.blend))
+    .map((b) => ({ id: b.id, name: typeof b.name === "string" ? b.name.trim() : "", blend: b.blend, opacity: typeof b.opacity === "number" && b.opacity >= 0 && b.opacity <= 1 ? b.opacity : 1 }));
+  return read.filter((b, i) => read.findIndex((x) => x.id === b.id) === i);
 }
+/** A layer's blend, if the kit has it. */
+const readBlend = (l: Layer, blends: BlendPreset[]): Layer => (l.blendId === undefined || blends.some((b) => b.id === l.blendId) ? l : { ...l, blendId: undefined });
+/** A new blend, starting as a copy of one (or plain), with a name no other has. */
+export function withNewBlend(doc: Doc, id: string, from?: BlendPreset): Doc {
+  let name = "Blend", n = 1;
+  while (doc.blends.some((b) => b.name === name)) name = `Blend ${++n}`;
+  return { ...doc, blends: [...doc.blends, { id, name, blend: from?.blend ?? "multiply", opacity: from?.opacity ?? 1 }] };
+}
+/** A blend taken out of the kit: the layers that sat with it cover what is under them again. */
+export const withoutBlend = (doc: Doc, id: string): Doc => ({ ...doc, blends: doc.blends.filter((b) => b.id !== id), parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.blendId === id ? { ...l, blendId: undefined } : l)) })) });
 /** Saved or opened data as a kit, or nothing when it isn't one. */
 export function readDoc(v: unknown): Doc | undefined {
   if (!isObj(v) || v["format"] !== FORMAT || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
-  const materials = readMaterials(v["materials"]);
+  const materials = readMaterials(v["materials"]), blends = readBlends(v["blends"]);
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
-  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" })) }));
+  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" }, blends)) }));
   if (!parts.length) return undefined;
   // A cut or snap by an opening that is gone, or that is no opening any more, is cleared.
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));
@@ -305,6 +323,7 @@ export function readDoc(v: unknown): Doc | undefined {
     tones,
     lists: readLists(v["lists"]),
     materials,
+    blends,
     parts,
     base: Array.isArray(v["base"]) ? parts.filter((p) => (v["base"] as unknown[]).includes(p.id)).map((p) => p.id) : parts.filter((p) => usualPart(p)?.base).map((p) => p.id),
     stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],

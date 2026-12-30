@@ -1430,7 +1430,7 @@ export function App() {
           </div>
           {keeps ? <div className="group">
             <p className="about">{COPY.keptAbout}</p>
-            <LayerBlend layer={layer} change={(patch) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, ...patch } : l)) })) }))} />
+            <LayerBlend doc={doc} layer={layer} change={setDoc} />
           </div> : <div className="group">
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
             <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>

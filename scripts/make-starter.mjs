@@ -1,5 +1,5 @@
 /**
- * Builds public/kits/starter.kit.json (Format 6) directly from a folder of painted PNG layers.
+ * Builds public/kits/starter.kit.json (Format 7) directly from a folder of painted PNG layers.
  *   node scripts/make-starter.mjs <layers-folder> [out-path]
  * Requires ImageMagick 7 (`magick`). This script alone makes the file: never patch the kit by hand, change this instead.
  * A layer is looked for in scripts/starter-layers/ first, then in the folder given. Kept there: the good Long wavy
@@ -17,7 +17,7 @@ if (!folder) {
 }
 const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/starter.kit.json", import.meta.url));
 
-const FORMAT = 6;
+const FORMAT = 7;
 const SIDE = 768;
 const EYE_LEFT = 318;
 const EYE_RIGHT = 450;
@@ -27,7 +27,7 @@ const BROW_TARGET_MEDIAN = 108;
 
 const magick = (args, input) => execFileSync("magick", args, { input, maxBuffer: 1 << 28 });
 
-// ----- Palette & materials (Format 6) -----
+// ----- Palette & materials (Format 7) -----
 const TONES = [
   { id: "pale", name: "Pale", colour: "#f4d8c8" },
   { id: "medium", name: "Medium", colour: "#c89068" },
@@ -385,7 +385,7 @@ if (hasFile("tattoo_swallows")) {
 }
 const bodyTattoosPart = {
   id: "bodytattoos", name: "Body tattoos", group: "Tattoos & Marks", many: true,
-  layers: [{ id: "bodytattoos-ink", name: "Ink", material: "ink", keep: true, blend: "skin-ink", warpsWithBuild: true }],
+  layers: [{ id: "bodytattoos-ink", name: "Ink", material: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }],
   options: bodyTattooOptions.map(({ id, name, file }) => {
     put(id, "bodytattoos-ink", encodeCanvas(loadCanvasRgba(file), { keep: true }));
     return { id, name };
@@ -753,6 +753,7 @@ const doc = {
   tones: TONES,
   lists: LISTS,
   materials: MATERIALS,
+  blends: [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }],
   parts,
   base: ["body", "ears", "face"],
   stack,

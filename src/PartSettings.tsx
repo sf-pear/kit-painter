@@ -124,7 +124,7 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
             </label>
           )}
           {!l.mask && l.keep && (
-            <LayerBlend layer={l} change={(patch) => editLayer(l.id, patch)} />
+            <LayerBlend doc={doc} layer={l} change={setDoc} />
           )}
           {!l.mask && hasOwnColour(doc, l) && (
             <label className="row two">

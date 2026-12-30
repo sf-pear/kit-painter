@@ -88,12 +88,20 @@ test("a layer that keeps its colours has no colour choice or material, and goes 
   assert.deepEqual(kit.withKeep(kept, { [top.id]: false }).parts[1].layers[0], { ...top, keep: undefined });
 });
 
-test("a kept layer's blend and opacity are shown and stored", () => {
+test("a kept layer sits with one of the kit's blends, which is tuned for all its layers", () => {
   const doc = kit.withKeep(kit.newKit(64, 64, ["Tops"]), {}), top = doc.parts[0].layers[0];
-  const with_ = (more) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, ...more }] }] })));
+  const with_ = (blendId, blends = doc.blends) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, blends, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, blendId }] }] })));
   const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
-  assert.deepEqual(shown(with_({ blend: "overlay", opacity: 0.4 })), ["overlay", 0.4]);
-  assert.deepEqual(shown(with_({ blend: "nonsense", opacity: 7 })), ["normal", 1]);
+  assert.deepEqual(doc.blends.map((b) => b.name), ["Tattoo"]);
+  assert.deepEqual(shown(with_("tattoo")), ["skin-ink", 1]);
+  assert.deepEqual(shown(with_(undefined)), ["normal", 1]);
+  // Tuned once, shown everywhere it is used; nonsense is left out and the layer covers again.
+  assert.deepEqual(shown(with_("tattoo", [{ id: "tattoo", name: "Tattoo", blend: "overlay", opacity: 0.4 }])), ["overlay", 0.4]);
+  assert.deepEqual(shown(with_("tattoo", [{ id: "tattoo", name: "Tattoo", blend: "nonsense", opacity: 7 }])), ["normal", 1]);
+  const more = kit.withNewBlend(with_("tattoo"), "b2", doc.blends[0]);
+  assert.deepEqual(more.blends[1], { id: "b2", name: "Blend", blend: "skin-ink", opacity: 1 });
+  const gone = kit.withoutBlend(more, "tattoo");
+  assert.deepEqual([gone.blends.length, gone.parts[0].layers[0].blendId], [1, undefined]);
 });
 
 test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and skin-aware blends lift on dark skin", async () => {

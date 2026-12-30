@@ -34,7 +34,11 @@ export const withList = (lists: ColourList[], id: string | undefined): ColourLis
 
 // ----- which colour a layer is in -----
 /** The material a layer is coloured as; a layer that keeps its colours has one of its own. */
-export const materialOf = (doc: Pick<Doc, "materials">, layer: Layer): Material => layer.keep && !layer.mask ? keptAs(layer.blend, layer.opacity) : doc.materials.find((m) => m.id === layer.material) ?? doc.materials[0]!;
+export const materialOf = (doc: Pick<Doc, "materials" | "blends">, layer: Layer): Material => {
+  if (!layer.keep || layer.mask) return doc.materials.find((m) => m.id === layer.material) ?? doc.materials[0]!;
+  const sits = doc.blends.find((b) => b.id === layer.blendId);
+  return keptAs(sits?.blend, sits?.opacity);
+};
 /** Every layer whose colour is its own, not the hair's or the skin's. */
 export const hasOwnColour = (doc: Doc, layer: Layer) => materialOf(doc, layer).source === "own";
 /** The list for an own colour that names none: by what the material is for. */

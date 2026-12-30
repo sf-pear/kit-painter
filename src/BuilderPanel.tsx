@@ -25,7 +25,6 @@ export type BuilderActions = {
   rename: () => void;
   clear: () => void;
   remove: () => void;
-  strength: (v: number) => void;
   /** A layer is coloured by another palette, by id; none given: by a new one of its own. */
   palette: (p: Part, l: Layer, id?: string) => void;
   /** Opens a menu: where the pointer is, or under the button pressed. */
@@ -38,7 +37,7 @@ export type BuilderActions = {
 };
 
 /** Draw's right side, in two sections: what the chosen slot can wear, and the slots as a list of layers. */
-export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, slider, act }: {
+export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, colours, act }: {
   /** Above everything: the switch between this panel and the character's. */
   tabs?: ReactNode;
   doc: Doc;
@@ -62,7 +61,8 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   /** The size of an option's little picture. */
   thumb: number;
-  slider: (name: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => ReactNode;
+  /** Under the options: the slot's colours, and how strongly it shows. */
+  colours: ReactNode;
   act: BuilderActions;
 }) {
   const c = doc.character, worn = wornOf(c, part);
@@ -179,7 +179,6 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
         {open && (
           <>
             <div className="partbody">
-              {part.fades && slider(COPY.partStrength, Math.round((c.fades?.[part.id] ?? 1) * 100), 0, 100, (v) => act.strength(v / 100), `${Math.round((c.fades?.[part.id] ?? 1) * 100)}%`)}
               <div className="tiles">
                 {part.canBeEmpty && !part.many && (
                   <button className="option" aria-pressed={!option} onClick={act.takeOff}><span className="empty" /><span>{COPY.none}</span></button>
@@ -195,6 +194,7 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
                 ))}
                 <button className="option add" onClick={act.newOption}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
               </div>
+              {colours}
             </div>
             <footer className="parttools">
               {tool(COPY.useAsGuide, <GuideIcon />, act.guide, { disabled: !option, on: !!option && reference === option.id, about: option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name)) })}

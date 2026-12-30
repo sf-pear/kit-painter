@@ -8,11 +8,67 @@ Make the app good enough to draw in that Sabrina can repaint the sample kit hers
 
 - The sample kit's art is hers to fix, not ours.
 - Before she starts repainting, everything that changes the kit format is finished: steps 3 to 6 of phase 3, above all shades and layers inside an item. She is told when it is safe to start.
-- From then on, a format change converts her kit. The app never deletes or refuses it.
+- No converting of older kits (Sabrina, 2026-12-30: "I do not need that at all right now"). What changes the format is built before she paints anything she wants to keep.
 - Once her export is the default, `scripts/make-sample.mjs` does not overwrite it.
 - When choosing what is next, what makes drawing better comes first: brush feel, the iPad, the colour picker, layers inside an item.
 
 Fixed after the merge (4cf90f3): test characters, and palettes that follow another, keep their colours when a palette's settings change or it is deleted.
+
+## The workflow comes first (Sabrina, 2026-12-30, after an outside review)
+
+Proposed, not agreed yet. Nothing here is built. This goes ahead of every phase below.
+
+The review's point: the app knows how a kit is put together, but does not help you plan one. Sabrina's answer: the main way in is starting from zero. The sample kit still opens for a new user, but as a "what can the app do", not as where people start. The second way in is a kit someone bought, to change and add to. Both must be crystal clear.
+
+**What a kit is made of, in the words the screen will use**
+
+- **A part** is something chosen by itself: Face, Hair, Eyes. (The code and the rest of this file say "slot".)
+- **An option** is one drawing of a part: Short hair, Long hair.
+- **A layer** is a piece of a part that is painted and coloured by itself: the white, the iris and the pupil of an eye. Every option of the part has the same layers.
+- **A layer's colours** are the colours it can have: its palette. Or it keeps the colours it was painted in.
+- **A switch** is a layer the player can turn on and off: untidy hairs on an eyebrow. Every eyebrow has it. New: not in the kit format yet.
+- **Player can change**: for a part, which option; for a layer, its colour. Off means the game always shows the same. New: not in the kit format yet.
+
+Two rules decide how to split a thing:
+
+1. Coloured by itself: make it a layer.
+2. Chosen by itself: make it a part.
+
+So an eye can be one part with one layer (painted whole), one part with three layers (white, iris and pupil, each with its colours), or three parts (when the pupil's shape is picked apart from the iris). Veins on the eyeball that change colour are one more layer. A layer can be moved out into a part of its own, and back, without drawing again.
+
+**From zero**
+
+1. New kit: a name, a canvas size, and a short list to tick: Face, Hair, Eyes, Nose, Mouth, Eyebrows, Ears. No more. Parts are added later at any time.
+2. Each ticked part starts simple: one layer where that is enough, the usual few where it is not (Eyes: white, iris, pupil; Hair: back, front). Only the palettes that are used are made.
+3. The kit opens on the **Kit** tab.
+
+**The Kit tab** (a third tab, beside Draw and Build)
+
+One list of the kit's parts, in their folders. For each part:
+
+- its options, each marked drawn or not drawn, and a way to add one;
+- its layers, each with its colours as dots, and a way to add, rename, remove, or move one out into its own part;
+- what the player can change;
+- the pencil, which goes to Draw on that part.
+
+Under the list: how many drawings are done of how many, and how many different characters the player can make.
+
+Folders are made, renamed and ordered here. So are palettes: the palette menu at the end of each layer row in Draw goes.
+
+**Build** gets a switch: Everything (as now, for the artist) or Player (only what the player can change).
+
+**A kit someone bought**: Open kit file, and it opens on the Kit tab. Adding an option, a colour, a layer or a part is the same as from zero. Nothing more is needed for this.
+
+**The order**
+
+1. New kit made small, and the Kit tab showing what a kit has, with add, rename and remove for parts, options, folders and layers' palettes. No change to the kit format.
+2. "Player can change" and switches, with Build's Player view and the two counts. Changes the kit format.
+3. Layers that differ per option, and "keeps its colours" with the real colour brush (phase 3, steps 4 and 5 below). Changes the kit format. After this Sabrina can paint what she wants to keep.
+4. Then what makes drawing better, as she finds it while painting: the colour picker, brush feel, the iPad.
+
+Put off until after that: the rest of the Palettes window (it works after its step 2), phases 1 and 2 (shared parts), 4 (names), 6 (panels), 8 and 9. From the review, also later: choosing which colours to export and showing how many files come out; any colour at all in the game.
+
+Not taken from the review: three separate lists of colours (to try, for the player, to export). One list per palette, and what the player may pick from it.
 
 ## What this is for
 

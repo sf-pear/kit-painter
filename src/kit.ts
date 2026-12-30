@@ -66,7 +66,7 @@ export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v[
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["picks", "fades", "build", "name", "colours", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "palettes", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
+const DOC_FIELDS = ["buildOrder", "format", "name", "width", "height", "palettes", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 /** `keep`: its slots stay showing while something else is shown alone. */
 export type Folder = { name: string; keep?: true | undefined };
 export type Doc = {
@@ -83,6 +83,8 @@ export type Doc = {
   parts: Part[];
   /** The folders its slots are listed in, in that order; a slot says which by name. One can be empty. */
   folders: Folder[];
+  /** The folders in the order Build lists them: the order things are chosen in, by name. Absent, or for a folder not named: the ones kept showing first, then the rest as listed. */
+  buildOrder?: string[] | undefined;
   /** Every layer's id, back to front. */
   stack: string[];
   partId: string;
@@ -313,6 +315,7 @@ export function readDoc(v: unknown): Doc | undefined {
     blends,
     parts,
     folders: readFolders(v["folders"], parts),
+    ...(Array.isArray(v["buildOrder"]) ? { buildOrder: (v["buildOrder"] as unknown[]).filter((n): n is string => typeof n === "string") } : {}),
     stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],
     partId: part.id,
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
@@ -354,6 +357,12 @@ export function toggled(c: Character, part: Part, optionId: string): Character {
 export const skinOf = (doc: Doc, c: Character) => colourOf(doc, c, SKIN).colour;
 
 /** How strongly a character shows a part, 0–1. */
+/** The layers of a slot that fade with its strength: the tint over the rest (lipstick over lips) where it has one, or all of them. */
+export function fadingLayers(part: Part): Layer[] {
+  if (!part.fades) return [];
+  const drawn = part.layers.filter((l) => !l.mask), tint = drawn.filter((l) => !!l.makeupMask || l.palette === "lipstick");
+  return tint.length && tint.length < drawn.length ? tint : drawn;
+}
 export const fadeOf = (c: Character, part: Part): number => (part.fades ? c.fades?.[part.id] ?? 1 : 1);
 /** The opening that cuts a layer, with its part. */
 export function openingOf(doc: Doc, layer: Layer): { part: Part; layer: Layer } | undefined {
@@ -437,6 +446,7 @@ export function renamedFolder(doc: Doc, name: string, to: string): Doc {
   const joins = doc.folders.some((f) => f.name === to);
   return {
     ...doc,
+    ...(doc.buildOrder ? { buildOrder: doc.buildOrder.map((n) => (n === name ? to : n)) } : {}),
     folders: joins ? doc.folders.filter((f) => f.name !== name || name === to) : doc.folders.map((f) => (f.name === name ? { ...f, name: to } : f)),
     parts: doc.parts.map((p) => (folderOf(p) === name ? { ...p, group: to } : p)),
   };
@@ -445,6 +455,24 @@ export function renamedFolder(doc: Doc, name: string, to: string): Doc {
 export const ungrouped = (doc: Doc, name: string): Doc => ({ ...doc, folders: doc.folders.filter((f) => f.name !== name), parts: doc.parts.map((p) => (folderOf(p) === name ? { ...p, group: undefined } : p)) });
 /** A folder kept showing, or no longer. */
 export const withKeptFolder = (doc: Doc, name: string): Doc => ({ ...doc, folders: doc.folders.map((f) => (f.name === name ? { ...f, keep: f.keep ? undefined : true } : f)) });
+/** The folders' names in the order Build lists them. */
+export function buildOrderOf(doc: Pick<Doc, "folders" | "buildOrder">): string[] {
+  const names = doc.folders.map((f) => f.name), said = [...new Set(doc.buildOrder ?? [])].filter((n) => names.includes(n));
+  const rest = doc.folders.filter((f) => !said.includes(f.name));
+  return [...said, ...rest.filter((f) => f.keep).map((f) => f.name), ...rest.filter((f) => !f.keep).map((f) => f.name)];
+}
+/** Slots as Build lists them: the ones in no folder first, then the folders in the order things are chosen in. */
+export function buildGroups(doc: Doc): Listed[] {
+  const groups = groupsOf(doc, doc.parts), order = buildOrderOf(doc);
+  return [...groups.filter((g) => !g.name), ...order.flatMap((n) => groups.filter((g) => g.name === n))];
+}
+/** A folder one place up (-1) or down (1) in Build. */
+export function movedInBuild(doc: Doc, name: string, by: -1 | 1): Doc {
+  const order = buildOrderOf(doc), at = order.indexOf(name), to = at + by;
+  if (at < 0 || to < 0 || to >= order.length) return doc;
+  [order[at], order[to]] = [order[to]!, order[at]!];
+  return { ...doc, buildOrder: order };
+}
 /** A folder one place up (-1) or down (1) the list. */
 export function movedFolder(doc: Doc, name: string, by: -1 | 1): Doc {
   const at = doc.folders.findIndex((f) => f.name === name), to = at + by, folders = [...doc.folders];

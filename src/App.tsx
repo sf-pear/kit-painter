@@ -20,6 +20,7 @@ import {
   DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
+  fadeOf, fadingLayers, buildGroups, movedInBuild,
 } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
@@ -49,7 +50,7 @@ import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, 
 import { download } from "./download";
 import { Materials, lineupOf } from "./Materials";
 import { keepPencilDragging } from "./pencil";
-import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LockIcon, UnlockIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronRightIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LockIcon, UnlockIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -99,8 +100,6 @@ const fileName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
 
 const flipped = (set: ReadonlySet<string>, one: string): ReadonlySet<string> => { const next = new Set(set); if (!next.delete(one)) next.add(one); return next; };
 
-/** A character with what is being drawn in the colour picked beside the shades: for showing, never kept. */
-const shownAs = (c: Character, axis: string | undefined, as: Readonly<Record<string, string>>): Character => (axis && as[axis] ? withColour(c, axis, as[axis]) : c);
 
 export function App() {
   const [painting] = useState(() => new Painting(START.width, START.height));
@@ -110,7 +109,6 @@ export function App() {
   /** The right panel: what is being drawn, or what the character wears. */
   const [sideTab, setSideTab] = useState<"draw" | "build">("draw");
   /** Colours the drawing is shown in while drawing, by colour list: only a view, the character wears what it wore. */
-  const [drawAs, setDrawAs] = useState<Readonly<Record<string, string>>>({});
   const [tool, setTool] = useState<Tool>(START_TOOL);
   const [steps, setSteps] = useState({ undo: false, redo: false });
   const [saving, setSaving] = useState(false);
@@ -134,7 +132,7 @@ export function App() {
   /** A picture of the open kit, as it is kept in this browser. */
   const stored = (key: string) => `picture:${kitId.current}:${key}`;
   /** Which of the header's menus is open. */
-  const [menu, setMenu] = useState<"kits" | "import" | "export" | "shownIn" | "new">();
+  const [menu, setMenu] = useState<"kits" | "import" | "export" | "new">();
   const closeMenu = () => setMenu(undefined);
   /** The kits whose picture in the switcher is up to date; the open one's never counts as it. */
   const pictured = useRef(new Set<string>());
@@ -230,8 +228,8 @@ export function App() {
   /** What shows on the canvas while drawing: at first only the slot being drawn, on the base. */
   const [showing, setShowing] = useState<Showing>(WHOLE_CHARACTER);
   const unseen = useMemo(() => unseenOf(doc, showing), [doc, showing]);
-  const now = useRef({ drawAs, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests, closeView: WHOLE });
-  now.current = { ...now.current, drawAs, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests };
+  const now = useRef({ doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
@@ -247,7 +245,7 @@ export function App() {
   const keeps = isKept(material);
   const levels = target && !keeps ? doc.levels?.[target] : undefined;
   /** The character as the drawing shows it: in the colours picked beside the shades. */
-  const seen = useMemo(() => shownAs(character, axisOf(doc, layer), drawAs), [doc, layer, character, drawAs]);
+  const seen = character;
   const colourRamp = layerRamp(doc, seen, layer);
   // Ink darkens what is under it: its shades are shown as they look on the skin.
   const onSkin = useMemo(() => {
@@ -314,7 +312,7 @@ export function App() {
       const d = now.current.doc;
       const p = d.parts.find((x) => x.id === d.partId) ?? d.parts[0]!;
       const l = p.layers.find((x) => x.id === d.layerId) ?? p.layers[0]!;
-      const c = shownAs(d.character, axisOf(d, l), now.current.drawAs);
+      const c = d.character;
       const drawn = wornOf(c, p).find((o) => o.id === now.current.drawnId) ?? pickOf(c, p);
       const drawnKey = drawn && pictureKey(drawn, l);
       if (main.current) {
@@ -406,7 +404,7 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tuneAs, tuneClose, panelOpen, slotOpen, foldedGroups, sideTab, drawAs]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tuneAs, tuneClose, panelOpen, slotOpen, foldedGroups, sideTab]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -1348,7 +1346,12 @@ export function App() {
   const done = tuning ? painting.entries() : [], nextUndone = done.find((x) => x.undone), lastDone = done.filter((x) => !x.undone).at(-1);
   const listCalled = (id: string): ColourList | undefined => { const m = doc.palettes.find((x) => x.id === id); return m?.colours ? { id: m.id, name: materialName(m), colours: m.colours } : undefined; };
   const colourActions: ColourActions = {
-    pick: (axis, id) => { setCharacter((c) => withPicked(doc, c, axis, id)); setDrawAs(({ [axis]: _gone, ...rest }) => rest); },
+    // A colour picked for something that fades and is at nothing (lipstick) puts it on too.
+    pick: (axis, id) => setCharacter((c) => {
+      const off = doc.parts.filter((p) => fadeOf(c, p) <= 0 && fadingLayers(p).some((l) => axisOf(doc, l) === axis));
+      const next = withPicked(doc, c, axis, id);
+      return off.length ? { ...next, fades: { ...next.fades, ...Object.fromEntries(off.map((p) => [p.id, 0.65])) } } : next;
+    }),
     add: (axis, by) => {
       const list = listFor(doc, axis), id = crypto.randomUUID(), colour = { id, name: newColourName(list.colours, axis === SKIN ? COPY.newTone : COPY.newColour), colour: colourOf(doc, character, axis).colour };
       changeColours((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withPicked(next, next.character, axis, id) }; });
@@ -1373,7 +1376,6 @@ export function App() {
     changeColours((d) => withOwnPalette(d, l, id, name));
   };
   const colourPick = (axis: string, title = axisName(doc, axis), beside?: ReactNode) => <ColourPick key={axis} doc={doc} character={character} axis={axis} title={title} actions={colourActions}>{beside}</ColourPick>;
-  const stripAxis = axisOf(doc, layer);
   /** For what follows another palette: whether it changes with it, or has a colour of its own. */
   const hairLock = (axis: string) => {
     const to = lockedTo(doc, axis);
@@ -1381,12 +1383,21 @@ export function App() {
     const locked = isLocked(doc, character, axis), label = (locked ? COPY.unlockFrom : COPY.lockTo)(materialName(to));
     return <button className="bare" title={label} aria-label={`${axisName(doc, axis)}: ${label}`} aria-pressed={locked} onClick={() => setCharacter((c) => withLock(doc, c, axis, !locked))}>{locked ? <LockIcon /> : <UnlockIcon />}</button>;
   };
-  /** The colour what is being drawn is shown in: the character's, until another is picked under the canvas. */
-  const shownIn = stripAxis && !layer.mask ? colourOf(doc, shownAs(character, stripAxis, drawAs), stripAxis) : undefined;
+
+  const stripAxis = axisOf(doc, layer);
+  /** One choice of colour, with its lock where it follows another palette. */
+  const colourRow = (a: string) => <ColourPick key={a} doc={doc} character={character} axis={a} title={axisName(doc, a)} actions={colourActions} after={hairLock(a)} locked={isLocked(doc, character, a) ? COPY.lockedTo(materialName(lockedTo(doc, a)!)) : undefined} />;
+  /** In Draw, with the slot's options: its colours, and how strongly it shows under the colour that fades. */
+  const slotColours = () => {
+    const axes = axesOf(doc, part), fading = fadingLayers(part), fadeAxes = fading.map((l) => axisOf(doc, l)), pct = Math.round(fadeOf(character, part) * 100);
+    const strength = fading.length > 0 && slider(fading.length === 1 && part.layers.length > 1 ? COPY.strengthOf(fading[0]!.name) : COPY.partStrength, pct, 0, 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [part.id]: v / 100 } })), `${pct}%`);
+    const last = axes.filter((a) => fadeAxes.includes(a)).at(-1);
+    return <>{axes.map((a) => <Fragment key={a}>{colourRow(a)}{a === last && strength}</Fragment>)}{!last && strength}</>;
+  };
 
   /** Where Build has what several slots share: a colour one slot takes is with that slot; one that many take is at the top of the folder where most of them are, the one further back when two have as many. The shoulders' width likewise. */
   const sharedAt = useMemo(() => {
-    const groups = groupsOf(doc, doc.parts), slot = new Map<string, string[]>(), folder = new Map<number, string[]>();
+    const groups = buildGroups(doc), slot = new Map<string, string[]>(), folder = new Map<number, string[]>();
     const most = (uses: (p: Part) => boolean) => groups.reduce((best, g, i) => { const n = g.parts.filter(uses).length; return n && n >= best.n ? { i, n } : best; }, { i: -1, n: 0 }).i;
     const add = <K,>(to: Map<K, string[]>, key: K, axis: string) => to.set(key, [...(to.get(key) ?? []), axis]);
     for (const axis of axesOf(doc).filter((a) => !doc.parts.some((p) => p.layers.some((l) => l.id === a)))) {
@@ -1681,16 +1692,6 @@ export function App() {
               <button className="small" aria-pressed={!greyView} title={`${COPY.inColour} (C)`} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
               <button className="small" aria-pressed={greyView} title={`${COPY.inGrey} (C)`} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
             </div>
-            {stripAxis && shownIn && (
-              <HeaderMenu up icon={<span className="inkdot" style={{ background: shownIn.colour }} />} label={shownIn.name || COPY.unnamedColour} title={COPY.drawnIn(part.name)} open={menu === "shownIn"} setOpen={(open) => setMenu(open ? "shownIn" : undefined)}>
-                {listFor(doc, stripAxis).colours.map((c) => (
-                  <button key={c.id} className="menuitem" role="menuitemradio" aria-checked={c.id === shownIn.id} onClick={() => { closeMenu(); setDrawAs((a) => ({ ...a, [stripAxis]: c.id })); setGreyView(false); }}>
-                    <span className="withdot"><span className="inkdot" style={{ background: c.colour }} />{c.name || COPY.unnamedColour}</span>
-                    {c.id === colourOf(doc, character, stripAxis).id && <span className="status">{COPY.onCharacter}</span>}
-                  </button>
-                ))}
-              </HeaderMenu>
-            )}
             <HeaderMenu up icon={<span className="plusmark">+</span>} label={COPY.newThing} title={COPY.newThingAbout} open={menu === "new"} setOpen={(open) => setMenu(open ? "new" : undefined)}>
               {groupsOf(doc, doc.parts).map((g) => (
                 <Fragment key={g.name ?? ""}>
@@ -1707,7 +1708,6 @@ export function App() {
             choose={(i) => {
               setShowing(WHOLE_CHARACTER);
               setGreyView(false);
-              setDrawAs({});
               if (i !== castOf(doc).on) setDoc((d) => withPerson(d, i, part, option));
             }}
             keep={(i) => setDoc((d) => withKept(d, i))} menu={(e, i) => openCtx(e, { kind: "person", i })}
@@ -1722,7 +1722,7 @@ export function App() {
             doc={doc} part={part} layer={layer} option={option} open={slotOpen} setOpen={setSlotOpen}
             folded={foldedGroups} foldGroup={(name) => setFoldedGroups(flipped(foldedGroups, name))}
             unseen={unseen} alone={showing.alone?.by} reference={reference?.partId === part.id ? reference.optionId : undefined} canDraw={!!target}
-            small={small} thumb={THUMB} slider={slider}
+            small={small} thumb={THUMB} colours={slotColours()}
             act={{
               fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true), addSlot: () => setAdding({}),
               keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), newFolder: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => withNewFolder(d, name))),
@@ -1731,7 +1731,6 @@ export function App() {
               duplicate: () => option && addOption(option),
               guide: () => option && setReference(reference?.optionId === option.id ? undefined : { partId: part.id, optionId: option.id }),
               rename: () => option && void renameOption(part, option), clear: () => void clearLayer(), remove: () => option && void deleteOption(part, option),
-              strength: (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [part.id]: v } })),
               palette: (p, l, id) => (id ? changeColours((d) => withLayerPalette(d, l, id)) : ownPalette(p, l)),
               menu: openCtx,
               toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
@@ -1781,7 +1780,7 @@ export function App() {
             <button className="withicon" onClick={savePicture}><ExportIcon /><span>{COPY.savePicture}</span></button>
           </div>
 
-          {groupsOf(doc, doc.parts).map((g, gi) => {
+          {buildGroups(doc).map((g, gi, all) => {
             const list = g.parts.map((p) => {
               const wornPart = wornOf(character, p);
               const isBlush = p.layers.some((l) => l.clipToHead && l.makeupMask);
@@ -1843,7 +1842,11 @@ export function App() {
             const open = !foldedGroups.has(name);
             return (
               <div className="buildgroup" role="group" aria-label={name} key={`group:${name}`}>
-                <button className="bare" aria-expanded={open} onClick={() => setFoldedGroups(flipped(foldedGroups, name))}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{name}</span></button>
+                <div className="buildhead">
+                  <button className="bare" aria-expanded={open} onClick={() => setFoldedGroups(flipped(foldedGroups, name))}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{name}</span></button>
+                  <button className="bare move" title={COPY.moveUp} aria-label={`${name}: ${COPY.moveUp}`} disabled={!all[gi - 1]?.name} onClick={() => setDoc((d) => movedInBuild(d, name, -1))}><ChevronUpIcon /></button>
+                  <button className="bare move" title={COPY.moveDown} aria-label={`${name}: ${COPY.moveDown}`} disabled={gi === all.length - 1} onClick={() => setDoc((d) => movedInBuild(d, name, 1))}><ChevronDownIcon /></button>
+                </div>
                 {open && shared}
                 {open && list}
               </div>

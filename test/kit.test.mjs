@@ -118,3 +118,12 @@ test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and
   const deepHybrid = blend.skinBlended("skin-ink", 0.2, 0.8, 1, 0.15);
   assert.ok(deepHybrid > deepPureMul, "skin-ink lifts colour on deep skin");
 });
+
+test("Build lists folders in its own order: kept ones first until one is moved", () => {
+  const doc = kit.newKit(768, 768, ["Body", "Face", "Nose", "Hair"]);
+  assert.equal(kit.buildOrderOf(doc)[0], "Base");
+  const moved = kit.movedInBuild(doc, "Hair", -1);
+  assert.deepEqual(moved.folders, doc.folders);
+  assert.equal(kit.buildOrderOf(moved).indexOf("Hair"), kit.buildOrderOf(doc).indexOf("Hair") - 1);
+  assert.ok(kit.buildOrderOf(kit.renamedFolder(moved, "Hair", "Hairdo")).includes("Hairdo"));
+});

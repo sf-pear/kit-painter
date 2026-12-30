@@ -224,6 +224,7 @@ export const COPY = {
   withHair: { brows: "Eyebrows", beard: "Beard" },
   changeColour: "Change colour",
   partStrength: "Strength",
+  strengthOf: (name: string) => `${name} strength`,
   fades: "Strength slider in Build",
   openingLayer: "Cutout",
   openingAbout: "Shows nothing itself: layers cut by it show only where it is painted",

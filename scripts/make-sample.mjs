@@ -650,6 +650,7 @@ const doc = {
   blends: [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }],
   parts,
   folders: [...["Hair", "Face", "Eyes", "Makeup", "Outfit", "Tattoos & Marks"].map((name) => ({ name })), { name: "Base", keep: true }],
+  buildOrder: ["Base", "Face", "Eyes", "Hair", "Makeup", "Outfit", "Tattoos & Marks"],
   stack,
   partId: "face",
   layerId: "face-skin",

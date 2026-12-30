@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CANVASES, MAX_SIDE, MIN_SIDE, USUAL_PARTS, newKit, type Doc } from "./kit";
+import { CANVASES, MAX_SIDE, MIN_SIDE, SIMPLE_ORDER, SIMPLE_START, newKit, type Doc } from "./kit";
 import { COPY } from "./copy";
 
 /** What happens to the drawings when the canvas changes size. */
@@ -46,17 +46,13 @@ export function NewKit({ first, create, readyMade, importKit, close }: {
   const [width, setWidth] = useState(String(CANVASES[0]!.width));
   const [height, setHeight] = useState(String(CANVASES[0]!.height));
   const [name, setName] = useState("");
-  const [parts, setParts] = useState<readonly string[]>(CANVASES[0]!.parts);
-  const choose = (c: (typeof CANVASES)[number]) => { setCanvas(c.id); setWidth(String(c.width)); setHeight(String(c.height)); setParts(c.parts); };
+  const [parts, setParts] = useState<readonly string[]>(SIMPLE_START);
+  const choose = (c: (typeof CANVASES)[number]) => { setCanvas(c.id); setWidth(String(c.width)); setHeight(String(c.height)); };
   const w = Number(width), h = Number(height), ok = sideOk(w) && sideOk(h) && parts.length > 0;
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <form className="window wide" role="dialog" aria-label={COPY.newKit} onSubmit={(e) => { e.preventDefault(); if (ok) create(newKit(w, h, parts, name.trim())); }}>
         <div className="heading"><span>{first ? COPY.welcome : COPY.newKit}</span><button type="button" className="small" onClick={close}>{first ? COPY.skip : COPY.cancel}</button></div>
-        <button type="button" className="canvascard" onClick={readyMade}>
-          <strong>{COPY.readyMade}</strong>
-          <span>{COPY.readyMadeAbout}</span>
-        </button>
         <label className="row two">
           <span>{COPY.kitName}</span>
           <input type="text" autoFocus={!first} value={name} placeholder={COPY.unnamedKit} onChange={(e) => setName(e.target.value)} />
@@ -82,11 +78,13 @@ export function NewKit({ first, create, readyMade, importKit, close }: {
 
         <div className="heading">{COPY.startWith}</div>
         <div className="wrap">
-          {USUAL_PARTS.map((u) => (
-            <button type="button" key={u.name} className="small chip" aria-pressed={parts.includes(u.name)} onClick={() => setParts(parts.includes(u.name) ? parts.filter((n) => n !== u.name) : [...parts, u.name])}>{u.name}</button>
+          {SIMPLE_ORDER.map((n) => (
+            <label key={n} className="check chip"><input type="checkbox" checked={parts.includes(n)} onChange={() => setParts(parts.includes(n) ? parts.filter((x) => x !== n) : [...parts, n])} />{n}</label>
           ))}
         </div>
+        <p className="about">{COPY.startWithAbout}</p>
 
+        <button type="button" className="small" onClick={readyMade} title={COPY.readyMadeAbout}>{COPY.openSample}</button>
         <div className="pair">
           {first ? <button type="button" onClick={importKit}>{COPY.openKit}</button> : <button type="button" onClick={close}>{COPY.cancel}</button>}
           <button type="submit" className="primary" disabled={!ok}>{COPY.createKit}</button>

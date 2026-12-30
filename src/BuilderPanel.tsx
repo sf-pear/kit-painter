@@ -25,8 +25,6 @@ export type BuilderActions = {
   rename: () => void;
   clear: () => void;
   remove: () => void;
-  /** A layer is coloured by another palette, by id; none given: by a new one of its own. */
-  palette: (p: Part, l: Layer, id?: string) => void;
   /** Opens a menu: where the pointer is, or under the button pressed. */
   menu: (e: MouseEvent, on: MenuOn) => void;
   keepFolder: (name: string) => void;
@@ -89,17 +87,8 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
   /** The same menu as a right-click, for a finger. */
   const more = (name: string, on: MenuOn) => <button className="bare more" aria-haspopup="menu" title={COPY.menuFor(name)} aria-label={COPY.menuFor(name)} onClick={(e) => act.menu(e, on)}><MoreIcon /></button>;
 
-  /** A layer's palette, by name: a menu of the kit's palettes, and a new one. An opening has none. */
-  const palette = (p: Part, l: Layer) => l.mask ? null : l.keep ? <span className="palettepick kept">{COPY.keptShort}</span> : (
-    // The name is what shows, so it is as wide as its name; the menu lies over it.
-    <label className="palettepick" title={COPY.material}>
-      <span>{materialName(doc.palettes.find((m) => m.id === l.palette) ?? doc.palettes[0]!)}</span><ChevronDownIcon />
-      <select aria-label={COPY.paletteOf(p.layers.length > 1 ? `${p.name} ${l.name}` : p.name)} value={l.palette} onChange={(e) => act.palette(p, l, e.target.value || undefined)}>
-        {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
-        <option value="">{COPY.ownList}</option>
-      </select>
-    </label>
-  );
+  /** A layer that keeps the colours it was painted in says so. Which palette a layer has is in Kit. */
+  const palette = (_p: Part, l: Layer) => (l.keep && !l.mask ? <span className="palettepick kept">{COPY.keptShort}</span> : null);
 
   const slot = (p: Part, inGroup = false) => {
     const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1;

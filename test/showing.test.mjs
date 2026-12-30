@@ -1,3 +1,4 @@
+import { usualKit } from "./usual-kit.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
@@ -22,7 +23,7 @@ const part = (d, name) => d.parts.find((p) => p.name === name);
 const listed = (d) => kit.slotList(d).map((g) => [g.name, g.parts.map((p) => p.name)]);
 
 test("the sample and a new kit come with Face, Body and Ears in Base, listed last and kept showing", () => {
-  for (const d of [doc, kit.newKit(768, 768, kit.USUAL_PARTS.map((u) => u.name))]) {
+  for (const d of [doc, usualKit(kit, 768, 768, kit.USUAL_PARTS.map((u) => u.name))]) {
     const last = kit.slotList(d).at(-1);
     assert.deepEqual([last.name, last.keep, last.parts.map((p) => p.name).sort()], ["Base", true, BASE]);
     assert.deepEqual(d.folders.filter((f) => f.keep).map((f) => f.name), ["Base"]);

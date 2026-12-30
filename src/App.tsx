@@ -33,6 +33,7 @@ import { GuidePicker, styleKey } from "./GuidePicker";
 import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
+import { KitPanel } from "./KitPanel";
 import { COPY, materialName } from "./copy";
 import { RampStrip, marksOf } from "./RampStrip";
 import { readSampleKit } from "./sample";
@@ -107,7 +108,7 @@ export function App() {
   const [doc, setDoc] = useState<Doc>(START);
   const [mode, setMode] = useState<Mode>("draw");
   /** The right panel: what is being drawn, or what the character wears. */
-  const [sideTab, setSideTab] = useState<"draw" | "build">("draw");
+  const [sideTab, setSideTab] = useState<"kit" | "draw" | "build">("draw");
   /** Colours the drawing is shown in while drawing, by colour list: only a view, the character wears what it wore. */
   const [tool, setTool] = useState<Tool>(START_TOOL);
   const [steps, setSteps] = useState({ undo: false, redo: false });
@@ -587,6 +588,8 @@ export function App() {
     startOver(d.width, d.height, d.partId);
     setDoc({ ...d, guide: defaultGuide(d.width, d.height) });
     setMode("draw");
+    setSideTab("kit");
+    setPanelOpen(true);
     setZoom(NO_ZOOM);
     const l = d.parts[0]!.layers.at(-1)!;
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
@@ -1409,8 +1412,14 @@ export function App() {
     return { slot, folder, elsewhere, warp: most((p) => p.layers.some((l) => l.warpsWithBuild)) };
   }, [doc]);
 
+  /** Whether a picture has anything painted on it. */
+  const isDrawn = (key: string) => {
+    if (!boxes.current.has(key)) boxes.current.set(key, painting.has(key) ? painting.layer(key).bounds() : undefined);
+    return !!boxes.current.get(key);
+  };
   const sideTabs = (
     <div className="sidetabs" role="tablist" aria-label={COPY.sideTabs}>
+      <button role="tab" aria-selected={sideTab === "kit"} onClick={() => { setSideTab("kit"); setPanelOpen(true); }}>{COPY.kitTab}</button>
       <button role="tab" aria-selected={sideTab === "draw"} onClick={() => setSideTab("draw")}>{COPY.draw}</button>
       <button role="tab" aria-selected={sideTab === "build"} onClick={() => setSideTab("build")}>{COPY.build}</button>
     </div>
@@ -1716,7 +1725,25 @@ export function App() {
         )}
       </main>
 
-      {panelOpen && sideTab === "draw" ? (
+      {panelOpen && sideTab === "kit" ? (
+          <KitPanel
+            tabs={sideTabs} doc={doc} part={part} isDrawn={isDrawn} colours={colourActions}
+            act={{
+              draw: (p, o) => {
+                if (p.id !== part.id) choosePart(p);
+                if (o) { setCharacter((c) => (p.many ? (wornOf(c, p).some((w) => w.id === o.id) ? c : toggled(c, p, o.id)) : withPick(c, p.id, o.id))); setDrawnId(o.id); }
+                setSideTab("draw");
+              },
+              newOption: (p) => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); setSideTab("draw"); },
+              palette: (p, l, id) => (id ? changeColours((d) => withLayerPalette(d, l, id)) : ownPalette(p, l)),
+              settings: (p) => { if (p.id !== part.id) choosePart(p); setSettings({}); },
+              shades: openMaterials,
+              menu: openCtx,
+              newPart: (folder) => setAdding({ folder }),
+              newFolder: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => withNewFolder(d, name))),
+            }}
+          />
+      ) : panelOpen && sideTab === "draw" ? (
           <BuilderPanel
             tabs={sideTabs}
             doc={doc} part={part} layer={layer} option={option} open={slotOpen} setOpen={setSlotOpen}
@@ -1731,7 +1758,6 @@ export function App() {
               duplicate: () => option && addOption(option),
               guide: () => option && setReference(reference?.optionId === option.id ? undefined : { partId: part.id, optionId: option.id }),
               rename: () => option && void renameOption(part, option), clear: () => void clearLayer(), remove: () => option && void deleteOption(part, option),
-              palette: (p, l, id) => (id ? changeColours((d) => withLayerPalette(d, l, id)) : ownPalette(p, l)),
               menu: openCtx,
               toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
               reorder: (fromId, toId) => setDoc((d) => {

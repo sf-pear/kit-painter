@@ -630,3 +630,27 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .withdot { display: inline-flex; align-items: center; gap: 8px; }
 .plusmark { font-size: 16px; line-height: 1; }
 .seeing .menu { width: 220px; }
+
+/* Kit: the kit as a list of its parts. */
+.side.kit { gap: 10px; }
+.kitsum { margin: 0; }
+.kitfolder { display: flex; flex-direction: column; gap: 8px; }
+.kithead { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.kithead.folder { border-top: 1px solid #34343b; color: #fff; font-size: 13px; font-weight: 600; }
+.kithead.folder > svg { flex: none; width: 16px; height: 16px; color: #9a98a1; }
+.kithead .kitname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kithead .bare { flex: none; width: 32px; height: 32px; }
+.kitpart { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px 10px; border: 1px solid #34343b; border-radius: 8px; background: #26262b; }
+.kitpart.on { border-color: #6b7896; }
+.kitpart .kitname { color: #fff; font-size: 13px; font-weight: 600; }
+.kitoptions { display: flex; flex-wrap: wrap; gap: 6px; }
+.kitoption { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.kitoption > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #7fbf8f; }
+.kitoption.todo > i { background: none; box-shadow: inset 0 0 0 1.5px #9a98a1; }
+.kitoptions .chip > svg { width: 14px; height: 14px; }
+.kitlayer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid #34343b; }
+.kitlayername { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: #dcdae0; }
+.kitlayer > .palettepick { position: relative; flex: none; display: inline-flex; align-items: center; max-width: 55%; height: 26px; padding: 0 8px; border: 1px solid #4a4a54; border-radius: 13px; font-size: 12px; color: #dcdae0; }
+.kitlayer > .bare { flex: none; width: 28px; height: 28px; }
+.kitlayer > .bare svg { width: 14px; height: 14px; }
+.kitdots, .kitfollows { flex-basis: 100%; }

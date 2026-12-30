@@ -6,7 +6,7 @@ import { COPY, materialAbout, materialName } from "./copy";
 
 /** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
 export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where the new slot goes, when it was asked for on a folder. */ folder?: string | undefined; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
-  const [own, setOwn] = useState<OwnPart>({ name: "", palette: "own", many: false, canBeEmpty: true, group: folder ?? "" });
+  const [own, setOwn] = useState<OwnPart>({ name: "", palette: (doc.palettes.find((m) => m.id === "own") ?? doc.palettes[0]!).id, many: false, canBeEmpty: true, group: folder ?? "" });
   const name = own.name.trim();
   const taken = doc.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
   const usual = USUAL_PARTS.filter((u) => !doc.parts.some((p) => p.name === u.name));

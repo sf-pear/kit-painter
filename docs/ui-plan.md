@@ -62,6 +62,7 @@ Folders are made, renamed and ordered here. So are palettes: the palette menu at
 **The order**
 
 1. New kit made small, and the Kit tab showing what a kit has, with add, rename and remove for parts, options, folders and layers' palettes. No change to the kit format.
+   **Done, on `main` (2026-12-30):** New kit ticks Face, Hair, Eyes, Nose, Mouth, Eyebrows, Ears (`SIMPLE_PARTS` in `src/kit.ts`) and has only the palettes they use; it opens on Kit. The Kit tab (`src/KitPanel.tsx`) lists folders and parts in Build's order: options with a dot for drawn or not, layers with their palette, shades button and colours. The palette menu left Draw's layer rows. Not built yet: moving a layer out into its own part, and the count of characters (it comes with step 2).
 2. "Player can change" and switches, with Build's Player view and the two counts. Changes the kit format.
 3. Layers that differ per option, and "keeps its colours" with the real colour brush (phase 3, steps 4 and 5 below). Changes the kit format. After this Sabrina can paint what she wants to keep.
 4. Then what makes drawing better, as she finds it while painting: the colour picker, brush feel, the iPad.

@@ -107,7 +107,8 @@ export type Doc = {
 
 type UsualLayer = { name: string; palette: string; back?: true; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blendId?: string };
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
-export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] }[] = [
+export type UsualPart = { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] };
+export const USUAL_PARTS: readonly UsualPart[] = [
   { name: "Body", one: "body", group: "Base", layers: [{ name: "Skin", palette: "skin", warpsWithBuild: true }] },
   { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }] },
   { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
@@ -137,17 +138,33 @@ export const USUAL_PARTS: readonly { name: string; /** One of its options, in wo
   { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", palette: "hair", back: true, warpsWithBuild: true }, { name: "Front", palette: "hair", warpsWithBuild: true }] },
   { name: "Headwear", one: "headwear", group: "Hair", canBeEmpty: true, layers: [{ name: "Colour", palette: "headwear" }] },
 ];
+/**
+ * What a new kit is started from: a face's parts at their simplest, back to front. One layer where that is enough;
+ * the eyes are one part with the white, the iris and the pupil as layers, each with its colours.
+ */
+export const SIMPLE_PARTS: readonly UsualPart[] = [
+  { name: "Ears", one: "ears", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
+  { name: "Face", one: "face shape", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
+  { name: "Eyes", one: "eyes", group: "Face", layers: [{ name: "White", palette: "whites" }, { name: "Iris", palette: "eyes" }, { name: "Pupil", palette: "pupil" }] },
+  { name: "Nose", one: "nose", group: "Face", layers: [{ name: "Shadow", palette: "shadow" }] },
+  { name: "Mouth", one: "mouth", group: "Face", layers: [{ name: "Lips", palette: "lips" }] },
+  { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", palette: "brows" }] },
+  { name: "Hair", one: "hairstyle", group: "Hair", layers: [{ name: "Back", palette: "hair", back: true }, { name: "Front", palette: "hair" }] },
+];
+/** The simple parts in the order they are offered, and the ones ticked to begin with. */
+export const SIMPLE_ORDER = ["Face", "Hair", "Eyes", "Nose", "Mouth", "Eyebrows", "Ears"] as const;
+export const SIMPLE_START: readonly string[] = ["Face", "Hair", "Eyes", "Nose", "Mouth"];
 /** The usual part one is, by its name. */
-const usualPart = (part: Part) => USUAL_PARTS.find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase());
+const usualPart = (part: Part) => [...USUAL_PARTS, ...SIMPLE_PARTS].find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase());
 /** What one option of a part is called: "face shape", "tattoo"; a part of your own, its name. */
 export const oneOf = (part: Part): string => usualPart(part)?.one ?? part.name.trim().toLowerCase();
 
 /** A part of your own: its name and the three things asked about it. */
 export type OwnPart = { name: string; palette: string; many: boolean; canBeEmpty: boolean; group?: string };
 
-/** A new part with one empty option, and where its layers go in the stack: a usual one by name, or one of your own. */
-export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
-  const usual = own ? undefined : USUAL_PARTS.find((u) => u.name === name);
+/** A new part with one empty option, and where its layers go in the stack: a usual one by name (or `as` given), or one of your own. */
+export function newPart(doc: Doc, name: string, own?: OwnPart, as?: UsualPart): Doc {
+  const usual = as ?? (own ? undefined : USUAL_PARTS.find((u) => u.name === name));
   const layers: readonly UsualLayer[] = usual?.layers ?? [{ name: MATERIAL_LAYER[own?.palette ?? "plain"] ?? "Colour", palette: own?.palette ?? "plain" }];
   const drawn = layers.map((l) => ({ ...l, id: crypto.randomUUID() }));
   // The cutout its group has already (or the first cutout in the kit for cross-group layers like Blush/Eyelashes), or the one it brings.
@@ -230,13 +247,18 @@ export const START: Doc = {
   saved: [],
 };
 
-/** A new, empty kit: a canvas of a size, with the usual categories named, stacked in the usual order. */
+/** A new kit: a canvas of a size and the simple parts named, stacked back to front, with only the palettes they use. */
 export function newKit(width: number, height: number, names: readonly string[], name = ""): Doc {
-  let doc: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], folders: [], stack: [], character: { ...START.character, picks: {} } };
-  for (const u of USUAL_PARTS) if (names.includes(u.name)) doc = newPart(doc, u.name);
-  if (!doc.parts.length) doc = newPart(doc, "Face");
-  const first = doc.parts[0]!;
-  return { ...doc, partId: first.id, layerId: first.layers[first.layers.length - 1]!.id };
+  let doc: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], folders: [], stack: [], character: { picks: {} } };
+  for (const u of SIMPLE_PARTS) if (names.includes(u.name)) doc = newPart(doc, u.name, undefined, u);
+  if (!doc.parts.length) doc = newPart(doc, "Face", undefined, SIMPLE_PARTS.find((u) => u.name === "Face"));
+  // The palettes its layers have, and the ones those follow.
+  const used = new Set(doc.parts.flatMap((p) => p.layers.map((l) => l.palette)));
+  for (let grew = true; grew;) { grew = false; for (const m of doc.palettes) if (used.has(m.id) && m.follows && !used.has(m.follows)) { used.add(m.follows); grew = true; } }
+  const first = doc.parts.find((p) => p.name === "Face") ?? doc.parts[0]!;
+  // Chosen in: what all is drawn on, the face, then the rest.
+  const buildOrder = ["Base", "Face", "Hair"].filter((n) => doc.folders.some((f) => f.name === n));
+  return { ...doc, palettes: doc.palettes.filter((m) => used.has(m.id)), buildOrder, partId: first.id, layerId: first.layers[first.layers.length - 1]!.id };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";

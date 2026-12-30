@@ -1,3 +1,4 @@
+import { usualKit } from "./usual-kit.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
@@ -34,7 +35,7 @@ test("the sample kit and a kit file open", () => {
   assert.deepEqual(kit.readKitFile(JSON.stringify(file)).doc.character.colours, file.doc.character.colours);
 });
 test("a new kit and the sample have four colours in every palette that has its own", () => {
-  const doc = kit.newKit(64, 64, ["Face", "Tops", "Makeup", "Accessories"]);
+  const doc = usualKit(kit, 64, 64, ["Face", "Tops", "Makeup", "Accessories"]);
   const own = (d) => d.palettes.filter((m) => m.colours);
   for (const m of own(doc)) assert.equal(m.colours.length, 4, m.id);
   for (const m of doc.palettes) assert.ok(!m.follows || lists.rowsOf(doc, m)?.colours.length === 4, m.id);

@@ -49,7 +49,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
     const id = crypto.randomUUID();
     setDoc((d) => ({
       ...d,
-      parts: d.parts.map((p) => (p.id === part.id ? { ...p, layers: [...p.layers, { id, name: COPY.newLayer(p.layers.length + 1), palette: "plain" }] } : p)),
+      parts: d.parts.map((p) => (p.id === part.id ? { ...p, layers: [...p.layers, { id, name: COPY.newLayer(p.layers.length + 1), palette: (d.palettes.find((m) => m.id === "plain") ?? d.palettes.find((m) => m.id === p.layers.at(-1)?.palette) ?? d.palettes[0]!).id }] } : p)),
       // In front of the part's front-most layer.
       stack: (() => {
         const at = Math.max(...part.layers.map((l) => d.stack.indexOf(l.id)));

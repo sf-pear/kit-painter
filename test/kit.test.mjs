@@ -1,3 +1,4 @@
+import { usualKit } from "./usual-kit.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
@@ -15,8 +16,8 @@ const layerOf = (doc, part, name) => doc.parts.find((p) => p.name === part).laye
 const again = (doc) => kit.readDoc(JSON.parse(JSON.stringify(doc)));
 
 test("a new kit's eyes are cut by the eyelids, in whatever order the parts were added", () => {
-  const made = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
-  let late = kit.newKit(768, 768, ["Face"]);
+  const made = usualKit(kit, 768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
+  let late = usualKit(kit, 768, 768, ["Face"]);
   for (const n of ["Eyelids", "Iris", "Pupil", "Eyeball"]) late = kit.newPart(late, n);
   for (const doc of [made, late]) {
     const opening = layerOf(doc, "Eyelids", "Cutout");
@@ -28,7 +29,7 @@ test("a new kit's eyes are cut by the eyelids, in whatever order the parts were 
   }
 });
 test("a layer whose opening is gone, or no opening any more, is whole", () => {
-  const doc = kit.newKit(768, 768, ["Iris", "Eyelids"]);
+  const doc = usualKit(kit, 768, 768, ["Iris", "Eyelids"]);
   const gone = again({ ...doc, parts: doc.parts.filter((p) => p.name !== "Eyelids") });
   assert.equal(layerOf(gone, "Iris", "Iris").clip, undefined);
   const lids = doc.parts.find((p) => p.name === "Eyelids");
@@ -36,18 +37,18 @@ test("a layer whose opening is gone, or no opening any more, is whole", () => {
   assert.equal(layerOf(painted, "Iris", "Iris").clip, undefined);
 });
 test("a beard follows the hair until it has its own colour", () => {
-  const doc = kit.newKit(768, 768, ["Facial hair", "Hair"]);
+  const doc = usualKit(kit, 768, 768, ["Facial hair", "Hair"]);
   const ramp = (c) => kit.stackOf(doc, { ...doc.character, colours: c }, "#c89068").find((x) => x.id.endsWith(layerOf(doc, "Facial hair", "Hair").id)).ramp;
   const [one, two] = lists.listFor(doc, "hair").colours.map((c) => c.id);
   assert.deepEqual(ramp({ hair: one }), ramp({ hair: two, beard: one }));
   assert.notDeepEqual(ramp({ hair: two }), ramp({ hair: two, beard: one }));
 });
 test("random characters have matching hair, eyebrows and beard", () => {
-  const doc = kit.newKit(768, 768, ["Facial hair", "Eyebrows", "Hair", "Freckles and marks"]);
+  const doc = usualKit(kit, 768, 768, ["Facial hair", "Eyebrows", "Hair", "Freckles and marks"]);
   for (let i = 0; i < 40; i++) { const c = kit.randomCharacter(doc); assert.ok(c.colours.hair); assert.equal(c.colours.brows, undefined); assert.equal(c.colours.beard, undefined); }
 });
 test("a part that fades shows as strongly as the character says, and that is kept", () => {
-  const doc = kit.newKit(768, 768, ["Freckles and marks"]), part = doc.parts[0];
+  const doc = usualKit(kit, 768, 768, ["Freckles and marks"]), part = doc.parts[0];
   const c = kit.wearingOnly({ ...doc.character, fades: { [part.id]: 0.5 } }, part, part.options[0].id);
   const full = kit.stackOf(doc, { ...c, fades: undefined }, "#c89068")[0].opacity;
   assert.equal(kit.stackOf(doc, c, "#c89068")[0].opacity, full * 0.5);
@@ -60,14 +61,14 @@ test("the sample kit is whole: every option has its drawings, every cut its open
   for (const p of file.doc.parts) for (const l of p.layers) if (["Eyeball", "Iris", "Pupil", "Eye shine"].includes(p.name)) assert.ok(kit.openingOf(file.doc, l));
 });
 test("file names find the eye's parts, whatever they are called", () => {
-  const now = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
+  const now = usualKit(kit, 768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
   const files = ["iris_blue.png", "pupil_slit.png", "sclera_red.png", "lid_hooded_mask.png", "lid_hooded_lids.png"];
   assert.deepEqual(names.guessAll(now, files).map((g) => g.part), ["Iris", "Pupil", "Eyeball", "Eyelids", "Eyelids"]);
   assert.equal(names.guessAll(now, files)[3].layer, "Cutout");
 });
 
 test("a kit of another format is refused, and what this one doesn't know is kept", () => {
-  const doc = kit.newKit(768, 768, ["Face"]), file = (more) => JSON.stringify({ kit: kit.FORMAT, doc, pictures: {}, ...more });
+  const doc = usualKit(kit, 768, 768, ["Face"]), file = (more) => JSON.stringify({ kit: kit.FORMAT, doc, pictures: {}, ...more });
   for (const format of [kit.FORMAT + 1, kit.FORMAT - 1, undefined]) assert.equal(kit.readKitFile(file({ doc: { ...doc, format } })), "other");
   assert.equal(kit.readKitFile("{}"), undefined);
   assert.equal(kit.readDoc({ ...doc, format: kit.FORMAT + 1 }), undefined);
@@ -76,7 +77,7 @@ test("a kit of another format is refused, and what this one doesn't know is kept
 });
 
 test("a layer that keeps its colours has no colour choice or material, and goes back as it was", () => {
-  const doc = kit.newKit(64, 64, ["Face", "Tops"]), top = doc.parts[1].layers[0];
+  const doc = usualKit(kit, 64, 64, ["Face", "Tops"]), top = doc.parts[1].layers[0];
   const kept = kit.withKeep(doc, { [top.id]: true }), l = kept.parts[1].layers[0];
   assert.equal(lists.axisOf(kept, l), undefined);
   assert.ok(!lists.axesOf(kept).includes(top.id));
@@ -89,7 +90,7 @@ test("a layer that keeps its colours has no colour choice or material, and goes 
 });
 
 test("a kept layer sits with one of the kit's blends, which is tuned for all its layers", () => {
-  const doc = kit.withKeep(kit.newKit(64, 64, ["Tops"]), {}), top = doc.parts[0].layers[0];
+  const doc = kit.withKeep(usualKit(kit, 64, 64, ["Tops"]), {}), top = doc.parts[0].layers[0];
   const with_ = (blendId, blends = doc.blends) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, blends, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, blendId }] }] })));
   const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
   assert.deepEqual(doc.blends.map((b) => b.name), ["Tattoo"]);
@@ -109,7 +110,7 @@ test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and
   assert.equal(kit.clampBuild(-50), -12);
   assert.equal(kit.clampBuild(40), 18);
   assert.equal(kit.clampBuild(7), 7);
-  const doc = kit.newKit(768, 768, ["Eyelids", "Eyelashes", "Eye makeup"]);
+  const doc = usualKit(kit, 768, 768, ["Eyelids", "Eyelashes", "Eye makeup"]);
   const opening = layerOf(doc, "Eyelids", "Cutout");
   assert.equal(layerOf(doc, "Eyelashes", "Lashes").snap, opening.id);
   assert.equal(layerOf(doc, "Eye makeup", "Makeup").exclude, opening.id);
@@ -120,10 +121,24 @@ test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and
 });
 
 test("Build lists folders in its own order: kept ones first until one is moved", () => {
-  const doc = kit.newKit(768, 768, ["Body", "Face", "Nose", "Hair"]);
+  const doc = usualKit(kit, 768, 768, ["Body", "Face", "Nose", "Hair"]);
   assert.equal(kit.buildOrderOf(doc)[0], "Base");
   const moved = kit.movedInBuild(doc, "Hair", -1);
   assert.deepEqual(moved.folders, doc.folders);
   assert.equal(kit.buildOrderOf(moved).indexOf("Hair"), kit.buildOrderOf(doc).indexOf("Hair") - 1);
   assert.ok(kit.buildOrderOf(kit.renamedFolder(moved, "Hair", "Hairdo")).includes("Hairdo"));
+});
+
+test("a new kit has the simple parts ticked, and only the palettes they use", () => {
+  const doc = kit.newKit(768, 768, ["Face", "Hair", "Eyes", "Nose", "Mouth"]);
+  assert.deepEqual(doc.parts.map((p) => p.name), ["Face", "Eyes", "Nose", "Mouth", "Hair"]);
+  assert.deepEqual(doc.parts.find((p) => p.name === "Eyes").layers.map((l) => l.name), ["White", "Iris", "Pupil"]);
+  assert.deepEqual(doc.palettes.map((m) => m.id).sort(), ["eyes", "hair", "lips", "pupil", "shadow", "skin", "whites"]);
+  assert.ok(!doc.parts.some((p) => p.canBeEmpty));
+  assert.deepEqual(kit.buildOrderOf(doc), ["Base", "Face", "Hair"]);
+  assert.ok(again(doc));
+  // Hair alone: nothing needs a skin.
+  const hair = kit.newKit(768, 768, ["Hair"]);
+  assert.deepEqual(hair.palettes.map((m) => m.id), ["hair"]);
+  assert.ok(kit.stackOf(hair, hair.character, kit.skinOf(hair, hair.character)).length >= 0);
 });

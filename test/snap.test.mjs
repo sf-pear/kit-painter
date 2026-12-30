@@ -1,3 +1,4 @@
+import { usualKit } from "./usual-kit.mjs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
@@ -68,7 +69,7 @@ test("one half without an opening stays as painted, and nothing crosses the midd
 });
 
 test("lashes say which eye shape they were drawn on; without that, the first", () => {
-  let doc = kit.newKit(768, 768, ["Eyelids", "Eyelashes", "Eye makeup"]);
+  let doc = usualKit(kit, 768, 768, ["Eyelids", "Eyelashes", "Eye makeup"]);
   const part = (d, name) => d.parts.find((p) => p.name === name), lids = part(doc, "Eyelids"), first = lids.options[0].id, cutout = lids.layers.find((l) => l.mask).id;
   doc = { ...doc, parts: doc.parts.map((p) => (p === lids ? { ...p, options: [...p.options, { id: "sleepy", name: "Sleepy" }] } : p)) };
   const lash = part(doc, "Eyelashes").options[0], layer = part(doc, "Eyelashes").layers[0];

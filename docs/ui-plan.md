@@ -1,0 +1,221 @@
+# The UI plan
+
+Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the app's interface better, in the order to build it. It takes in what was said in the other Kit Painter chats that day, so those chats are not needed once this is agreed. Nothing here is built. This file and `docs/materials-window-plan.md` are new and not committed.
+
+## What this is for
+
+The app can now do nearly everything needed to build characters. What is wrong is how it is put together on screen:
+
+- Things look and behave differently from place to place, because each screen styles its own buttons, rows and sliders.
+- Parts of the screen have no name, or a name that doesn't fit.
+- The Materials window is confusing.
+- The iPad still has rough spots.
+
+Not a redesign. Keep what the app has and what is liked, and tune it:
+
+- Liked, and stays: the big preview of what is being drawn, in grey and in the real colours; the drawing showing on every test character at once; one menu at the top to get to any slot in one tap; folders with a pin.
+- Rules that hold all through: short plain words; rules that make sense, nothing special-cased in code; no old kits; art is never drawn by code; show it in the running app before going on.
+
+## What the code is like today (measured, 2026-12-30)
+
+- `src/App.tsx` is one function of 1,860 lines. Draw's left panel, the canvas, the right panel, Build and the top bar are all inside it.
+- `src/styles.css` is 595 lines with 166 class names, 54 different colours and 10 text sizes, all written by hand, none named.
+- 161 buttons across 27 screen files. The icon button is given three different sizes in three places.
+- 51 controls are 20 to 39 px high. A finger needs about 44.
+- 82 things explain themselves only by a tooltip, which a finger or a Pencil never sees.
+- Three places use the browser's own drag, which does not work by touch.
+- There is no folder of shared parts.
+
+## Whose parts: Pixel Forge's (decided 2026-12-30)
+
+Pixel Forge already has a set of shared parts in `src/components/ui/`, about 45 of them: button, tool button, toggle, toggle group, slider, select, switch, checkbox, input, window, dialog, confirm dialog, popover, context menu, dropdown menu, collapsible, tooltip, picture tile, swatch, colour picker, link list. It has one place that says how a press feels on touch (`press.ts`), with a test that fails if a screen makes its own. It is built on Tailwind and Radix.
+
+Sabrina: "we should absolutely borrow code from Pixel Forge", its icons and fonts too. In her words, it is a base, it doesn't need to match completely yet, and the point is not to rewrite code that exists, not to merge the two apps.
+
+So:
+- The parts Kit Painter needs are copied into `src/ui/`, with Tailwind and Radix, the same icons and the same fonts.
+- What Pixel Forge doesn't have is built here in the same style: this is a different editor, with its own things (shade boxes, the ramp, panels, the History list).
+- Kit Painter keeps its own look where it wants one. Nothing is done only to make a later merge easier.
+
+Not checked yet: how much of Pixel Forge's parts depend on things only Pixel Forge has. The first task of phase 1 is to find that out.
+
+## The order
+
+Each phase ends with something to look at in the running app, on the computer and on the iPad. Each numbered step is one commit, with `npm test` and `tsc --noEmit` clean. Nothing is pushed unless asked.
+
+### Phase 1. Parts
+
+1. **Bring the parts in.** Tailwind and Radix set up; Pixel Forge's parts copied to `src/ui/`; the colours, text sizes and control heights named once (about a dozen colours and four text sizes in place of 54 and 10). The app's own look is kept where it differs on purpose (dark, the purple-grey canvas).
+2. **A Components page**, at an address only used while developing: every part, in every state, at mouse size and at finger size. This is where a part is judged and changed.
+3. **Touch rules live in the parts**, not in screens:
+   - 44 px to press on a touch screen, whatever it looks like; the same part can be smaller with a mouse.
+   - A pressed look on everything pressable; nothing that only shows on hover.
+   - Anything dragged uses pointer events and works with a finger and the Pencil; no browser drag.
+   - A word or a long-press label for every icon, since tooltips don't show on touch.
+4. **The parts the app needs that Pixel Forge doesn't have**: Panel (title, fold, menu), slider row (label, slider, number), list row (eye, picture, name, actions), folder row, shade box, History list, pill switch, window with a heading and a Save / Cancel footer.
+
+Look at: the Components page. Sabrina says yes to the parts before any screen uses them.
+
+### Phase 2. Screens moved onto the parts
+
+No change to what anything does. One screen per commit, a before and after picture for each.
+
+1. `App.tsx` taken apart into files: top bar, Draw's left panel (tools, colour, shade, brush, preview), the canvas and its bars, Draw's right panel, the test characters, Build. The pieces that paint and show stay together; only the screens come out.
+2. The small windows first (ask, new kit, new slot, canvas size, slot settings, layer order, import), then Build, then Draw's panels.
+3. `styles.css` shrinks as screens move; a class nobody uses is deleted in the same commit.
+4. A check that fails when a screen makes its own button, slider or pressed look.
+
+Look at: every screen, side by side with before. It should look tidier and otherwise the same.
+
+### Phase 3. Palettes, and layers inside an item
+
+Agreed with Sabrina on 2026-12-30, thinking from an empty kit and not from the sample kit. This replaces "materials" and "colour lists" as two things, and it replaces the Materials window as a phase of its own.
+
+**The model**
+
+- **A palette** has a name and is a grid. The rows are the colours a character can have. The columns are the shades you paint with. The app fills each row's shades from its colour; they can be tuned for all rows or for one. Names are the kit's own (Skin, Hair, Iris in the starter; Metal, Paint, Glass in another). Nothing in the app knows the word "skin".
+- **Every layer has one setting: its palette.** Or "None, keeps its colours": painted or imported in real colour, no shades, and the brush gets a real colour picker only there.
+- **Two switches on a palette:**
+  - "One colour for the whole character": on for Skin (every layer using it changes together), off for Fabric (the coat and the hat each pick a row).
+  - "Follows another palette" (the lock): its own shades, but its row moves with the other's. Lips follows Skin; Eyebrows and Beard follow Hair. This is the lock in Build, and it is all that is left of "Coloured by".
+- **An eye is three palettes**: Eye white, Iris, Pupil. "Eye colour" is not a special thing.
+- **Layers inside an item.** A slot gives the layers every option starts with; an option can add its own (a coat's Buttons that keep their colour, over Cloth in Fabric). This is what makes mixing grey and real colour possible, and it is what the Layers panel in Draw shows.
+- **Folders arrange, palettes colour.** They disagree in real kits (eyelids are in Eyes and take Skin). A new slot starts on the palette most of its folder uses.
+
+**Where it shows**
+
+- Draw, on each layer: its palette, as a small menu.
+- Build: under each slot, a row of dots per palette it uses, named after the palette. A palette shared by many slots shows once, at the top of the folder where most of them are (built on the branch `draw-build-tabs`).
+- The Palettes window: the grid. Its shade editing (the strip, the dragged boxes, the spheres, the close-up, the draft with History, Save and Cancel, the sizes) is as `docs/materials-window-plan.md` says; where that file says "material", read "palette". It also lists what uses each palette.
+
+**From an empty kit**
+
+New kit, then "+ New" slot "Face". It asks which palette; there are none, so you make one and add two or three colours, and the shades start as a default five. Paint in grey. "+ New" Nose: the same palette, from the list. "+ New" Mouth: a new palette that follows the first.
+
+**The order to build it**
+
+1. The data: palettes in place of materials and colour lists, the palette set on the layer, kit format 9, the sample kit made again. **Done on `draw-build-tabs` (2026-12-30), not committed:** the starter is renamed Sample (`public/kits/sample.kit.json`, `scripts/make-sample.mjs`), and a kit of another format kept in the browser is taken away on opening. Nothing looks different yet; the test of the default ramps still passes.
+2. The palette shown and chosen on each layer in Draw; Build's rows named after palettes; the locks become "follows". **Done on `draw-build-tabs` (2026-12-30), not committed:** in Draw every layer row ends with its palette's name, which is a menu of the kit's palettes and "New palette…" (a layer that keeps its colours says so; an opening has none). In Build a colour row is titled with its palette's name, and a slot whose palette is picked in another folder says "Skin, in Base". The Materials window is titled Palettes and has, under the palette's menu, "Colours" (Its own, Follows another, None) and "One colour for the whole character"; both keep every character's colour where they can (`withColoursFrom`, `withEach` in `src/lists.ts`). The window had saved nothing since step 1 and saves again. The palettes' names in `src/copy.ts` are now Skin, Hair, Iris and so on.
+3. The Palettes window, in the steps of the Materials window plan (value along the strip, the draft, the strip and boxes, add and remove a shade, spheres and close-up, the rest).
+4. "None, keeps its colours" with the real colour brush.
+5. Layers inside an item: add, name, order and remove on an option; the Layers panel shows them.
+6. "+ New" asks for the palette, so a kit can be made from nothing.
+
+Look at: after 2, Build and the layer rows; after 3, the window wide and on the iPad; after 5, a coat with buttons.
+
+**Still open:** the word (Palette, or keep Material) and whether a new slot with two layers asks for a palette per layer.
+
+**Tried on the branch `draw-build-tabs` on 2026-12-30, uncommitted:** Draw and Build as tabs on the right; Character / Item and Colour / Grey under the canvas with the colour the drawn thing is shown in and "+ New"; Shade always grey; colours inside their folders in Build; Eyebrows and Beard as rows with a lock; folders that fold with the arrow on the left.
+
+### Phase 4. Names
+
+Things get one name each, used on screen, in menus, in the plan and in the code.
+
+| What it is | Today | Proposed |
+|---|---|---|
+| Face, Nose, Eyelids, Hair | "Slot" in some places, nothing in others | **Slot** everywhere |
+| Soft oval, Angular, Soft round | no word; "New face shape" | **Option** as the general word; each slot keeps its own ("face shape", "hairstyle") on its buttons |
+| Skin, Front, Back, Cutout | Layer | **Layer** |
+| Base, Eyes, Makeup, Outfit | Folder | **Folder** |
+| The menu and tiles at the top right | no name | the **Slot** panel: pick the slot, pick or add an option |
+| The long list under it, titled "Slots" | "Slots" | split in two (phase 5): **Layers** and **Character** |
+| Tools, Colour, Shade, Brush, the big preview | headings only | each a panel with its name: **Tools**, **Colour**, **Shade**, **Brush**, **Preview** |
+| The row of people under the canvas | "Test characters" | **Test characters** |
+
+The code says `part` where the screen says slot. It is renamed to `slot` in this phase, so code and screen agree.
+
+These are proposals: the words are Sabrina's to choose. The phase is small once they are chosen.
+
+### Phase 5. Dressing and drawing: Slot, Layers, Character
+
+The problem, in Sabrina's words (2026-12-30): setting up a character before drawing is "quite convoluted". She rolls Random, sees one she likes and clicks it. To change the eye colour, the colour is on the left above Shade while the iris she is choosing is on the right. To change the hair she has to go to the Hair slot, and then "it erases my character": only the hair shows, and she has to click the character again. Then she has to find Eyelashes again, makes a new one, duplicates it, "and then my character is gone again".
+
+Two jobs are tangled: **dressing** the character (which option, which colour) and **drawing** one thing. Three rules untangle them:
+
+1. **Dressing never changes what is being drawn, and never hides anything.** Changing the hair is done from the Character panel, while Eyelashes stays the thing being drawn.
+2. **Nothing is hidden unless you hide it.** Going to another slot, picking a test character, adding or duplicating an option: none of these change what shows. "Show only" is a button you press, and press again to undo. This replaces Whole character / Just this.
+3. **A colour is chosen where the thing is chosen.** The colours of a slot sit with its options. The left side keeps only what you paint with.
+
+The panels on the right:
+
+- **Slot**: the menu grouped by folder (one tap to any slot, kept as it is), the options as tiles, a tile to add one, and under the tiles **the slot's colours**: the dots of its list, one tap to put a colour on the character, with the pencil to edit one and the plus to add. A slot with two colours (Mouth: lips and lipstick) has two rows.
+- **Layers**: only the layers of what is being drawn, each with an eye. This is also where layers inside a drawing will go when they are built.
+- **Character**: everything the character is wearing, by folder. Each row has an eye, the option worn and its colour dot. Tapping the option opens the slot's tiles right there to swap it; tapping the dot opens its colours. Nothing else changes. A pencil on the row makes that slot the one being drawn. This is the builder in small. A pin on a folder keeps it showing through "Show only".
+
+The left side:
+
+- **Shade** stays: the greys you paint with, shown in the colour the character is wearing, with the slim ramp.
+- **Colour** leaves the left. In its place, beside the Shade title, one small dot says which colour the shades are shown in; tapping it jumps to the colours in the Slot panel.
+- You always paint in grey; the colour is only how it is shown. A layer that keeps its own colours can't be painted on (eraser and lasso only), and the Shade panel says so, as now.
+
+Also:
+- The eyes are the only state for showing. A slot wearing nothing has no eye and says None.
+- A slot can say what shows with it under "Show only" ("for eye makeup: the eyes and the body"), kept with the slot.
+- Rows are 44 px and dragged by the row itself, with a long press on touch.
+- To check when building: what tapping a colour dot does today. Sabrina expected it to change the colour on the character and it did not without the edit button.
+
+**Decided by Sabrina (2026-12-30), and tried in the app on the branch `draw-build-tabs`:**
+
+- **Draw and Build are two tabs at the top of the right side**, not a switch at the top of the app. Draw is the thing being drawn (its options and the slots list). Build is the character: its colours and what it wears. The canvas, the tools and the test characters stay put under both, so dressing in Build never changes what is drawn. For now this is the Character panel; rows with a colour dot are a later refinement.
+- **The Colour beside Shade stays, and is only for drawing.** It sets which colour the shades and the drawing are shown in. It does not change what the character wears; the character's colours are in Build. A "Put on character" button appears when the two differ.
+- **Nothing hides by itself** is built on the branch: going to a slot, adding one or deleting one leaves the view alone. Whole character / Just this are still there as the switch.
+
+So the two bullets above that say Colour leaves the left, and that the slot's colours sit under its tiles, are replaced by this.
+
+What is left of this phase still needs a look in the running app before it is built further. The earlier design notes are in the appendix.
+
+### Phase 6. Panels
+
+Like Photoshop's, but no floating windows.
+
+1. Every block in Draw is a Panel: a title, an arrow to fold it, and its own menu.
+2. Three places a panel can be: the left column, the right column, the strip under the canvas. A panel is dragged by its title to another place or another spot in the column. How it is laid out is remembered in the browser, with "Reset layout" in the top bar's menu.
+3. The columns and the bottom strip are resized by dragging their edge (asked for on the iPad).
+4. Preview is a panel like the others and can be made as big as wanted. It keeps showing the drawing in grey and in its real colours.
+5. Held upright, the iPad gets the canvas on top and the panels in two columns under it, so the canvas is no longer tiny.
+
+Look at: the starting layout, which should be close to today's, and moving things about on the iPad.
+
+### Phase 7. The iPad, end to end
+
+Much of this is done by phases 1, 2 and 6. What is left is tried on the real iPad with the Pencil, one fix per commit:
+
+- The brush ring doesn't show while the Pencil hovers. Cause not known; needs the model of iPad and Pencil.
+- Pinch zoom and moving the canvas, after the first fix: still to be judged.
+- Choosing a colour: replaced in phase 1 by Pixel Forge's picker; judged here.
+- Anything that still needs a mouse: right-click menus get a "..." button; hover labels get a long press.
+- Every screen held upright and on its side.
+
+### Phase 8. One History
+
+Undo, redo and the History list work the same everywhere. Today drawing has a History, colours and materials go through a second path, and layer settings and blends are not undo steps at all. Every change to the kit becomes a step with a plain name, in one list, with one button for it. A window with Save and Cancel (Materials) has its own list while open and gives one step when saved.
+
+### Phase 9. Clean up
+
+- Classes, files and copy that nothing uses any more are deleted (`scripts/starter/`, the old prototype, the old source layers folder, leftovers in `styles.css`).
+- `docs/plan.md` is brought up to date: the parts, the panels, the names, the Materials window.
+- A short page for whoever builds next: where the parts are, the rule that screens use them, how to add one.
+
+## Not in this plan
+
+Functions, not interface. They keep their place in `docs/plan.md`:
+
+- Layers inside a drawing ("quite necessary"). The Layers panel in phase 5 is made so they fit.
+- How the brushes feel under the Pencil.
+- Starter pictures to repaint (hair cuts, lip highlights).
+- Exports that don't yet match the app (lashes carried between eye shapes, the makeup cutout).
+- Kit Painter inside Pixel Forge, and shared packages. Borrowing its parts makes both easier, and decides neither.
+
+## What Sabrina has to answer
+
+1. Order: is it right that the right side (phase 5) comes before movable panels (phase 6)? It is the part that gets in the way of building characters every day.
+2. Names: is the table in phase 4 right? Above all "Slot" and "Option", and "Layers" and "Character" for the two halves of the list.
+3. Still open from the Materials window: does the drag feel right, and can the row of whole characters go?
+
+## Appendix: where this came from
+
+- `docs/materials-window-plan.md`: the Materials window in full, with its sizes and the kit format.
+- The Draw screen design chat, 2026-12-30: the showing rules and 44 px rows in phase 5 are its; its direction D (draw one thing, the list only in Build) was turned down: "it's way easier how it is right now. You see everything in one drop down."
+- `local/feedback.md`: the iPad list in phase 7, resizing the sidebars, what shows per slot, the colour picker, layers inside a drawing.
+- This plan's chat, 2026-12-30: components before the Materials window; the right side in two; borrow Pixel Forge's parts, icons and fonts; dressing kept apart from drawing, colours beside the options; panels that can be moved; "tune what we have, not a crazy overhaul".
+- On `main` when this was written: f168918, "iPad: the Pencil drags sliders instead of writing, a smoother pinch, and a closer Close up". `docs/plan.md` has lines from another chat that are not committed yet.

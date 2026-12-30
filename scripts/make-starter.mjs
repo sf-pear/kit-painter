@@ -622,9 +622,10 @@ put("eyemakeup-smoky", "eyemakeup-makeup", makeSoftMaskPng([
 const lashesPart = {
   id: "lashes", name: "Eyelashes", group: "Eyes", canBeEmpty: true,
   layers: [{ id: "lashes-lashes", name: "Lashes", material: "plain", snap: "lids-opening" }],
-  options: [{ id: "lashes-dramatic", name: "Dramatic" }],
+  // The painting sits along the Sleepy eye's top edge, 4 px lower than its file has it: carried from there to the other shapes.
+  options: [{ id: "lashes-dramatic", name: "Dramatic", drawnOn: "eyes-sleepy" }],
 };
-put("lashes-dramatic", "lashes-lashes", encodeCanvas(placeEyePairRgba(filePath("lashes_dramatic"), { mirror: true })));
+put("lashes-dramatic", "lashes-lashes", encodeCanvas(placeEyePairRgba(filePath("lashes_dramatic"), { mirror: true, dy: 4 * (512 / EYE_SIZE) })));
 
 // Eyebrows (median-calibrated levels to target 108)
 const browsPart = {

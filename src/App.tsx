@@ -48,6 +48,7 @@ import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, ju
 import { SKIN, WITH_HAIR, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, newColourName, steppedBack, withColours, withCopy, withLock, withPicked, withoutColour } from "./lists";
 import { download } from "./download";
 import { Materials, lineupOf } from "./Materials";
+import { keepPencilDragging } from "./pencil";
 import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LockIcon, UnlockIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
@@ -64,6 +65,7 @@ const LOW_ROOM = 0.8;
 const PALM_PX = 100;
 type Mode = "draw" | "build";
 const NO_ZOOM = { z: 1, x: 0, y: 0 };
+const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
 /** Quick-Mask tint ramp (soft purple) shown over the character while editing a Cutout mask. */
 const MASK_TINT = Uint8Array.from({ length: 256 * 4 }, (_, i) => [148, 118, 224, 255][i & 3]!);
@@ -82,6 +84,8 @@ const strengthOf = (use: Use) => (use === "dodge" || use === "burn" ? "retouch" 
 const toPaint = (use: Use): Use => (use === "lasso" || use === "move" ? use : "paint");
 /** The smallest circle shown round the pointer, in screen pixels. */
 const SMALLEST_RING = 5;
+/** How near Close up goes: something tiny keeps a little of the face round it. */
+const CLOSEST = 4;
 /** How long one frame may spend on a stroke (liquify with a big brush): the rest waits for the next. */
 const WORK_MS = 6;
 const START_TOOL: Tool = { use: "paint", tip: "ink", size: TIPS.ink.size, soft: softOfTip("ink"), strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
@@ -423,7 +427,7 @@ export function App() {
   const closeView = useMemo(() => {
     if (!closeUp || !ready) return WHOLE;
     const v = viewOf(doc, (p) => p.id === doc.partId);
-    return clampView({ ...v, z: Math.max(1, v.z * 0.55) });
+    return clampView({ ...v, z: Math.max(1, Math.min(CLOSEST, v.z * 0.85)) });
     // `edits` stands for the pictures' own pixels.
   }, [closeUp, ready, viewOf, doc.parts, doc.partId, edits]);
   now.current.closeView = closeView;
@@ -685,23 +689,33 @@ export function App() {
   const [zoom, setZoom] = useState(NO_ZOOM);
   const stage = useRef<HTMLDivElement>(null);
   const kept = (v: { z: number; x: number; y: number }) => {
-    const z = Math.min(MAX_ZOOM, Math.max(1, v.z));
-    if (z === 1) return NO_ZOOM;
+    const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.z));
     const across = ((main.current?.offsetWidth ?? 0) * z) / 2, down = ((main.current?.offsetHeight ?? 0) * z) / 2;
     return { z, x: Math.min(across, Math.max(-across, v.x)), y: Math.min(down, Math.max(-down, v.y)) };
   };
+  const sheet = useRef<HTMLDivElement>(null);
+  /** Where the view is while fingers move it: put straight on the sheet, and the rest of the screen hears of it when they stop. */
+  const gliding = useRef<{ z: number; x: number; y: number } | null>(null);
+  const zoomNow = useRef(zoom);
+  zoomNow.current = zoom;
+  const glide = (to: (v: { z: number; x: number; y: number }) => { z: number; x: number; y: number }) => {
+    const v = (gliding.current = kept(to(gliding.current ?? zoomNow.current)));
+    if (sheet.current) sheet.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
+  };
+  const land = () => { const v = gliding.current; gliding.current = null; if (v) setZoom(v); };
+  useEffect(() => keepPencilDragging(), []);
   /** Zooms by a factor, the point at (mx, my) on screen staying where it is. */
   const zoomAt = useCallback((mx: number, my: number, factor: number) => {
     const r = stage.current?.getBoundingClientRect();
     if (!r) return;
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     setZoom((v) => {
-      const z = Math.min(MAX_ZOOM, Math.max(1, v.z * factor)), k = z / v.z;
+      const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.z * factor)), k = z / v.z;
       return kept({ z, x: v.x + (mx - cx - v.x) * (1 - k), y: v.y + (my - cy - v.y) * (1 - k) });
     });
   }, []);
   /** Zooms to an amount, what is in the middle of the view staying there. */
-  const zoomTo = (z: number) => setZoom((v) => kept({ z, x: (v.x * Math.min(MAX_ZOOM, Math.max(1, z))) / v.z, y: (v.y * Math.min(MAX_ZOOM, Math.max(1, z))) / v.z }));
+  const zoomTo = (z: number) => setZoom((v) => kept({ z, x: (v.x * z) / v.z, y: (v.y * z) / v.z }));
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
@@ -767,6 +781,7 @@ export function App() {
     if (!touches.current.size) return;
     touches.current.clear();
     pinch.current = pan.current = null;
+    land();
     dropStroke();
   };
   const stageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -796,7 +811,7 @@ export function App() {
     if (p?.pointer === e.pointerId) {
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       pan.current = { ...p, x: e.clientX, y: e.clientY };
-      setZoom((v) => kept({ ...v, x: v.x + dx, y: v.y + dy }));
+      glide((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
       return;
     }
     if (!touches.current.has(e.pointerId)) return;
@@ -806,16 +821,17 @@ export function App() {
     if (!g || touches.current.size < 2) return;
     e.stopPropagation();
     const m = measure();
-    zoomAt(m.cx, m.cy, m.d / g.d);
-    setZoom((v) => kept({ ...v, x: v.x + m.cx - g.cx, y: v.y + m.cy - g.cy }));
+    const r = stage.current!.getBoundingClientRect(), mx = g.cx - r.left - r.width / 2, my = g.cy - r.top - r.height / 2;
+    // What was between the fingers stays between them.
+    glide((v) => { const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (v.z * m.d) / g.d)), k = z / v.z; return { z, x: v.x + (mx - v.x) * (1 - k) + m.cx - g.cx, y: v.y + (my - v.y) * (1 - k) + m.cy - g.cy }; });
     pinch.current = m;
   };
   const stageUp = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (pan.current?.pointer === e.pointerId) pan.current = null;
+    if (pan.current?.pointer === e.pointerId) { pan.current = null; land(); }
     // iPadOS cancels a touch it has worked out to be a palm.
     if (e.type === "pointercancel" && touches.current.has(e.pointerId)) dropTouches();
     touches.current.delete(e.pointerId);
-    if (touches.current.size < 2) pinch.current = null;
+    if (touches.current.size < 2 && pinch.current) { pinch.current = null; land(); }
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -861,7 +877,7 @@ export function App() {
   // ----- the brush's outline: a circle where the pointer is, as big as what it paints (and its mirror image) -----
   const rings = useRef<(HTMLDivElement | null)[]>([]);
   /** Where the pointer is on the screen, and how hard a pen presses there; nothing when it is off the canvas. */
-  const ringAt = useRef<{ clientX: number; clientY: number; p?: number | undefined } | null>(null);
+  const ringAt = useRef<{ clientX: number; clientY: number; p?: number | undefined; pen: boolean } | null>(null);
   const showRing = () => {
     const spot = ringAt.current, el = main.current, st = stage.current, on = !!spot && !!el && !!st && mode === "draw" && !!target && !lasso && !moving && tool.use !== "dropper";
     let across = 0;
@@ -871,6 +887,8 @@ export function App() {
       const rawY = ((spot.clientY - box.top) / box.height) * painting.h;
       const d = tool.use === "paint" ? widthOf(tool.tip, tool.size, tool.soft, spot.p) : Math.max(1, tool.size * (0.15 + 0.85 * (spot.p ?? 1)));
       across = (d / painting.w) * box.width;
+      // A pen has no crosshair to fall back on.
+      if (spot.pen) across = Math.max(SMALLEST_RING, across);
       rings.current.forEach((ring, i) => {
         if (!ring) return;
         const px = i ? 2 * mirrorAt * painting.w - rawX : rawX;
@@ -888,7 +906,7 @@ export function App() {
   /** A finger only has an outline while it paints; a mouse, and a pen that can hover, always do. */
   const followRing = (e: ReactPointerEvent) => {
     const painting = drawing.current?.pointer === e.pointerId;
-    ringAt.current = e.type === "pointerleave" || (e.pointerType === "touch" && !painting) ? null : { clientX: e.clientX, clientY: e.clientY, p: painting && e.pointerType === "pen" ? e.pressure : undefined };
+    ringAt.current = e.type === "pointerleave" || (e.pointerType === "touch" && !painting) ? null : { clientX: e.clientX, clientY: e.clientY, p: painting && e.pointerType === "pen" ? e.pressure : undefined, pen: e.pointerType === "pen" };
     showRing();
   };
   useEffect(showRing);
@@ -1527,7 +1545,7 @@ export function App() {
 
       <main className="middle">
         <div className={`stage${mode === "draw" && comparing ? " away" : ""}`} ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
-          <div className="sheet" style={{ ...(mode === "draw" && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
+          <div className="sheet" ref={sheet} style={{ ...(mode === "draw" && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
           {mode === "draw" && trace?.visible && trace.placement === "behind" && <TraceStageImage trace={trace} width={W} height={H} />}
           <canvas
             ref={main}
@@ -1600,11 +1618,11 @@ export function App() {
           {mode === "draw" && <button className="square onstage" title={COPY.randomAround(part.name)} aria-label={COPY.randomAround(part.name)} onClick={() => setDoc({ ...doc, character: around(doc, part) })}><DiceIcon /></button>}
           <div className="zoombar onstage">
             <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
-            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= 1} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
-            <input type="range" aria-label={COPY.zoom} min={100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
+            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
+            <input type="range" aria-label={COPY.zoom} min={MIN_ZOOM * 100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
             <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>
             <span className="num">{Math.round(zoom.z * 100)}%</span>
-            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
+            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
           </div>
           {mode === "draw" && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <button className="small" onClick={() => setTraceMove(false)}>{COPY.done}</button></div>}
           {mode === "draw" && lasso && loop && !looping.current && (

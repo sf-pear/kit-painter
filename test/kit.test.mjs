@@ -37,14 +37,14 @@ test("a layer whose opening is gone, or no opening any more, is whole", () => {
 });
 test("a beard follows the hair until it has its own colour", () => {
   const doc = kit.newKit(768, 768, ["Facial hair", "Hair"]);
-  const ramp = (c) => kit.stackOf(doc, { ...doc.character, ...c }, "#c89068").find((x) => x.id.endsWith(layerOf(doc, "Facial hair", "Hair").id)).ramp;
+  const ramp = (c) => kit.stackOf(doc, { ...doc.character, colours: c }, "#c89068").find((x) => x.id.endsWith(layerOf(doc, "Facial hair", "Hair").id)).ramp;
   const [one, two] = lists.listFor(doc, "hair").colours.map((c) => c.id);
   assert.deepEqual(ramp({ hair: one }), ramp({ hair: two, beard: one }));
   assert.notDeepEqual(ramp({ hair: two }), ramp({ hair: two, beard: one }));
 });
 test("random characters have matching hair, eyebrows and beard", () => {
   const doc = kit.newKit(768, 768, ["Facial hair", "Eyebrows", "Hair", "Freckles and marks"]);
-  for (let i = 0; i < 40; i++) { const c = kit.randomCharacter(doc); assert.equal(c.brows, undefined); assert.equal(c.beard, undefined); }
+  for (let i = 0; i < 40; i++) { const c = kit.randomCharacter(doc); assert.ok(c.colours.hair); assert.equal(c.colours.brows, undefined); assert.equal(c.colours.beard, undefined); }
 });
 test("a part that fades shows as strongly as the character says, and that is kept", () => {
   const doc = kit.newKit(768, 768, ["Freckles and marks"]), part = doc.parts[0];
@@ -53,8 +53,8 @@ test("a part that fades shows as strongly as the character says, and that is kep
   assert.equal(kit.stackOf(doc, c, "#c89068")[0].opacity, full * 0.5);
   assert.deepEqual(again({ ...doc, character: c }).character.fades, { [part.id]: 0.5 });
 });
-test("the starter kit is whole: every option has its drawings, every cut its opening", () => {
-  const file = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8"));
+test("the sample kit is whole: every option has its drawings, every cut its opening", () => {
+  const file = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8"));
   assert.deepEqual(kit.pictureKeys(file.doc).filter((k) => !file.pictures[k]), []);
   assert.deepEqual(Object.keys(file.pictures).filter((k) => !kit.pictureKeys(file.doc).includes(k)), []);
   for (const p of file.doc.parts) for (const l of p.layers) if (["Eyeball", "Iris", "Pupil", "Eye shine"].includes(p.name)) assert.ok(kit.openingOf(file.doc, l));
@@ -71,8 +71,8 @@ test("a kit of another format is refused, and what this one doesn't know is kept
   for (const format of [kit.FORMAT + 1, kit.FORMAT - 1, undefined]) assert.equal(kit.readKitFile(file({ doc: { ...doc, format } })), "other");
   assert.equal(kit.readKitFile("{}"), undefined);
   assert.equal(kit.readDoc({ ...doc, format: kit.FORMAT + 1 }), undefined);
-  const more = again({ ...doc, rules: [1], character: { ...doc.character, sliders: { a: 2 } }, materials: doc.materials.map((m) => ({ ...m, glow: 1 })), parts: doc.parts.map((p) => ({ ...p, odds: "rare" })) });
-  assert.deepEqual([more.rules, more.character.sliders, more.materials[0].glow, more.parts[0].odds], [[1], { a: 2 }, 1, "rare"]);
+  const more = again({ ...doc, rules: [1], character: { ...doc.character, sliders: { a: 2 } }, palettes: doc.palettes.map((m) => ({ ...m, glow: 1 })), parts: doc.parts.map((p) => ({ ...p, odds: "rare" })) });
+  assert.deepEqual([more.rules, more.character.sliders, more.palettes[0].glow, more.parts[0].odds], [[1], { a: 2 }, 1, "rare"]);
 });
 
 test("a layer that keeps its colours has no colour choice or material, and goes back as it was", () => {

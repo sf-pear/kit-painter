@@ -14,19 +14,18 @@ before(async () => {
 after(() => server.close());
 
 const material = (id) => ramp.DEFAULT_MATERIALS.find((m) => m.id === id);
-const all = (hex) => ({ skin: hex, hair: hex, eyes: hex, brows: hex, beard: hex });
-const of = (m, hex = "#8a5a3c", id) => ramp.rampOf(m, all(hex), hex, id);
+const of = (m, hex = "#8a5a3c", id) => ramp.rampOf(m, hex, id);
 const at = (r, place) => [...r.subarray(Math.round(place * 255) * 4, Math.round(place * 255) * 4 + 3)];
 const sum = (c) => c[0] + c[1] + c[2];
-const starter = () => kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
-const tune = (doc, id, ...change) => ({ ...doc, materials: doc.materials.map((m) => (m.id === id ? tuning.withChange(m, ...change) : m)) });
+const sample = () => kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8")).doc;
+const tune = (doc, id, ...change) => ({ ...doc, palettes: doc.palettes.map((m) => (m.id === id ? tuning.withChange(m, ...change) : m)) });
 const again = (doc) => kit.readDoc(JSON.parse(JSON.stringify(doc)));
 
 test("untouched, every material looks as it did before there was tuning", () => {
   // Taken from the ramps of the version before it, byte for byte.
   const h = createHash("sha256");
-  // Makeup had one colour then; it has shades since.
-  for (const m of ramp.DEFAULT_MATERIALS.filter((x) => x.id !== "makeup")) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
+  // Makeup had one colour then; it has shades since. The palettes made from another came later.
+  for (const m of ramp.DEFAULT_MATERIALS.filter((x) => x.id !== "makeup" && !x.from)) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
   assert.equal(h.digest("hex"), "472eda13202ce6ac64c33b477c6352a132b5bd9b9c00ca4685fc5f0183de79ba");
 });
 test("makeup has shades, and its own colour is just the one picked", () => {
@@ -95,31 +94,31 @@ test("clearing a tuned colour makes it the same as the others; taking it all bac
   assert.deepEqual(tuning.withChange(tuning.withChange(skin, undefined, "core", "value", 0.4), undefined, "core", "value", 0), skin);
 });
 test("tuning is kept in the kit, and nonsense in it isn't", () => {
-  const doc = tune(tune(starter(), "skin", undefined, "core", "value", 0.25), "skin", "deep", "base", "temperature", -1);
-  const skin = (d) => d.materials.find((m) => m.id === "skin");
+  const doc = tune(tune(sample(), "skin", undefined, "core", "value", 0.25), "skin", "deep", "base", "temperature", -1);
+  const skin = (d) => d.palettes.find((m) => m.id === "skin");
   assert.deepEqual(skin(again(doc)), skin(doc));
-  const odd = again({ ...doc, materials: doc.materials.map((m) => (m.id === "skin" ? { ...m, tune: { all: { core: { value: 9, saturation: "x" }, nowhere: { value: 1 }, base: {} }, colours: { deep: 3 } } } : m)) });
+  const odd = again({ ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { ...m, tune: { all: { core: { value: 9, saturation: "x" }, nowhere: { value: 1 }, base: {} }, colours: { deep: 3 } } } : m)) });
   assert.deepEqual(skin(odd).tune, { all: { core: { value: 1, saturation: 0, temperature: 0 } } });
 });
 test("a copy of a colour, or a list of a layer's own, is tuned as the first; a deleted colour leaves nothing", () => {
-  let doc = tune(starter(), "skin", "deep", "core", "value", 0.5);
-  const skin = (d) => d.materials.find((m) => m.id === "skin");
+  let doc = tune(sample(), "skin", "deep", "core", "value", 0.5);
+  const skin = (d) => d.palettes.find((m) => m.id === "skin");
   assert.deepEqual(skin(lists.withCopy(doc, "skin", "deep", { id: "deep2", name: "Deep 2" })).tune.colours.deep2, skin(doc).tune.colours.deep);
   const gone = lists.withoutColour(doc, "skin", "deep", "brown");
   assert.equal(skin(gone).tune, undefined);
   assert.deepEqual(skin(lists.steppedBack(gone, gone, doc)), skin(doc), "undo brings it back");
-  const layer = doc.parts.flatMap((p) => p.layers).find((l) => !l.keep && doc.materials.find((m) => m.id === l.material)?.source === "own");
+  const layer = doc.parts.flatMap((p) => p.layers).find((l) => !l.keep && !l.mask && lists.hasOwnColour(doc, l));
   const [first] = lists.listFor(doc, layer.id).colours;
-  doc = tune(doc, layer.material, first.id, "base", "value", 0.5);
-  const own = lists.withOwnList(doc, layer, "mine", "Mine");
-  assert.deepEqual(lists.layerRamp(own, own.character, layer), lists.layerRamp(doc, doc.character, layer));
-  assert.ok(own.materials.find((m) => m.id === layer.material).tune.colours["mine-1"]);
+  doc = tune(doc, layer.palette, first.id, "base", "value", 0.5);
+  const own = lists.withOwnPalette(doc, layer, "mine", "Mine"), mine = own.parts.flatMap((p) => p.layers).find((l) => l.id === layer.id);
+  assert.deepEqual(lists.layerRamp(own, own.character, mine), lists.layerRamp(doc, doc.character, layer));
+  assert.ok(own.palettes.find((m) => m.id === "mine").tune.colours["mine-1"]);
 });
 test("undoing a change to a material leaves the other materials as they are now", () => {
-  const before = starter(), after = tune(before, "skin", undefined, "core", "value", 1), now = tune(after, "hair", undefined, "base", "value", 1);
+  const before = sample(), after = tune(before, "skin", undefined, "core", "value", 1), now = tune(after, "hair", undefined, "base", "value", 1);
   const back = lists.steppedBack(now, after, before);
-  assert.equal(back.materials.find((m) => m.id === "skin"), before.materials.find((m) => m.id === "skin"));
-  assert.equal(back.materials.find((m) => m.id === "hair"), now.materials.find((m) => m.id === "hair"));
+  assert.equal(back.palettes.find((m) => m.id === "skin"), before.palettes.find((m) => m.id === "skin"));
+  assert.equal(back.palettes.find((m) => m.id === "hair"), now.palettes.find((m) => m.id === "hair"));
 });
 test("moving a point takes its place along; taking it out leaves the place", () => {
   const skin = material("skin"), i = skin.steps.findIndex((s) => s.at === 0.55), moved = tuning.moveStep(skin, i, 0.5);
@@ -147,8 +146,8 @@ test("dragged away and back in one go, a place leaves the ramp as it was; its tu
 
 /** A kit tuned for all and for one, on a material of every kind of source. */
 const tuned = () => {
-  let doc = starter();
-  for (const [i, m] of doc.materials.entries()) {
+  let doc = sample();
+  for (const [i, m] of doc.palettes.entries()) {
     const places = ramp.placesOf(m), { place } = places[i % places.length], one = lists.coloursFor(doc, m)[1]?.colour.id;
     doc = tune(doc, m.id, undefined, place, "value", 0.6);
     doc = tune(doc, m.id, undefined, "base", "temperature", -0.5);
@@ -161,7 +160,7 @@ const inEach = (doc, layer) => { const axis = lists.axisOf(doc, layer); return a
 const drawn = (doc) => doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask && !l.keep);
 
 test("the Godot ramps are the ones the app shows, tuned for all and for one", () => {
-  for (const doc of [starter(), tuned()]) {
+  for (const doc of [sample(), tuned()]) {
     const { ramps, rampFile } = godot.rampsFor(doc);
     for (const layer of drawn(doc)) for (const { colour, character } of inEach(doc, layer)) {
       const m = kit.materialOf(doc, layer);

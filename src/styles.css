@@ -459,7 +459,12 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 /* Categories under one heading. */
 .buildgroup { display: flex; flex: none; flex-direction: column; gap: 4px; }
 .buildgroup { gap: 12px; }
-.buildgroup > button { display: flex; align-items: center; justify-content: space-between; }
+/* A folder's heading folds what is under it: the arrow is on the left, and it is not a box, so it is not taken for a menu. */
+.buildgroup > button { display: flex; align-items: center; justify-content: flex-start; gap: 6px; width: 100%; height: 32px; padding: 0; border: 0; border-top: 1px solid #34343b; border-radius: 0; background: none; color: #fff; font-size: 13px; font-weight: 600; text-align: left; }
+.buildgroup > button svg { flex: none; width: 16px; height: 16px; color: #9a98a1; }
+.row.nolabel { grid-template-columns: 1fr 38px; }
+.colourpick.locked .swatches { opacity: 0.35; }
+.colourpick.locked .heading .colourname { color: #9a98a1; }
 /* A choice of colour: its list, and the one worn by name. */
 .colourpick { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .colourpick .heading { justify-content: flex-start; gap: 4px; }
@@ -467,7 +472,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .colourpick .heading .bare { flex: none; width: 32px; height: 32px; }
 .colourpick .heading .bare[aria-pressed="true"] { color: #fff; background: #44444e; border-radius: 6px; }
 /* Draw's narrow panel: with a lock in front there is only room for the colour's own name. */
-.app.draw .colourpick .heading .bare:first-child + span { display: none; }
+.tools .colourpick .heading .bare:first-child + span { display: none; }
 .withhair { display: flex; flex-direction: column; gap: 8px; }
 .withhair .colourpick + .colourpick { padding-left: 10px; border-left: 2px solid #3d3d45; }
 .strip .rule { width: 26px; height: 1px; flex: none; background: #3d3d45; }
@@ -583,6 +588,16 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .small.withicon svg { flex: none; width: 15px; height: 15px; }
 /* What opens a menu for a finger: on the row, tile or card it is about. */
 .layerline > .more { align-self: center; }
+/* A layer's palette, at the end of its row: as wide as its name, never wider than a third of the row. */
+.layerline > .palettepick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 2px; align-self: center; max-width: 45%; height: 26px; margin-right: 4px; padding: 0 5px 0 9px; border: 1px solid #3d3d45; border-radius: 13px; background: #1e1e23; font-size: 11px; color: #dcdae0; white-space: nowrap; }
+.palettepick > span { overflow: hidden; text-overflow: ellipsis; }
+.palettepick > svg { flex: none; width: 12px; height: 12px; color: #a3a1a8; }
+/* Taller than the name it lies over: the whole height of the row takes a finger. */
+.palettepick > select { position: absolute; top: -7px; left: -4px; width: calc(100% + 8px); height: calc(100% + 14px); padding: 0; border: 0; opacity: 0; cursor: pointer; touch-action: manipulation; }
+.palettepick:has(select:focus-visible) { outline: 2px solid #8fa3d9; outline-offset: 1px; }
+.layerline > .palettepick.kept { padding: 0 8px; border-color: transparent; background: none; color: #96949c; }
+.layerline.on > .palettepick { border-color: #6b7896; background: #3b4560; }
+.layerline.off > .palettepick { opacity: 0.6; }
 .tile { position: relative; min-width: 0; }
 .tile .option { width: 100%; height: 100%; }
 .tile .more { position: absolute; top: 6px; right: 6px; width: 28px; height: 24px; border-radius: 6px; background: #232328b0; }
@@ -593,3 +608,22 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .ctxmenu { max-height: calc(100vh - 16px); overflow-y: auto; }
 @media (pointer: coarse) { .ctxmenu .menuitem { height: 40px; font-size: 15px; } }
 .layerrow.asked { outline: 2px solid #8fa5dc; outline-offset: 4px; border-radius: 4px; }
+
+/* The right panel's two halves: what is being drawn, and what the character wears. */
+.sidetabs { flex: none; display: flex; align-items: stretch; height: 36px; background: #1b1b1f; border-bottom: 1px solid #34343b; }
+.side:not(.builder) > .sidetabs { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 0; }
+.sidetabs > button { position: relative; height: 100%; padding: 0 14px; border: 0; border-right: 1px solid #34343b; border-radius: 0; background: none; color: #9a98a1; font-size: 13px; font-weight: 500; }
+.sidetabs > button:hover { background: #26262b; color: #fff; }
+.sidetabs > button[aria-selected="true"] { background: #232328; color: #fff; }
+/* The tab that is open is marked along its top edge and joins the panel under it. */
+.sidetabs > button[aria-selected="true"]::before { content: ""; position: absolute; inset: 0 0 auto; height: 2px; background: #fff; }
+.sidetabs > button[aria-selected="true"]::after { content: ""; position: absolute; inset: auto 0 -1px; height: 1px; background: #232328; }
+
+
+/* Under the canvas: the colour what is drawn is shown in, and something new to draw. Their menus open upward. */
+.menu.up { top: auto; bottom: calc(100% + 6px); }
+.seeing .menubutton { height: 32px; }
+.inkdot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1px solid #fff8; }
+.withdot { display: inline-flex; align-items: center; gap: 8px; }
+.plusmark { font-size: 16px; line-height: 1; }
+.seeing .menu { width: 220px; }

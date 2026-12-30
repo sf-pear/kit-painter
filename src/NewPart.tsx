@@ -6,7 +6,7 @@ import { COPY, materialAbout, materialName } from "./copy";
 
 /** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
 export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where the new slot goes, when it was asked for on a folder. */ folder?: string | undefined; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
-  const [own, setOwn] = useState<OwnPart>({ name: "", material: "own", many: false, canBeEmpty: true, group: folder ?? "" });
+  const [own, setOwn] = useState<OwnPart>({ name: "", palette: "own", many: false, canBeEmpty: true, group: folder ?? "" });
   const name = own.name.trim();
   const taken = doc.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
   const usual = USUAL_PARTS.filter((u) => !doc.parts.some((p) => p.name === u.name));
@@ -27,8 +27,8 @@ export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where 
         <FolderPick doc={doc} value={own.group || undefined} ask={ask} pick={(to) => setOwn({ ...own, group: to ?? "" })} />
         <label className="row two">
           <span>{COPY.material}</span>
-          <select value={own.material} title={materialAbout(doc.materials.find((m) => m.id === own.material)!)} onChange={(e) => setOwn({ ...own, material: e.target.value })}>
-            {doc.materials.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
+          <select value={own.palette} title={materialAbout(doc.palettes.find((m) => m.id === own.palette)!)} onChange={(e) => setOwn({ ...own, palette: e.target.value })}>
+            {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
           </select>
         </label>
         <label className="check">

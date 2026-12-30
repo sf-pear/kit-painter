@@ -8,7 +8,7 @@ before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   kit = await server.ssrLoadModule("/src/kit.ts");
   people = await server.ssrLoadModule("/src/people.ts");
-  doc = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
+  doc = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8")).doc;
 });
 after(() => server.close());
 const slot = (name) => doc.parts.find((p) => p.name === name);
@@ -18,8 +18,8 @@ test("four test characters, each with a skin tone and a hair colour of their own
   for (let i = 0; i < 20; i++) {
     const { people: all } = people.castOf(withCast());
     assert.equal(all.length, 4);
-    assert.equal(new Set(all.map((p) => p.character.toneId)).size, 4);
-    assert.equal(new Set(all.map((p) => p.character.hair)).size, 4);
+    assert.equal(new Set(all.map((p) => p.character.colours.skin)).size, 4);
+    assert.equal(new Set(all.map((p) => p.character.colours.hair)).size, 4);
     assert.equal(new Set(all.map((p) => kit.pickOf(p.character, slot("Eyebrows")).id)).size, 4);
   }
 });
@@ -30,10 +30,10 @@ test("all of them wear what is drawn, and other people keep it", () => {
   for (let i = 0; i < 20; i++) {
     const next = people.around(c, lids);
     assert.equal(kit.pickOf(next, lids).id, option.id);
-    assert.equal(next.toneId, c.character.toneId);
+    assert.equal(next.colours.skin, c.character.colours.skin);
   }
   const hair = slot("Hair");
-  for (let i = 0; i < 20; i++) assert.equal(people.around(c, hair).hair, c.character.hair, "the drawn hair keeps its colour");
+  for (let i = 0; i < 20; i++) assert.equal(people.around(c, hair).colours.hair, c.character.colours.hair, "the drawn hair keeps its colour");
 });
 test("Random leaves the kept ones and the one on the canvas", () => {
   const d = people.withKept(withCast(), 2), was = people.castOf(d).people, now = people.rolled(d).people;
@@ -59,9 +59,9 @@ test("the comparison never shows the same person twice: tones and hair differ al
   for (const columns of [1, 3, 8]) for (let n = 0; n < 10; n++) {
     const all = people.crowd(doc, columns);
     assert.equal(all.length, columns * 4);
-    assert.equal(new Set(all.map((c) => JSON.stringify([c.picks, c.toneId, c.hair, c.eyes]))).size, all.length);
-    for (let i = 0; i < all.length; i++) if (i % columns) assert.notEqual(all[i].toneId, all[i - 1].toneId);
-    for (let x = 0; x < columns; x++) assert.ok(new Set([0, 1, 2, 3].map((r) => all[r * columns + x].toneId)).size >= 3);
+    assert.equal(new Set(all.map((c) => JSON.stringify([c.picks, c.colours.skin, c.colours.hair, c.colours.eyes]))).size, all.length);
+    for (let i = 0; i < all.length; i++) if (i % columns) assert.notEqual(all[i].colours.skin, all[i - 1].colours.skin);
+    for (let x = 0; x < columns; x++) assert.ok(new Set([0, 1, 2, 3].map((r) => all[r * columns + x].colours.skin)).size >= 3);
   }
 });
 test("someone from the comparison takes the place of a person who isn't pinned", () => {

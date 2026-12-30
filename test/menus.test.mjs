@@ -8,7 +8,7 @@ before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   const load = (f) => server.ssrLoadModule(`/src/${f}.ts`);
   [kit, lists, people, menus, showing] = [await load("kit"), await load("lists"), await load("people"), await load("menus"), await load("showing")];
-  doc = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
+  doc = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8")).doc;
 });
 after(() => server.close());
 const slot = (name, d = doc) => d.parts.find((p) => p.name === name);
@@ -24,7 +24,7 @@ test("each menu has its rows, in order", () => {
   assert.deepEqual(names(rows(d, { kind: "option", id: slot("Hair").options[0].id })), ["Use as guide", "Compare", "Rename…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "colour", axis: "hair", id: lists.listFor(d, "hair").colours[0].id })), ["Change…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "person", i: 0 })), ["Keep", "New person", "Save as preset…"]);
-  assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Whole character", "Just this", "Colour", "Grey", "Mirror", "Face guide", "Fit to screen", "Compare"]);
+  assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Character", "Item", "Colour", "Grey", "Mirror", "Face guide", "Fit to screen", "Compare"]);
 });
 test("Base and its slots have the menus every folder and slot has", () => {
   assert.deepEqual(names(rows(at("Hair"), { kind: "slot", id: slot("Face").id })), ["Show only", "Hide", "New face shape", "Rename…", "Move to folder", "Slot settings…", "Delete"]);
@@ -46,7 +46,7 @@ test("what can't be done is greyed out: hiding what is drawn, the last option, t
   assert.equal(off(doc, { kind: "slot", id: slot("Headwear").id }, "Show only"), true);
   assert.equal(off(doc, { kind: "option", id: slot("Body").options[0].id }, "Delete"), true);
   const one = lists.withColours(doc, "hair", (all) => all.slice(0, 1));
-  assert.equal(off(one, { kind: "colour", axis: "hair", id: one.lists.find((l) => l.id === "hair").colours[0].id }, "Delete"), true);
+  assert.equal(off(one, { kind: "colour", axis: "hair", id: one.palettes.find((m) => m.id === "hair").colours[0].id }, "Delete"), true);
 });
 test("a folder is renamed, joined to another, or taken away; its slots stay", () => {
   const its = (d, f) => d.parts.filter((p) => kit.folderOf(p) === f).length, eyes = its(doc, "Eyes");

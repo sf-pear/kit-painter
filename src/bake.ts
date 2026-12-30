@@ -1,6 +1,6 @@
 /** Drawings as finished colour pictures: what the shader shows, worked out pixel by pixel for files that go elsewhere. */
 import { blended, isSkinBlend, skinBlended, skinLuminance } from "./paint/blend";
-import { blendOf, hexRgb, isKept, rampOf, type Colours, type Material } from "./paint/ramp";
+import { blendOf, hexRgb, isKept, rampOf, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
 import { carried, carryOf, edgesOf, type Carry } from "./paint/snap";
 import type { Painting } from "./paint/painting";
@@ -74,8 +74,8 @@ export const fadedFor = (doc: Doc, part: Part, layer: Layer, c: Character): Mate
 };
 const rampFor = (doc: Doc, key: string, m: Material, shade: Shown) => {
   const colour = shade?.colour ?? "";
-  const all: Colours = { skin: colour, hair: colour, eyes: colour, brows: colour, beard: colour }, levels = doc.levels?.[key];
-  return levelledRamp(rampOf(m, all, colour || undefined, shade?.id), isPlain(levels) ? undefined : levels);
+  const levels = doc.levels?.[key];
+  return levelledRamp(rampOf(m, colour, shade?.id), isPlain(levels) ? undefined : levels);
 };
 /** Whether a layer needs its blend to look right. Black laid on top does the same as darkening by a grey; anything else does. */
 export function tinted(doc: Doc, layer: Layer): boolean {

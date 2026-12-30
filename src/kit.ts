@@ -1,25 +1,24 @@
-import { blendOf, DEFAULT_MATERIALS, GREY, hexRgb, isKept, readMaterials, type Material, type Tone } from "./paint/ramp";
+import { blendOf, DEFAULT_MATERIALS, GREY, hexRgb, isKept, readMaterials, type Palette } from "./paint/ramp";
 import { isBlend, skinLuminance, type Blend } from "./paint/blend";
 import type { MappedLayer, Snap } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
 import type { Cast } from "./people";
-import { clothesMaterial, colourOf, hasOwnColour, layerRamp, listFor, materialOf, readLists, startLists, withList, type ColourList } from "./lists";
+import { SKIN, axesOf, canLock, colourOf, layerRamp, listFor, materialOf, paletteFor } from "./lists";
 
 export { hasOwnColour, materialOf } from "./lists";
 
 /**
  * A kit, shaped like Pixel Forge's: **parts** (Face, Eyes, Hair…), each with several **options** (every face,
  * every hairstyle) drawn full-canvas so they all stack at 0,0. New here: a part is drawn on one or more **layers**
- * (Hair: back, front), each with a material (what its grey means: skin, hair, ink…),
+ * (Hair: back, front), each with a palette (what its grey means, and its colours: skin, hair, ink…),
  * and the layers of all parts are stacked in one order, so a hair's back can sit behind the face. No React here.
  */
-/** `material`: the id of one of the kit's materials. `list`: the colour list its own colour is picked from; absent: the usual one for its material. */
+/** `palette`: the id of one of the kit's palettes, which says what its grey means and which colours it can have. */
 export type Layer = {
   id: string;
   name: string;
-  material: string;
-  list?: string | undefined;
+  palette: string;
   /** Its pictures keep their own colours; absent: they are grey and coloured by the material. */
   keep?: true | undefined;
   /** With `keep`: the id of one of the kit's blends, how it sits on what is under it; absent: it covers it. */
@@ -43,8 +42,8 @@ export type Layer = {
 export type Option = { id: string; name: string; drawnOn?: string | undefined };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined };
-/** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours. */
-export type Character = { picks: Record<string, string | null | string[]>; hair: string; eyes: string; /** Absent: the eyebrows match the hair. */ brows?: string | undefined; /** Absent: the beard matches the hair. */ beard?: string | undefined; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; toneId: string; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined };
+/** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours: by the palette they are in, or by the layer where every layer has its own. */
+export type Character = { picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined };
 export type Saved = Character & { id: string; name: string };
 /** Normalized vertical band (0–1 from top) where the Build neck/shoulder warp ramps from 0 to full. */
 export type BuildBand = { start: number; end: number };
@@ -57,7 +56,7 @@ export const clampBuild = (v: unknown): number => {
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
 /** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
-export const FORMAT = 8;
+export const FORMAT = 9;
 /** A named way for a layer that keeps its colours to sit on what is under it: tuned once, used by any layer. */
 export type BlendPreset = { id: string; name: string; blend: Blend; /** How solid, 0–1. */ opacity: number };
 /** What a kit starts with: ink that settles into the skin, pale or dark. */
@@ -66,8 +65,8 @@ export const START_BLENDS: readonly BlendPreset[] = [{ id: "tattoo", name: "Tatt
 export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v["parts"]) && v["format"] !== FORMAT;
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
-const CHARACTER_FIELDS = ["picks", "hair", "eyes", "brows", "beard", "fades", "build", "name", "colours", "toneId", "id"];
-const DOC_FIELDS = ["format", "name", "width", "height", "tones", "lists", "materials", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
+const CHARACTER_FIELDS = ["picks", "fades", "build", "name", "colours", "id"];
+const DOC_FIELDS = ["format", "name", "width", "height", "palettes", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 /** `keep`: its slots stay showing while something else is shown alone. */
 export type Folder = { name: string; keep?: true | undefined };
 export type Doc = {
@@ -77,12 +76,8 @@ export type Doc = {
   /** Every drawing's size in pixels: square for a bust, tall for a whole body. */
   width: number;
   height: number;
-  /** The skin colours everything is checked against. */
-  tones: Tone[];
-  /** Every other colour list. */
-  lists: ColourList[];
-  /** How each kind of layer is coloured: data, so a kit carries its own look. */
-  materials: Material[];
+  /** How each kind of layer is coloured, and the colours it can have: data, so a kit carries its own look. */
+  palettes: Palette[];
   /** The named blends its layers that keep their colours can sit with. */
   blends: BlendPreset[];
   parts: Part[];
@@ -108,37 +103,37 @@ export type Doc = {
   buildBand?: BuildBand | undefined;
 };
 
-type UsualLayer = { name: string; material: string; back?: true; list?: string; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blendId?: string };
+type UsualLayer = { name: string; palette: string; back?: true; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blendId?: string };
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
 export const USUAL_PARTS: readonly { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] }[] = [
-  { name: "Body", one: "body", group: "Base", layers: [{ name: "Skin", material: "skin", warpsWithBuild: true }] },
-  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", material: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }] },
-  { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
-  { name: "Bottoms", one: "bottom", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own" }] },
-  { name: "Tops", one: "top", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own", warpsWithBuild: true }] },
-  { name: "Clothes", one: "clothes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", material: "own", warpsWithBuild: true }] },
-  { name: "Ears", one: "ears", group: "Base", layers: [{ name: "Skin", material: "skin" }] },
-  { name: "Face", one: "face shape", group: "Base", layers: [{ name: "Skin", material: "skin" }] },
-  { name: "Face lines", one: "face line", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Skin", material: "skin" }] },
-  { name: "Freckles and marks", one: "mark", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Shadow", material: "shadow" }] },
-  { name: "Tattoos", one: "tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", material: "ink" }] },
-  { name: "Nose", one: "nose", group: "Face", layers: [{ name: "Shadow", material: "shadow" }] },
-  { name: "Facial hair", one: "facial hair", group: "Hair", canBeEmpty: true, layers: [{ name: "Hair", material: "beard" }] },
-  { name: "Mouth", one: "mouth", group: "Face", fades: true, layers: [{ name: "Lips", material: "lips" }, { name: "Lipstick", material: "lipstick", list: "makeup" }] },
-  { name: "Accessories", one: "accessory", group: "Outfit", many: true, layers: [{ name: "Colour", material: "own", list: "accessories" }] },
+  { name: "Body", one: "body", group: "Base", layers: [{ name: "Skin", palette: "skin", warpsWithBuild: true }] },
+  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }] },
+  { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
+  { name: "Bottoms", one: "bottom", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
+  { name: "Tops", one: "top", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own", warpsWithBuild: true }] },
+  { name: "Clothes", one: "clothes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own", warpsWithBuild: true }] },
+  { name: "Ears", one: "ears", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
+  { name: "Face", one: "face shape", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
+  { name: "Face lines", one: "face line", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Skin", palette: "skin" }] },
+  { name: "Freckles and marks", one: "mark", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Shadow", palette: "shadow" }] },
+  { name: "Tattoos", one: "tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink" }] },
+  { name: "Nose", one: "nose", group: "Face", layers: [{ name: "Shadow", palette: "shadow" }] },
+  { name: "Facial hair", one: "facial hair", group: "Hair", canBeEmpty: true, layers: [{ name: "Hair", palette: "beard" }] },
+  { name: "Mouth", one: "mouth", group: "Face", fades: true, layers: [{ name: "Lips", palette: "lips" }, { name: "Lipstick", palette: "lipstick" }] },
+  { name: "Accessories", one: "accessory", group: "Outfit", many: true, layers: [{ name: "Colour", palette: "accessories" }] },
   // White, iris, pupil and shine are drawn whole; the cutout of the eyelids cuts them, so any goes with any eye shape.
-  { name: "Eyeball", one: "eyeball", group: "Eyes", layers: [{ name: "White", material: "whites", clipped: true }] },
-  { name: "Iris", one: "iris", group: "Eyes", layers: [{ name: "Iris", material: "eyes", clipped: true }] },
-  { name: "Pupil", one: "pupil", group: "Eyes", layers: [{ name: "Pupil", material: "pupil", clipped: true }] },
-  { name: "Eye shine", one: "shine", group: "Eyes", canBeEmpty: true, layers: [{ name: "Shine", material: "plain", clipped: true }] },
-  { name: "Eyelids", one: "eye shape", group: "Eyes", layers: [{ name: "Cutout", material: "plain", mask: true }, { name: "Lids", material: "skin" }] },
-  { name: "Blush", one: "blush", group: "Makeup", canBeEmpty: true, fades: true, layers: [{ name: "Blush", material: "makeup", list: "makeup", makeupMask: true, clipToHead: true, excluded: true }] },
-  { name: "Eye makeup", one: "eye makeup", group: "Eyes", many: true, fades: true, layers: [{ name: "Makeup", material: "makeup", list: "makeup", makeupMask: true, excluded: true }] },
-  { name: "Eyelashes", one: "eyelashes", group: "Eyes", canBeEmpty: true, layers: [{ name: "Lashes", material: "ink", snapped: true }] },
-  { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", material: "brows" }] },
-  { name: "Makeup", one: "makeup", group: "Makeup", many: true, fades: true, layers: [{ name: "Colour", material: "makeup", list: "makeup", makeupMask: true }] },
-  { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", material: "hair", back: true, warpsWithBuild: true }, { name: "Front", material: "hair", warpsWithBuild: true }] },
-  { name: "Headwear", one: "headwear", group: "Hair", canBeEmpty: true, layers: [{ name: "Colour", material: "own", list: "headwear" }] },
+  { name: "Eyeball", one: "eyeball", group: "Eyes", layers: [{ name: "White", palette: "whites", clipped: true }] },
+  { name: "Iris", one: "iris", group: "Eyes", layers: [{ name: "Iris", palette: "eyes", clipped: true }] },
+  { name: "Pupil", one: "pupil", group: "Eyes", layers: [{ name: "Pupil", palette: "pupil", clipped: true }] },
+  { name: "Eye shine", one: "shine", group: "Eyes", canBeEmpty: true, layers: [{ name: "Shine", palette: "plain", clipped: true }] },
+  { name: "Eyelids", one: "eye shape", group: "Eyes", layers: [{ name: "Cutout", palette: "plain", mask: true }, { name: "Lids", palette: "skin" }] },
+  { name: "Blush", one: "blush", group: "Makeup", canBeEmpty: true, fades: true, layers: [{ name: "Blush", palette: "makeup", makeupMask: true, clipToHead: true, excluded: true }] },
+  { name: "Eye makeup", one: "eye makeup", group: "Eyes", many: true, fades: true, layers: [{ name: "Makeup", palette: "makeup", makeupMask: true, excluded: true }] },
+  { name: "Eyelashes", one: "eyelashes", group: "Eyes", canBeEmpty: true, layers: [{ name: "Lashes", palette: "ink", snapped: true }] },
+  { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", palette: "brows" }] },
+  { name: "Makeup", one: "makeup", group: "Makeup", many: true, fades: true, layers: [{ name: "Colour", palette: "makeup", makeupMask: true }] },
+  { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", palette: "hair", back: true, warpsWithBuild: true }, { name: "Front", palette: "hair", warpsWithBuild: true }] },
+  { name: "Headwear", one: "headwear", group: "Hair", canBeEmpty: true, layers: [{ name: "Colour", palette: "headwear" }] },
 ];
 /** The usual part one is, by its name. */
 const usualPart = (part: Part) => USUAL_PARTS.find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase());
@@ -146,12 +141,12 @@ const usualPart = (part: Part) => USUAL_PARTS.find((u) => u.name.toLowerCase() =
 export const oneOf = (part: Part): string => usualPart(part)?.one ?? part.name.trim().toLowerCase();
 
 /** A part of your own: its name and the three things asked about it. */
-export type OwnPart = { name: string; material: string; many: boolean; canBeEmpty: boolean; group?: string };
+export type OwnPart = { name: string; palette: string; many: boolean; canBeEmpty: boolean; group?: string };
 
 /** A new part with one empty option, and where its layers go in the stack: a usual one by name, or one of your own. */
 export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   const usual = own ? undefined : USUAL_PARTS.find((u) => u.name === name);
-  const layers: readonly UsualLayer[] = usual?.layers ?? [{ name: MATERIAL_LAYER[own?.material ?? "plain"] ?? "Colour", material: own?.material ?? "plain" }];
+  const layers: readonly UsualLayer[] = usual?.layers ?? [{ name: MATERIAL_LAYER[own?.palette ?? "plain"] ?? "Colour", palette: own?.palette ?? "plain" }];
   const drawn = layers.map((l) => ({ ...l, id: crypto.randomUUID() }));
   // The cutout its group has already (or the first cutout in the kit for cross-group layers like Blush/Eyelashes), or the one it brings.
   const opening = doc.parts.filter((p) => usual?.group && p.group === usual.group).flatMap((p) => p.layers).find((l) => l.mask)
@@ -177,11 +172,10 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
     many: usual?.many ?? (own?.many || undefined),
     group: usual?.group ?? (own?.group?.trim() || undefined),
     fades: usual?.fades,
-    layers: drawn.map(({ id, name: n, material, list, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, clipToHead, keep, blendId }) => ({
+    layers: drawn.map(({ id, name: n, palette, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, clipToHead, keep, blendId }) => ({
       id,
       name: n,
-      material,
-      ...(list ? { list } : {}),
+      palette,
       ...(mask ? { mask } : {}),
       ...(clipped && opening ? { clip: opening.id } : {}),
       ...(excluded && opening ? { exclude: opening.id } : {}),
@@ -200,7 +194,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   const character = withPicks(doc.character, part, [part.options[0]!.id]);
   // A blend one of its layers sits with comes along, if the kit lost it.
   const blends = [...doc.blends, ...START_BLENDS.filter((b) => layers.some((l) => l.blendId === b.id) && !doc.blends.some((x) => x.id === b.id))];
-  return { ...doc, blends, lists: layers.reduce((all, l) => withList(all, l.list), doc.lists), parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
+  return { ...doc, blends, parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
 const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", makeup: "Makeup", own: "Colour", brows: "Brows", beard: "Hair", whites: "White", pupil: "Pupil" };
@@ -223,21 +217,14 @@ export const START: Doc = {
   name: "",
   width: USUAL_SIDE,
   height: USUAL_SIDE,
-  tones: [
-    { id: "pale", name: "Pale", colour: "#f4d8c8" },
-    { id: "medium", name: "Medium", colour: "#c89068" },
-    { id: "brown", name: "Brown", colour: "#8a5a3c" },
-    { id: "deep", name: "Deep", colour: "#45271b" },
-  ],
-  lists: startLists(),
-  materials: [...DEFAULT_MATERIALS],
+  palettes: [...DEFAULT_MATERIALS],
   blends: [...START_BLENDS],
-  parts: [{ id: "face", name: "Face", group: "Base", layers: [{ id: "face-skin", name: "Skin", material: "skin" }], options: [{ id: "face-1", name: "Face 1" }] }],
+  parts: [{ id: "face", name: "Face", group: "Base", layers: [{ id: "face-skin", name: "Skin", palette: "skin" }], options: [{ id: "face-1", name: "Face 1" }] }],
   folders: [{ name: "Base", keep: true }],
   stack: ["face-skin"],
   partId: "face",
   layerId: "face-skin",
-  character: { picks: {}, hair: startLists()[0]!.colours[0]!.id, eyes: startLists()[1]!.colours[0]!.id, toneId: "medium" },
+  character: { picks: {}, colours: { skin: "medium" } },
   saved: [],
 };
 
@@ -276,12 +263,12 @@ export function withNewBlend(doc: Doc, id: string, from?: BlendPreset): Doc {
 export const withoutBlend = (doc: Doc, id: string): Doc => ({ ...doc, blends: doc.blends.filter((b) => b.id !== id), parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.blendId === id ? { ...l, blendId: undefined } : l)) })) });
 /** Saved or opened data as a kit, or nothing when it isn't one. */
 export function readDoc(v: unknown): Doc | undefined {
-  if (!isObj(v) || v["format"] !== FORMAT || !Array.isArray(v["tones"]) || !v["tones"].length || !Array.isArray(v["parts"])) return undefined;
-  const materials = readMaterials(v["materials"]), blends = readBlends(v["blends"]);
+  if (!isObj(v) || v["format"] !== FORMAT || !Array.isArray(v["parts"])) return undefined;
+  const palettes = readMaterials(v["palettes"]), blends = readBlends(v["blends"]);
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
-  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(materials.some((m) => m.id === l.material) ? l : { ...l, material: "own" }, blends)) }));
+  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(palettes.some((m) => m.id === l.palette) ? l : { ...l, palette: "own" }, blends)) }));
   if (!parts.length) return undefined;
   // A cut or snap by an opening that is gone, or that is no opening any more, is cleared.
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));
@@ -296,7 +283,6 @@ export function readDoc(v: unknown): Doc | undefined {
   // What was drawn on an option that is gone counts as drawn on the first.
   const shapes = new Set(parts.filter((p) => p.layers.some((l) => l.mask)).flatMap((p) => p.options.map((o) => o.id)));
   for (const p of parts) p.options = p.options.map(({ drawnOn, ...o }) => (drawnOn !== undefined && shapes.has(drawnOn) ? { ...o, drawnOn } : o));
-  const tones = v["tones"] as Tone[];
   const layerIds = parts.flatMap((p) => p.layers.map((l) => l.id));
   const kept = (Array.isArray(v["stack"]) ? (v["stack"] as string[]) : []).filter((id) => layerIds.includes(id));
   const part = parts.find((p) => p.id === v["partId"]) ?? parts[0]!;
@@ -306,15 +292,10 @@ export function readDoc(v: unknown): Doc | undefined {
     return {
       ...others(x, CHARACTER_FIELDS),
       picks: isObj(x.picks) ? x.picks : {},
-      hair: typeof x.hair === "string" ? x.hair : "",
-      eyes: typeof x.eyes === "string" ? x.eyes : "",
-      brows: typeof x.brows === "string" ? x.brows : undefined,
-      beard: typeof x.beard === "string" ? x.beard : undefined,
       fades: isObj(x.fades) ? Object.fromEntries(Object.entries(x.fades).flatMap(([id, n]) => (typeof n === "number" && n >= 0 && n <= 1 ? [[id, n]] : []))) : undefined,
       ...(build ? { build } : {}),
       name: typeof x.name === "string" && x.name ? x.name : undefined,
-      colours: isObj(x.colours) ? (x.colours as Record<string, string>) : undefined,
-      toneId: tones.some((t) => t.id === x.toneId) ? x.toneId : tones[0]!.id,
+      colours: isObj(x.colours) ? Object.fromEntries(Object.entries(x.colours).filter(([, id]) => typeof id === "string")) as Record<string, string> : undefined,
     };
   };
   const band = isObj(v["buildBand"]) && typeof v["buildBand"]["start"] === "number" && typeof v["buildBand"]["end"] === "number" && v["buildBand"]["end"] > v["buildBand"]["start"]
@@ -328,9 +309,7 @@ export function readDoc(v: unknown): Doc | undefined {
     name: typeof v["name"] === "string" ? v["name"].trim() : "",
     width: sideOf(v["width"]),
     height: sideOf(v["height"]),
-    tones,
-    lists: readLists(v["lists"]),
-    materials,
+    palettes,
     blends,
     parts,
     folders: readFolders(v["folders"], parts),
@@ -371,7 +350,8 @@ export function toggled(c: Character, part: Part, optionId: string): Character {
   const ids = wornOf(c, part).map((o) => o.id);
   return withPicks(c, part, ids.includes(optionId) ? ids.filter((id) => id !== optionId) : [...ids, optionId]);
 }
-export const skinOf = (doc: Doc, c: Character) => (colourOf(doc, c, "skin")).colour;
+/** The skin colour the skin-aware blends look at: the character's in the palette called skin, where the kit has one. */
+export const skinOf = (doc: Doc, c: Character) => colourOf(doc, c, SKIN).colour;
 
 /** How strongly a character shows a part, 0–1. */
 export const fadeOf = (c: Character, part: Part): number => (part.fades ? c.fades?.[part.id] ?? 1 : 1);
@@ -494,7 +474,7 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), exclude = excludeOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
     const fade = part.fades && (!layer.makeupMask || part.layers.length === 1 || layer.makeupMask) ? fadeOf(c, part) : 1;
     // In a 2-layer slot like Mouth (Lips + Lipstick), `fades` fades only the lipstick/makeupMask layer so the base mouth stays solid!
-    const isTintLayer = (x: Layer) => !!x.makeupMask || x.material === "lipstick";
+    const isTintLayer = (x: Layer) => !!x.makeupMask || x.palette === "lipstick";
     const layerFade = part.fades && part.layers.some(isTintLayer) && !isTintLayer(layer) ? 1 : fade;
     return wornOf(c, part).map((option) => {
       const id = pictureKey(option, layer), snap = snapOf(doc, c, layer, option);
@@ -531,18 +511,21 @@ const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.
 export function randomCharacter(doc: Doc): Character {
   const picks: Character["picks"] = {};
   for (const p of doc.parts) picks[p.id] = p.many ? p.options.filter(() => Math.random() < 0.3).map((o) => o.id) : p.canBeEmpty && Math.random() < 1 / (p.options.length + 1) ? null : any(p.options).id;
-  // Most eyeballs and pupils in their list's first colour; anything else in any.
+  // A colour by chance for every choice, mostly the first where the palette says so; what is locked to another stays so.
   const colours: Record<string, string> = {};
-  for (const l of doc.parts.flatMap((p) => p.layers)) if (hasOwnColour(doc, l)) { const list = listFor(doc, l.id).colours; colours[l.id] = (clothesMaterial(materialOf(doc, l)) || Math.random() < 0.12 ? any(list) : list[0]!).id; }
+  for (const axis of axesOf(doc)) {
+    if (canLock(doc, axis)) continue;
+    const list = listFor(doc, axis).colours;
+    if (list.length) colours[axis] = (!paletteFor(doc, axis)?.usual || Math.random() < 0.12 ? any(list) : list[0]!).id;
+  }
   const fades = Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => {
-    const isLip = p.layers.some((l) => l.material === "lipstick");
+    const isLip = p.layers.some((l) => l.palette === "lipstick");
     const isMakeup = p.layers.some((l) => l.makeupMask);
     // Natural skin-matched lips in Random (turn +Lipstick on manually); subtle blush/eye makeup occasionally.
     return [p.id, isLip ? 0 : isMakeup ? (Math.random() < 0.35 ? Math.round(25 + Math.random() * 20) / 100 : 0) : Math.round(30 + Math.random() * 70) / 100];
   }));
   const build = hasBuildWarp(doc) ? Math.floor(Math.random() * 29) - 10 : 0;
-  // Eyebrows and beard match the hair.
-  return { colours, picks, hair: any(listFor(doc, "hair").colours).id, eyes: any(listFor(doc, "eyes").colours).id, fades, ...(build ? { build } : {}), toneId: any(doc.tones).id };
+  return { colours, picks, fades, ...(build ? { build } : {}) };
 }
 
 /** A kit as one file: everything about it and every grey picture, to keep, move to another device or share. */

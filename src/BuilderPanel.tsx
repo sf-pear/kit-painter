@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { oneOf, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import type { MenuOn } from "./menus";
-import { COPY } from "./copy";
+import { COPY, materialName } from "./copy";
 import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, FolderPlusIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, MaskIcon, MoreIcon, OnlyIcon, PinIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { canHide, folderKey } from "./showing";
 
@@ -26,6 +26,8 @@ export type BuilderActions = {
   clear: () => void;
   remove: () => void;
   strength: (v: number) => void;
+  /** A layer is coloured by another palette, by id; none given: by a new one of its own. */
+  palette: (p: Part, l: Layer, id?: string) => void;
   /** Opens a menu: where the pointer is, or under the button pressed. */
   menu: (e: MouseEvent, on: MenuOn) => void;
   keepFolder: (name: string) => void;
@@ -36,7 +38,9 @@ export type BuilderActions = {
 };
 
 /** Draw's right side, in two sections: what the chosen slot can wear, and the slots as a list of layers. */
-export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, slider, act }: {
+export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, slider, act }: {
+  /** Above everything: the switch between this panel and the character's. */
+  tabs?: ReactNode;
   doc: Doc;
   part: Part;
   layer: Layer;
@@ -85,6 +89,18 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
   /** The same menu as a right-click, for a finger. */
   const more = (name: string, on: MenuOn) => <button className="bare more" aria-haspopup="menu" title={COPY.menuFor(name)} aria-label={COPY.menuFor(name)} onClick={(e) => act.menu(e, on)}><MoreIcon /></button>;
 
+  /** A layer's palette, by name: a menu of the kit's palettes, and a new one. An opening has none. */
+  const palette = (p: Part, l: Layer) => l.mask ? null : l.keep ? <span className="palettepick kept">{COPY.keptShort}</span> : (
+    // The name is what shows, so it is as wide as its name; the menu lies over it.
+    <label className="palettepick" title={COPY.material}>
+      <span>{materialName(doc.palettes.find((m) => m.id === l.palette) ?? doc.palettes[0]!)}</span><ChevronDownIcon />
+      <select aria-label={COPY.paletteOf(p.layers.length > 1 ? `${p.name} ${l.name}` : p.name)} value={l.palette} onChange={(e) => act.palette(p, l, e.target.value || undefined)}>
+        {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
+        <option value="">{COPY.ownList}</option>
+      </select>
+    </label>
+  );
+
   const slot = (p: Part, inGroup = false) => {
     const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1;
     const deep = inGroup ? " in1" : "";
@@ -111,13 +127,14 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
             <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
             <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
           </button>
+          {!many && palette(p, p.layers[0]!)}
           {chosen && more(p.name, { kind: "slot", id: p.id })}
           <span className="grip" title={COPY.dragLayer(p.name)} aria-hidden="true"><GripIcon /></span>
         </div>
         {/* Front first, as they lie. */}
         {many && [...p.layers].reverse().map((l) => {
           const here = chosen && l.id === layer.id, gone = off || unseen.has(l.id);
-          const isMask = !!l.mask || l.material === "lipstick";
+          const isMask = !!l.mask || l.palette === "lipstick";
           return (
             <div key={l.id} className={`layerline sub${deep}${here ? " on" : ""}${gone || !on.length ? " off" : ""}`} ref={here ? row : undefined}>
               {l.mask ? <span className="noeye" /> : eye(`${p.name} ${l.name}`, gone, off || !on.length, () => act.hideLayer(l.id), here ? COPY.drawnAlways(l.name) : undefined)}
@@ -125,6 +142,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
                 <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} />
                 <span className="names"><span>{l.name}{isMask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
               </button>
+              {palette(p, l)}
               {here && more(`${p.name} ${l.name}`, { kind: "layer", id: l.id })}
             </div>
           );
@@ -135,6 +153,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
 
   return (
     <aside className="side builder">
+      {tabs}
       <section className="panelpart wears">
         <header className="partbar">
           <button className="bare" aria-expanded={open} title={open ? COPY.foldPanel : COPY.showPanel} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>

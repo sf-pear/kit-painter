@@ -84,7 +84,7 @@ export type Doc = {
   /** The named blends its layers that keep their colours can sit with. */
   blends: BlendPreset[];
   parts: Part[];
-  /** The slots everything else lies on, by id: listed in the folder Base, and always shown while drawing. */
+  /** The slots everything else lies on, by id: listed in the folder Base, and shown while drawing unless hidden there. */
   base: string[];
   /** Every layer's id, back to front. */
   stack: string[];

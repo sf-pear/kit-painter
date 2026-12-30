@@ -3,7 +3,7 @@ import { isBase, oneOf, slotList, wornOf, type Doc, type Layer, type Option, typ
 import { axesOf } from "./lists";
 import type { MenuOn } from "./menus";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, LockIcon, MaskIcon, MoreIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, MaskIcon, MoreIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { canHide, folderKey } from "./showing";
 
 export type BuilderActions = {
@@ -72,16 +72,14 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
     <button className="bare" title={more.about ?? name} aria-label={name} disabled={more.disabled} aria-pressed={more.on} onClick={run}>{icon}</button>
   );
   /** An eye: hides something, or shows it. `fixed`: why it can't be hidden. */
-  const eye = (name: string, off: boolean, disabled: boolean, tap: () => void, fixed?: string) => {
+  const eye = (name: string, off: boolean, disabled: boolean, tap: () => void, fixed?: string, keys = "") => {
     const label = fixed ?? (off ? COPY.showPart(name) : COPY.hidePart(name));
-    return <button className="bare eye" disabled={disabled || !!fixed} aria-pressed={off} title={label} aria-label={label} onClick={tap}>{off ? <EyeOffIcon /> : <EyeIcon />}</button>;
+    return <button className="bare eye" disabled={disabled || !!fixed} aria-pressed={off} title={label + keys} aria-label={label} onClick={tap}>{off ? <EyeOffIcon /> : <EyeIcon />}</button>;
   };
-  /** Beside the eye: shows only this slot or folder, on the base. */
+  /** Beside the eye: shows only this slot or folder, with the base. */
   const onlyButton = (name: string, what: Part | string, disabled: boolean) => (
     <button className="bare only" disabled={disabled} aria-pressed={alone === (typeof what === "string" ? folderKey(what) : what.id)} title={COPY.showOnlyIt(name)} aria-label={COPY.showOnlyIt(name)} onClick={() => act.only(what)}><OnlyIcon /></button>
   );
-  /** In place of the eye on the base. */
-  const lock = (label: string) => <span className="lock" role="img" title={label} aria-label={label}><LockIcon /></span>;
 
   /** The same menu as a right-click, for a finger. */
   const more = (name: string, on: MenuOn) => <button className="bare more" aria-haspopup="menu" title={COPY.menuFor(name)} aria-label={COPY.menuFor(name)} onClick={(e) => act.menu(e, on)}><MoreIcon /></button>;
@@ -106,10 +104,8 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
         onDragEnd={() => { setDragId(undefined); setOverId(undefined); }}
       >
         <div className={`layerline${deep}${chosen ? (many ? " open" : " on") : ""}${off || !on.length ? " off" : ""}${overId === p.id ? " dropover" : ""}`} ref={chosen && !many ? row : undefined}>
-          {base ? lock(COPY.baseAlways(p.name)) : <>
-            {eye(p.name, off, !on.length, () => act.hide([p.id]), chosen ? COPY.drawnAlways(p.name) : undefined)}
-            {onlyButton(p.name, p, !on.length)}
-          </>}
+          {eye(p.name, off, !on.length, () => act.hide([p.id]), chosen ? COPY.drawnAlways(p.name) : undefined)}
+          {!base && onlyButton(p.name, p, !on.length)}
           <button className="linename" aria-current={(chosen && !many) || undefined} onClick={() => act.choose(p)} onContextMenu={(e) => act.menu(e, { kind: "slot", id: p.id })}>
             <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
             <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
@@ -204,14 +200,13 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
             if (!name) return g.parts.map((p) => slot(p));
             const shown = !folded.has(name), wearing = g.parts.filter((p) => wornOf(c, p).length), can = wearing.filter((p) => canHide(doc, p));
             const menu: MenuOn = g.base ? { kind: "base" } : { kind: "folder", name };
-            const off = wearing.length > 0 && wearing.every((p) => unseen.has(p.id));
+            // The base's eye says what a tap does: the slot being drawn stays, so it doesn't count.
+            const count = g.base ? can : wearing, off = count.length > 0 && count.every((p) => unseen.has(p.id));
             return (
               <div role="group" aria-label={name} key={g.base ? "base" : folderKey(name)}>
                 <div className={`layerline folder${off ? " off" : ""}${!shown && g.parts.includes(part) ? " open" : ""}`}>
-                  {g.base ? lock(COPY.baseShows) : <>
-                    {eye(name, off, !can.length, () => act.hide(can.map((p) => p.id)))}
-                    {onlyButton(name, name, !wearing.length)}
-                  </>}
+                  {eye(name, off, !can.length, () => act.hide(can.map((p) => p.id)), undefined, g.base ? " (Shift+S)" : "")}
+                  {!g.base && onlyButton(name, name, !wearing.length)}
                   <button className="linename" aria-expanded={shown} onClick={() => foldGroup(name)} onContextMenu={(e) => act.menu(e, menu)}>{shown ? <ChevronDownIcon /> : <ChevronRightIcon />}<FolderIcon /><span className="names"><span>{name}</span></span></button>
                   {more(name, menu)}
                 </div>

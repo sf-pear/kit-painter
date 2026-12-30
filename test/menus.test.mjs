@@ -26,9 +26,9 @@ test("each menu has its rows, in order", () => {
   assert.deepEqual(names(rows(d, { kind: "person", i: 0 })), ["Keep", "New person", "Save as preset…"]);
   assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Whole character", "Just this", "Colour", "Grey", "Mirror", "Face guide", "Fit to screen", "Compare"]);
 });
-test("the base has no Show only or Hide", () => {
-  assert.deepEqual(names(rows(at("Hair"), { kind: "slot", id: slot("Face").id })), ["New face shape", "Rename…", "Move to folder", "Slot settings…", "Delete"]);
-  assert.deepEqual(names(rows(at("Hair"), { kind: "base" })), ["New slot"]);
+test("the base can be hidden, but has no Show only", () => {
+  assert.deepEqual(names(rows(at("Hair"), { kind: "slot", id: slot("Face").id })), ["Hide", "New face shape", "Rename…", "Move to folder", "Slot settings…", "Delete"]);
+  assert.deepEqual(names(rows(at("Hair"), { kind: "base" })), ["Hide", "New slot"]);
 });
 test("Move to folder lists the folders, Base, No folder and New folder; the one it is in is ticked", () => {
   const { rows: inside } = rows(at("Hair"), { kind: "slot", id: slot("Nose").id }).find((r) => r.rows);

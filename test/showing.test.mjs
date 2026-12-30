@@ -58,8 +58,8 @@ test("Show only a slot, then again: everything is back", () => {
 test("an eye adds to what shows alone: Eyelids, then Eyeball, without the eyelashes; and takes it away", () => {
   const d = at("Eyelids"), on = showing.justThis(id("Eyelids")), more = showing.withEyes(d, on, [id("Eyeball")]);
   assert.deepEqual(seen(d, more), [...BASE, "Eyeball", "Eyelids"].sort());
-  assert.deepEqual(seen(at("Eyeball"), showing.drawingOn(more, id("Eyeball"))), [...BASE, "Eyeball", "Eyelids"].sort(), "drawing on one of them keeps them");
-  assert.deepEqual(seen(at("Hair"), showing.drawingOn(more, id("Hair"))), [...BASE, "Hair"].sort());
+  assert.deepEqual(seen(at("Eyeball"), showing.drawingOn(doc, more, id("Eyeball"))), [...BASE, "Eyeball", "Eyelids"].sort(), "drawing on one of them keeps them");
+  assert.deepEqual(seen(at("Hair"), showing.drawingOn(doc, more, id("Hair"))), [...BASE, "Hair"].sort());
   assert.deepEqual(seen(d, showing.withEyes(d, more, [id("Eyeball")])), [...BASE, "Eyelids"].sort());
 });
 test("Show only a folder: all of it, on the base, drawn on one of its slots", () => {
@@ -68,12 +68,29 @@ test("Show only a folder: all of it, on the base, drawn on one of its slots", ()
   assert.deepEqual(seen(there, on), [...BASE, ...d.parts.filter((p) => p.group === "Eyes").map((p) => p.name)].sort());
   assert.equal(showing.drawnIn(at("Iris"), "Eyes").name, "Iris", "the one drawn stays drawn");
 });
-test("the base and the slot being drawn can't be hidden", () => {
+test("the slot being drawn can't be hidden", () => {
   const d = at("Hair");
-  for (const s of [showing.WHOLE_CHARACTER, showing.justThis(id("Hair"))]) assert.equal(showing.withEyes(d, s, [id("Face"), id("Hair")]), s);
+  for (const s of [showing.WHOLE_CHARACTER, showing.justThis(id("Hair"))]) assert.equal(showing.withEyes(d, s, [id("Hair")]), s);
   const hidden = showing.withEyes(d, showing.WHOLE_CHARACTER, [id("Nose")]);
   assert.ok(!seen(d, hidden).includes("Nose") && !showing.isWhole(hidden));
   assert.ok(seen(at("Nose"), hidden).includes("Nose"));
+});
+test("the base can be hidden and shown, alone or on the whole character", () => {
+  const d = at("Hair"), alone = showing.justThis(id("Hair")), bare = showing.withBase(d, alone);
+  assert.deepEqual(seen(d, bare), ["Hair"]);
+  assert.deepEqual(seen(d, showing.withBase(d, bare)), [...BASE, "Hair"].sort());
+  assert.deepEqual(seen(d, showing.withEyes(d, alone, [id("Ears")])), ["Body", "Face", "Hair"], "one of its slots");
+  const whole = showing.withBase(d, showing.WHOLE_CHARACTER);
+  assert.equal(seen(d, whole).length, d.parts.length - 3);
+  assert.ok(!showing.isWhole(whole));
+});
+test("a hidden base stays hidden from slot to slot, but the one being drawn shows", () => {
+  const d = at("Hair"), bare = showing.withBase(d, showing.justThis(id("Hair")));
+  assert.deepEqual(seen(at("Nose"), showing.drawingOn(doc, bare, id("Nose"))), ["Nose"]);
+  assert.deepEqual(seen(at("Iris"), showing.showOnly(d, bare, "Eyes")), d.parts.filter((p) => p.group === "Eyes").map((p) => p.name).sort());
+  const face = showing.drawingOn(doc, bare, id("Face"));
+  assert.deepEqual(seen(at("Face"), face), ["Face"]);
+  assert.deepEqual(seen(at("Face"), showing.withBase(at("Face"), face)), BASE);
 });
 test("a layer's eye hides that layer, but not the one being drawn", () => {
   const d = at("Hair"), [back, front] = d.parts.find((p) => p.name === "Hair").layers, s = showing.withLayerEye(showing.withLayerEye(showing.justThis(id("Hair")), back.id), front.id);

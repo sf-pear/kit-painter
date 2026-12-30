@@ -60,8 +60,6 @@ export const COPY = {
   showOnly: "Show only",
   showOnlyIt: (name: string) => `Show only ${name}`,
   baseFolder: "Base",
-  baseShows: "Base always shows",
-  baseAlways: (name: string) => `${name} is part of Base, so it always shows`,
   drawnAlways: (name: string) => `${name} is being drawn, so it always shows`,
   justThis: "Just this",
   folder: "Folder",

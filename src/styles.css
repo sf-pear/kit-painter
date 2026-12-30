@@ -483,11 +483,9 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .layerline > .eye, .noeye { flex: none; width: 34px; height: 100%; border-right: 1px solid #17171a; border-radius: 0; }
 .builder .layerline > .eye { width: 34px; height: 100%; touch-action: manipulation; }
 .builder .layerline > .eye[aria-pressed="true"] { background: none; border-radius: 0; color: #e7a35c; }
-.layerline > .only, .layerline > .lock { flex: none; display: grid; place-items: center; height: 100%; border-right: 1px solid #17171a; border-radius: 0; }
+.layerline > .only { flex: none; display: grid; place-items: center; height: 100%; border-right: 1px solid #17171a; border-radius: 0; }
 .layerline > .only { width: 32px; color: #8a8890; touch-action: manipulation; }
 .builder .layerline > .only[aria-pressed="true"] { background: #4a5672; border-radius: 0; color: #fff; }
-.layerline > .lock { width: 34px; color: #8a8890; }
-.layerline > .lock svg { width: 15px; height: 15px; }
 .linename { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 100%; padding: 0 10px 0 8px; border: 0; border-radius: 0; background: none; text-align: left; }
 .linename:active:not(:disabled) { transform: none; background: none; }
 .linename > svg { flex: none; width: 16px; height: 16px; color: #a3a1a8; }

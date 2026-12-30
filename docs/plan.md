@@ -106,7 +106,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 ### Step 2. The builder in the side panel (built, being tried)
 - The right panel holds what Build has now: every slot with its options, its colours and its strength. It replaces the bottom panel.
 - Every slot and folder has a Show only button beside its eye. It shows that slot or folder on the base; again, and everything is back. An eye turned on meanwhile adds to what shows.
-- The base (Face, Body, Ears at first) is a folder with a lock in place of the eyes: it always shows. The kit says which slots are in it, and a slot's settings change it.
+- The base (Face, Body, Ears at first) is a folder. It shows with whatever shows alone, until it is hidden: by its eyes, its menu or Shift+S. Hidden, it stays so from slot to slot, until it is shown or Whole character is picked. The kit says which slots are in it, and a slot's settings change it.
 - The left side keeps the brush, and the grey picture of what is being drawn (the owner wants it there, big).
 - Every slot, folder, layer, option, colour and test character has a menu, on a right-click or its "⋯" button; so has the canvas, where a finger or pen held still is drawing and never opens it. What the canvas menu does has a button too.
 - The panel folds away. Narrow and upright screens wait: later, borrow Pixel Forge's layout for them.

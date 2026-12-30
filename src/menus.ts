@@ -80,11 +80,10 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       const base = isBase(doc, p), none = !wornOf(doc.character, p).length, now = base || folderOf(doc, p);
       const place = (name: string, to: string | true | undefined): MenuRow => ({ name, on: now === to, pick: () => act.toFolder(p, to) });
       return [
-        ...(base ? [] : [
-          { name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) },
-          eye(s.unseen.has(p.id), none || !canHide(doc, p), () => act.hide([p.id])),
-          "-" as const,
-        ]),
+        // The base shows with everything, so there is no showing only that.
+        ...(base ? [] : [{ name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) }]),
+        eye(s.unseen.has(p.id), none || !canHide(doc, p), () => act.hide([p.id])),
+        "-",
         { name: COPY.newOne(oneOf(p)), pick: () => act.newOption(p) },
         { name: COPY.renameShort, pick: () => act.renameSlot(p) },
         { name: COPY.moveToFolder, rows: [
@@ -96,7 +95,10 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
         { name: COPY.remove, danger: true, disabled: doc.parts.length < 2, pick: () => act.deleteSlot(p) },
       ];
     }
-    case "base": return [{ name: COPY.addPart, pick: () => act.addSlot(true) }];
+    case "base": {
+      const can = doc.parts.filter((p) => isBase(doc, p) && wornOf(doc.character, p).length && canHide(doc, p));
+      return [eye(can.length > 0 && can.every((p) => s.unseen.has(p.id)), !can.length, () => act.hide(can.map((p) => p.id))), "-", { name: COPY.addPart, pick: () => act.addSlot(true) }];
+    }
     case "folder": {
       const its = doc.parts.filter((p) => folderOf(doc, p) === on.name), worn = its.filter((p) => wornOf(doc.character, p).length), can = worn.filter((p) => canHide(doc, p));
       return [

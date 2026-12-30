@@ -45,7 +45,7 @@ import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { folderNamed } from "./FolderPick";
-import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withLayerEye, type Showing } from "./showing";
+import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withBase, withEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withCopy, withoutColour } from "./lists";
 import { download } from "./download";
 import { Materials, lineupOf } from "./Materials";
@@ -1035,7 +1035,7 @@ export function App() {
     renameOption: (p, o) => void renameOption(p, o), duplicateOption: (p, o) => addOption(o, p), deleteOption: (p, o) => void deleteOption(p, o),
     changeColour: (listId, id) => colourActions.edit(listId, id, ctx.by), duplicateColour, deleteColour: (listId, colourId) => setDeleting({ listId, colourId }),
     keep: (i) => setDoc((d) => withKept(d, i)), newPerson: (i) => setDoc((d) => withNewPerson(d, i, part)), savePerson: (i) => void savePerson(i),
-    undo, redo, whole: () => setShowing(WHOLE_CHARACTER), justThis: () => setShowing(justThis(part.id)), grey: setGreyView,
+    undo, redo, whole: () => setShowing(WHOLE_CHARACTER), justThis: () => setShowing((s) => justThis(part.id, doc, s)), grey: setGreyView,
     mirror: () => setMirror(!mirror), faceGuide: toggleFaceGuide, fit: () => setZoom(NO_ZOOM),
   }) : [];
   /** An option chosen to act on: worn and drawn on, never taken off (as a second tap would). */
@@ -1081,7 +1081,8 @@ export function App() {
       else if (k === "]") setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) }));
       else if (k === "0") setZoom(NO_ZOOM);
       else if (e.metaKey || e.ctrlKey) return;
-      else if (k === "s") setShowing((was) => (was.alone ? WHOLE_CHARACTER : justThis(now.current.doc.partId)));
+      else if (k === "s" && e.shiftKey) setShowing((was) => withBase(now.current.doc, was));
+      else if (k === "s") setShowing((was) => (was.alone ? WHOLE_CHARACTER : justThis(now.current.doc.partId, now.current.doc, was)));
       else if (k === "c") setGreyView((on) => !on);
       else if (k === "p") compareNow.current();
       else if (k === "g") setDoc((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
@@ -1132,11 +1133,11 @@ export function App() {
   const choosePart = (p: Part, l?: Layer) => {
     const next = l ?? p.layers[p.layers.length - 1]!;
     setDoc((d) => ({ ...d, partId: p.id, layerId: next.id }));
-    setShowing((s) => drawingOn(s, p.id));
+    setShowing((s) => drawingOn(doc, s, p.id));
     shadeFor(next, p);
     flashLayer();
   };
-  /** Shows only a slot, or a folder, on the base; asked again, everything. What is being drawn always shows, so it moves there. */
+  /** Shows only a slot, or a folder, with the base; asked again, everything. What is being drawn always shows, so it moves there. */
   const only = (what: Part | string) => {
     const to = typeof what === "string" ? drawnIn(doc, what) : what, next = showOnly(doc, showing, what);
     if (to && next.alone && to.id !== part.id) choosePart(to);
@@ -1148,7 +1149,7 @@ export function App() {
     const next = to && !own ? inFolder(made, made.partId, to) : made;
     setAdding(false);
     setDoc(next);
-    setShowing(justThis(next.partId));
+    setShowing((s) => justThis(next.partId, next, s));
   };
   const renameSlot = async (p: Part) => {
     const name = await ask.name(COPY.renameIt(p.name), p.name);
@@ -1160,7 +1161,7 @@ export function App() {
     forget(p.options.flatMap((o) => p.layers.map((l) => pictureKey(o, l))));
     const next = withoutPart(now.current.doc, p.id);
     setDoc(next);
-    if (p.id === part.id) setShowing(justThis(next.partId));
+    if (p.id === part.id) setShowing((s) => justThis(next.partId, next, s));
     return true;
   };
   /** A tap on an option's tile: wears it; of a part worn several at once, a tap on the one being drawn takes it off. */
@@ -1611,7 +1612,7 @@ export function App() {
           <div className="seeing">
             <div className="pill" role="group" aria-label={COPY.showOnCanvas}>
               <button className="small" aria-pressed={isWhole(showing)} title={`${COPY.wholeCharacter} (S)`} onClick={() => setShowing(WHOLE_CHARACTER)}>{COPY.wholeCharacter}</button>
-              <button className="small" aria-pressed={isJustThis(showing, part.id)} title={`${COPY.showOnlyIt(part.name)} (S)`} onClick={() => setShowing(justThis(part.id))}>{COPY.justThis}</button>
+              <button className="small" aria-pressed={isJustThis(showing, part.id)} title={`${COPY.showOnlyIt(part.name)} (S)`} onClick={() => setShowing((s) => justThis(part.id, doc, s))}>{COPY.justThis}</button>
             </div>
             <div className="pill" role="group" aria-label={COPY.showAs}>
               <button className="small" aria-pressed={!greyView} title={`${COPY.inColour} (C)`} onClick={() => setGreyView(false)}>{COPY.inColour}</button>

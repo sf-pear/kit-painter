@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { COPY } from "./copy";
 
@@ -79,7 +80,7 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
   return (
     <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={panel} className="window colourpanel" role="dialog" aria-label={label} style={at}>
-        <div className="heading"><span>{label}</span><button type="button" className="small" onClick={close}>{COPY.done}</button></div>
+        <div className="heading"><span>{label}</span><CloseButton onClick={close} /></div>
         {before}
         <div
           className="colourfield" role="slider" tabIndex={0} aria-label={COPY.colourField} aria-valuetext={text}

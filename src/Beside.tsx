@@ -13,8 +13,9 @@ export function Beside({ button, below = false, label, children }: { button: Ref
         return;
       }
       // Clear of the button's own column; on a narrow screen, where the column is the whole width, over it.
-      const column = button.current!.closest("aside")?.getBoundingClientRect().right ?? at.right;
-      el.style.left = `${Math.max(8, Math.min(column + 8, window.innerWidth - el.offsetWidth - 8))}px`;
+      const column = button.current!.closest("aside")?.getBoundingClientRect();
+      const left = column && column.left >= el.offsetWidth + 16 ? column.left - el.offsetWidth - 8 : (column?.right ?? at.right) + 8;
+      el.style.left = `${Math.max(8, Math.min(left, window.innerWidth - el.offsetWidth - 8))}px`;
       el.style.top = `${Math.max(8, Math.min(at.bottom, window.innerHeight - 8) - el.offsetHeight)}px`;
     };
     place();

@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Doc } from "./kit";
 import { COPY } from "./copy";
@@ -36,7 +37,7 @@ export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: D
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="window" role="dialog" aria-label={COPY.layerOrder}>
-        <div className="heading"><span>{COPY.layerOrder}</span><button className="small" onClick={close}>{COPY.done}</button></div>
+        <div className="heading"><span>{COPY.layerOrder}</span><CloseButton onClick={close} /></div>
         <div className="status">{COPY.front}</div>
         <div className="order" ref={order}>
           {shownIds.map((id, shown) => {

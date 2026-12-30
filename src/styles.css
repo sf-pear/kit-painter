@@ -522,7 +522,19 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .partbody { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 12px; overflow-y: auto; }
 .partbody .tiles { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
 .parttools { display: flex; flex: none; align-items: center; gap: 2px; height: 38px; padding: 0 8px; background: #28282e; border-top: 1px solid #17171a; }
-.wears { flex: 0 1 auto; max-height: 48%; }
+.wears { flex: 0 1 auto; max-height: 64%; }
+.artwork { overflow-y: auto; min-height: 0; }
+.wears > .about { margin: 12px; }
+.activepart, .itemname { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activepart { max-width: 38%; font-weight: 600; margin-right: 6px; }
+.itemname, .itempick { flex: 1; align-self: center; font-size: 12px; color: #d3d3de; }
+.itempick { height: 28px; cursor: pointer; background: #202026; padding: 0 4px; text-overflow: ellipsis; }
+.equipped .linename { gap: 6px; padding: 0 6px; }
+.equipped .itempick, .equipped .itemname { flex: 0 0 36%; max-width: 36%; }
+.equipped .mini { width: 26px; height: 26px; }
+.equipped .grip { width: 14px; }
+.equipped .grip svg { width: 12px; }
+.artwork .partbar { position: sticky; top: 0; z-index: 1; }
 .slotspart { flex: 1 1 0; min-height: 180px; border-bottom: 0; }
 .layerlist { flex: 1; min-height: 0; overflow-y: auto; background: #1f1f24; }
 /* One line of the list: its eye in a column of its own, a small picture, its name. */
@@ -575,9 +587,9 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .historyopt:hover { background: #303038; }
 .historyopt.on { background: #44444e; border-color: #8f8f9c; font-weight: 600; }
 .historyopt.undone { opacity: 0.48; }
-/* The grey picture of what is being drawn: as wide as the tools, unless the canvas is tall. */
-.nowdrawing { margin-top: auto; }
-.nowdrawing .grey { width: auto; max-width: 100%; max-height: 300px; aspect-ratio: var(--ar, 1); align-self: center; }
+/* Keep room for the active layers and the rest of the character below the preview. */
+.nowdrawing { padding: 0 12px 10px; gap: 6px; }
+.nowdrawing .grey { width: auto; max-width: 100%; height: auto; max-height: clamp(100px, 22vh, 220px); aspect-ratio: var(--ar, 1); align-self: center; }
 .nowdrawing .pair .small { padding: 0; }
 /* Under the canvas, clear of the drawing: what shows, and in colour or grey. */
 .seeing { display: flex; flex: none; flex-wrap: wrap; justify-content: center; gap: 6px 16px; padding: 0 10px 8px; }
@@ -604,7 +616,8 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
   .app.draw, .app.draw.narrow { grid-template-columns: minmax(0, 1fr); }
   .builder { overflow-y: auto; }
   .wears, .slotspart { flex: none; max-height: none; }
-  .layerlist, .partbody { overflow: visible; }
+  .layerlist, .artwork { overflow: visible; }
+  .builder > .sidetabs { position: sticky; top: 0; z-index: 2; }
   .person { flex-basis: 84px; }
   .app.draw .side { max-height: 26vh; }
     .side.strip { flex-direction: row; padding: 8px 10px; overflow-x: auto; }
@@ -690,3 +703,9 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .kitfoot { display: flex; align-items: center; padding: 6px 4px 6px 10px; border-top: 1px solid #34343b; }
 .kitfoot .gap { flex: 1; }
 .kitfoot .bare { width: 36px; height: 36px; }
+
+.bare.closebutton { flex: none; width: 32px; height: 32px; border-radius: 6px; color: #c3c2ca; }
+.bare.closebutton:is(:hover, :focus-visible) { background: #ffffff12; color: #fff; }
+@media (pointer: coarse) {
+  .bare.closebutton { width: 40px; height: 40px; }
+}

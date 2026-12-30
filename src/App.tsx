@@ -1,9 +1,10 @@
+import { CloseButton } from "./CloseButton";
 import { TIPS, brushFor, myPaint, softOfTip, widthOf, type TipId } from "./brushes";
 import { BrushPicker } from "./BrushPicker";
 import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
+import { baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
@@ -17,10 +18,10 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
-  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, newPart, pickOf, swapWorn, pictureKey, pictureKeys,
   asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
-  fadeOf, fadingLayers, buildGroups, movedInBuild, charactersOf, hasLayer, layersOf, withNewLayer, withoutOption, isOff, playerAxes, playerPicks, withSwitch,
+  fadeOf, fadingLayers, buildGroups, movedInBuild, charactersOf, artworkLayer, layersOf, withNewLayer, withoutOption, isOff, playerAxes, playerPicks, withSwitch,
 } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
@@ -48,7 +49,7 @@ import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, lockedTo, newColourName, steppedBack, withColour, withColourAt, withColours, withCopy, withLayerPalette, withLock, withOwnPalette, withPicked, withoutColour, type ColourList } from "./lists";
+import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, listFor, lockedTo, newColourName, steppedBack, withColour, withColourAt, withColours, withCopy, withLayerPalette, withLock, withOwnPalette, withPicked, withoutColour, type ColourList } from "./lists";
 import { download } from "./download";
 import { MODELS, Materials, lineupOf } from "./Materials";
 import { History } from "./History";
@@ -168,7 +169,7 @@ export function App() {
   /** The levels of the drawing being worked on, beside their button. */
   const levelsButton = useRef<HTMLButtonElement>(null);
   const [levelsOpen, setLevelsOpen] = useState(false);
-  const openLevels = () => { setGuideOpen(false); setHistoryOpen(false); setLevelsOpen(true); };
+  const openLevels = () => { setSlotOpen(true); setPanelOpen(true); setSideTab("draw"); setGuideOpen(false); setHistoryOpen(false); setLevelsOpen(true); };
   /** The History popover beside the History button. */
   const historyButton = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -222,6 +223,9 @@ export function App() {
   /** Draw's right panel, folded to a strip or not; in it, whether the chosen slot is open. */
   const [panelOpen, setPanelOpen] = useState(true);
   const [slotOpen, setSlotOpen] = useState(true);
+  useEffect(() => {
+    if (!slotOpen || !panelOpen || sideTab !== "draw") setLevelsOpen(false);
+  }, [slotOpen, panelOpen, sideTab]);
   /** The headings of slots folded away, in Draw and in Build. */
   const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(new Set());
   /** The canvas as the plain grey that is really painted, instead of through the colour ramps. */
@@ -249,9 +253,9 @@ export function App() {
   const worn = wornOf(character, part);
   const option = worn.find((o) => o.id === drawnId) ?? pickOf(character, part);
   // A layer only another option has can't be drawn on here: the front one this option has is.
-  const pickedLayer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
-  const layer = hasLayer(pickedLayer, option) ? pickedLayer : layersOf(part, option).at(-1) ?? pickedLayer;
-  const target = option ? pictureKey(option, layer) : undefined;
+  const availableLayer = artworkLayer(doc, part, option);
+  const layer = availableLayer ?? part.layers[0]!;
+  const target = option && availableLayer ? pictureKey(option, layer) : undefined;
   const wornSlots = doc.parts.filter((p) => wornOf(character, p).length).length;
   const hiddenWorn = doc.parts.filter((p) => unseen.has(p.id) && wornOf(character, p).length).length;
   const tone = colourOf(doc, character, SKIN);
@@ -259,17 +263,7 @@ export function App() {
   /** Its pictures keep their own colours: no shades or levels, and the brush paints in a colour. */
   const keeps = isKept(material);
   const levels = target && !keeps ? doc.levels?.[target] : undefined;
-  /** The character as the drawing shows it: in the colours picked beside the shades. */
-  const seen = character;
-  const colourRamp = layerRamp(doc, seen, layer);
-  // Ink darkens what is under it: its shades are shown as they look on the skin.
-  const onSkin = useMemo(() => {
-    const [r, g, b] = hexRgb(tone.colour), out = new Uint8Array(256 * 4);
-    for (let i = 0; i < 256; i++) out.set([(r * colourRamp[i * 4]!) / 255, (g * colourRamp[i * 4 + 1]!) / 255, (b * colourRamp[i * 4 + 2]!) / 255, 255], i * 4);
-    return out;
-  }, [tone.colour, colourRamp]);
-  /** The shades are the greys that are painted, whatever colour they are shown in. */
-  const ramp = GREY;
+  const ramp = brushRamp(doc, layer, greyView);
   const greys = useMemo(() => (levelsOpen && target && painting.has(target) ? greysOf(painting.layer(target).snapshot()) : levelsOpen ? new Float64Array(256) : undefined), [levelsOpen, target, painting, edits, ready]);
   /** The places marked on what is being drawn. The one the brush is on, by name. */
   const marks = marksOf(material);
@@ -326,9 +320,10 @@ export function App() {
       stale.current.clear();
       const d = now.current.doc;
       const p = d.parts.find((x) => x.id === d.partId) ?? d.parts[0]!;
-      const l = p.layers.find((x) => x.id === d.layerId) ?? p.layers[0]!;
+
       const c = d.character;
       const drawn = wornOf(c, p).find((o) => o.id === now.current.drawnId) ?? pickOf(c, p);
+      const l = artworkLayer(d, p, drawn) ?? p.layers[0]!;
       const drawnKey = drawn && pictureKey(drawn, l);
       if (main.current) {
         // Lashes are drawn on the eye shape they belong to, so the stroke is where the pen is; the people below keep their own. Nothing drawn yet: any shape will do.
@@ -404,18 +399,18 @@ export function App() {
       // The list of slots: each one's own drawing, and each of its layers'. A stroke changes only the slot it is on.
       for (const sp of d.parts) {
         if (job && sp !== p) continue;
-        const wears = pickOf(c, sp), crop = wears && cropOf(sp, wears);
-        const alone = (l?: Layer) => (l?.mask ? greyOf(d, wears, l) : stackOf(d, c, skinOf(d, c), sp).filter((x) => !l || x.id.endsWith(`:${l.id}`))).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }));
+        const wears = sp === p ? drawn : pickOf(c, sp), crop = wears && cropOf(sp, wears);
+        const alone = (l?: Layer) => (l?.mask ? greyOf(d, wears, l) : stackOf(d, l && wears && sp.many ? wearingOnly(c, sp, wears.id) : c, skinOf(d, c), sp).filter((x) => !l || x.id.endsWith(`:${l.id}`))).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }));
         const mini = smalls.current.get(`slot:${sp.id}`);
         if (mini) mapper.render(alone(), mini, crop);
         for (const l of sp.layers) { const own = smalls.current.get(`layer:${l.id}`); if (own) mapper.render(alone(l), own, crop); }
       }
-      for (const o of p.options) {
-        const thumb = smalls.current.get(`option:${o.id}`);
-        if (!thumb) continue;
-        const cr = cropOf(p, o);
-        if (cr) mapper.render(stackOf(d, wearingOnly(c, p, o.id), skinOf(d, c)), thumb, cr);
-        else thumb.getContext("2d")?.clearRect(0, 0, thumb.width, thumb.height);
+      for (const sp of d.parts) {
+        if (!sp.many || (job && sp !== p)) continue;
+        for (const o of wornOf(c, sp)) {
+          const thumb = smalls.current.get(`worn:${o.id}`);
+          if (thumb) mapper.render(stackOf(d, wearingOnly(c, sp, o.id), skinOf(d, c), sp), thumb, cropOf(sp, o));
+        }
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
@@ -1179,7 +1174,7 @@ export function App() {
   // ----- the character, parts and options -----
   const setCharacter = (change: (c: Character) => Character) => setDoc((d) => ({ ...d, character: change(d.character) }));
   const choosePart = (p: Part, l?: Layer) => {
-    const next = l ?? p.layers[p.layers.length - 1]!;
+    const next = l ?? artworkLayer(doc, p, pickOf(character, p)) ?? p.layers[0]!;
     setDoc((d) => ({ ...d, partId: p.id, layerId: next.id }));
     shadeFor(next, p);
     flashLayer();
@@ -1209,12 +1204,14 @@ export function App() {
     setDoc(next);
     return true;
   };
-  /** A tap on an option's tile: wears it; of a part worn several at once, a tap on the one being drawn takes it off. */
-  const tapOption = (o: Option) => {
-    if (!part.many) setCharacter((c) => withPick(c, part.id, o.id));
-    else if (!worn.some((w) => w.id === o.id)) { setCharacter((c) => toggled(c, part, o.id)); setDrawnId(o.id); }
-    else if (o.id === option?.id) setCharacter((c) => toggled(c, part, o.id));
-    else setDrawnId(o.id);
+  const selectArtwork = (p: Part, o: Option, l?: Layer) => {
+    const next = l ?? artworkLayer(doc, p, o);
+    setDrawnId(o.id);
+    if (next && (next.id !== layer.id || p.id !== part.id)) choosePart(p, next);
+  };
+  const swapArtwork = (p: Part, from: Option, to: Option) => {
+    setCharacter((c) => swapWorn(c, p, from, to));
+    if (p === part && from === option) selectArtwork(p, to);
   };
   /** A new option: empty, or starting as a copy of one the part already has. */
   const addOption = (from?: Option, to: Part = part) => {
@@ -1412,17 +1409,6 @@ export function App() {
     return <button className="bare" title={label} aria-label={`${axisName(doc, axis)}: ${label}`} aria-pressed={locked} onClick={() => setCharacter((c) => withLock(doc, c, axis, !locked))}>{locked ? <LockIcon /> : <UnlockIcon />}</button>;
   };
 
-  const stripAxis = axisOf(doc, layer);
-  /** One choice of colour, with its lock where it follows another palette. */
-  const colourRow = (a: string) => <ColourPick key={a} doc={doc} character={character} axis={a} title={axisName(doc, a)} actions={colourActions} after={hairLock(a)} locked={isLocked(doc, character, a) ? COPY.lockedTo(materialName(lockedTo(doc, a)!)) : undefined} />;
-  /** In Draw, with the slot's options: its colours, and how strongly it shows under the colour that fades. */
-  const slotColours = () => {
-    const axes = axesOf(doc, part), fading = fadingLayers(part), fadeAxes = fading.map((l) => axisOf(doc, l)), pct = Math.round(fadeOf(character, part) * 100);
-    const strength = fading.length > 0 && slider(fading.length === 1 && part.layers.length > 1 ? COPY.strengthOf(fading[0]!.name) : COPY.partStrength, pct, 0, 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [part.id]: v / 100 } })), `${pct}%`);
-    const last = axes.filter((a) => fadeAxes.includes(a)).at(-1);
-    return <>{axes.map((a) => <Fragment key={a}>{colourRow(a)}{a === last && strength}</Fragment>)}{!last && strength}</>;
-  };
-
   /** Where Build has what several slots share: a colour one slot takes is with that slot; one that many take is at the top of the folder where most of them are, the one further back when two have as many. The shoulders' width likewise. */
   const sharedAt = useMemo(() => {
     const groups = buildGroups(doc), slot = new Map<string, string[]>(), folder = new Map<number, string[]>();
@@ -1445,7 +1431,7 @@ export function App() {
   const sideTabs = (
     <div className="sidetabs" role="tablist" aria-label={COPY.sideTabs}>
       <button role="tab" aria-selected={sideTab === "kit"} onClick={() => { setSideTab("kit"); setPanelOpen(true); }}>{COPY.kitTab}</button>
-      <button role="tab" aria-selected={sideTab === "draw"} onClick={() => setSideTab("draw")}>{COPY.draw}</button>
+      <button role="tab" aria-selected={sideTab === "draw"} onClick={() => setSideTab("draw")}>{COPY.layers}</button>
       <button role="tab" aria-selected={sideTab === "build"} onClick={() => setSideTab("build")}>{COPY.build}</button>
     </div>
   );
@@ -1569,7 +1555,7 @@ export function App() {
             <p className="about">{COPY.keptAbout}</p>
             <LayerBlend doc={doc} layer={layer} change={setDoc} />
           </div> : <div className="group">
-            <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.palette)}><SlidersIcon /></button></div>
+            <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.fineTuneShading} aria-label={COPY.fineTuneShading} onClick={() => openMaterials(layer.palette)}><SlidersIcon /></button></div>
             <div className="shades" role="group" aria-label={COPY.shades}>
               {marks.map((x) => <button key={x.id} className="shadebox" style={{ background: rampCss(ramp, x.at * 255) }} aria-pressed={x.id === shadeOn?.id} aria-label={x.name} title={x.name} onClick={() => setTool((t) => ({ ...t, shade: Math.round(x.at * 255), use: toPaint(t.use) }))} />)}
             </div>
@@ -1606,21 +1592,6 @@ export function App() {
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div>
-          <div className="group nowdrawing">
-            <div className="heading">
-              <span>{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</span>
-              <button className="bare" aria-haspopup="menu" title={COPY.menuFor(layer.name)} aria-label={COPY.menuFor(layer.name)} onClick={(e) => openCtx(e, { kind: "layer", id: layer.id })}><MoreIcon /></button>
-            </div>
-            <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
-            {(layer.mask || layer.palette === "lipstick") && part.layers.length > 1 && (
-              <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{layer.mask ? COPY.guessOpening : COPY.guessLipstick}</span></button>
-            )}
-            <button ref={levelsButton} className="small withicon" disabled={!target || keeps} aria-pressed={levelsOpen} aria-expanded={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}><LevelsIcon /><span>{COPY.levels}</span></button>
-            <div className="pair">
-              <button className="small withicon" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}><ImportIcon /><span>{COPY.importIt}</span></button>
-              <button className="small withicon" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}><ExportIcon /><span>{COPY.exportIt}</span></button>
-            </div>
-          </div>
         </aside>
       )}
 
@@ -1656,7 +1627,7 @@ export function App() {
           {mode === "draw" && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => { setLevelsOpen(false); setGuideOpen(!guideOpen); }}><RulerIcon /></button>}
           {mode === "draw" && guideOpen && (
             <div className="guidepanel">
-              <div className="heading"><span>{COPY.guide}</span><button className="small" onClick={closeGuide}>{COPY.done}</button></div>
+              <div className="heading"><span>{COPY.guide}</span><CloseButton onClick={closeGuide} /></div>
               <div className="heading">{COPY.faceGuide}</div>
               <GuidePicker
                 guide={doc.guide} presets={presets} favourite={favourite} setFavourite={setFavourite}
@@ -1705,7 +1676,7 @@ export function App() {
             <span className="num">{Math.round(zoom.z * 100)}%</span>
             <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
           </div>
-          {mode === "draw" && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <button className="small" onClick={() => setTraceMove(false)}>{COPY.done}</button></div>}
+          {mode === "draw" && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <CloseButton onClick={() => setTraceMove(false)} /></div>}
           {mode === "draw" && lasso && loop && !looping.current && (
             <div className="hint live">
               <select className="small" aria-label={COPY.lassoMoveTo} value="" onChange={(e) => moveLoop(e.target.value)}>
@@ -1715,7 +1686,7 @@ export function App() {
               <button className="small" onClick={() => setLoop(null)}>{COPY.cancel}</button>
             </div>
           )}
-          {mode === "draw" && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <button className="small" onClick={() => setGuideMove(false)}>{COPY.done}</button></div>}
+          {mode === "draw" && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <CloseButton onClick={() => setGuideMove(false)} /></div>}
           {mode === "draw" && !target && <div className="hint">{COPY.nothingToDraw(part.name)}</div>}
         </div>
         {mode === "draw" && comparing && <Crowd count={guests.length} small={small} size={{ width: 320, height: tall(320) }} choose={(i) => { setDoc((d) => withGuest(d, part, wearing(d, guests[i]!, part, option))); setComparing(false); }} />}
@@ -1778,18 +1749,30 @@ export function App() {
             tabs={sideTabs}
             doc={doc} part={part} layer={layer} option={option} open={slotOpen} setOpen={setSlotOpen}
             folded={foldedGroups} foldGroup={(name) => setFoldedGroups(flipped(foldedGroups, name))}
-            unseen={unseen} alone={showing.alone?.by} reference={reference?.partId === part.id ? reference.optionId : undefined} canDraw={!!target}
-            small={small} thumb={THUMB} colours={slotColours()}
+            unseen={unseen} alone={showing.alone?.by} small={small}
+            preview={
+              <div className="group nowdrawing">
+                <div className="heading">
+                  <span>{layer.name}</span>
+                  <button className="bare" aria-haspopup="menu" title={COPY.menuFor(layer.name)} aria-label={COPY.menuFor(layer.name)} onClick={(e) => openCtx(e, { kind: "layer", id: layer.id })}><MoreIcon /></button>
+                </div>
+                <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
+                {(layer.mask || layer.palette === "lipstick") && part.layers.length > 1 && (
+                  <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{layer.mask ? COPY.guessOpening : COPY.guessLipstick}</span></button>
+                )}
+                <button ref={levelsButton} className="small withicon" disabled={!target || keeps} aria-pressed={levelsOpen} aria-expanded={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}><LevelsIcon /><span>{COPY.levels}</span></button>
+                <div className="pair">
+                  <button className="small withicon" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}><ImportIcon /><span>{COPY.importIt}</span></button>
+                  <button className="small withicon" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}><ExportIcon /><span>{COPY.exportIt}</span></button>
+                </div>
+              </div>
+            }
             act={{
-              fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true), addSlot: () => setAdding({}),
-              keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), newFolder: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => withNewFolder(d, name))),
-              choose: choosePart, settings: () => setSettings({}), hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
-              tap: tapOption, takeOff: () => setCharacter((c) => withPick(c, part.id, null)), newOption: () => addOption(),
-              duplicate: () => option && addOption(option),
-              guide: () => option && setReference(reference?.optionId === option.id ? undefined : { partId: part.id, optionId: option.id }),
-              newLayer: () => void newOptionLayer(),
-              rename: () => option && void renameOption(part, option), clear: () => void clearLayer(), remove: () => option && void deleteOption(part, option),
-              menu: openCtx,
+              fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true),
+              keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)),
+              choose: selectArtwork, swap: swapArtwork, settings: () => setSettings({}),
+              hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
+              newLayer: () => void newOptionLayer(), menu: openCtx,
               toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
               reorder: (fromId, toId) => setDoc((d) => {
                 const fromIdx = d.parts.findIndex((x) => x.id === fromId), toIdx = d.parts.findIndex((x) => x.id === toId);
@@ -1797,9 +1780,17 @@ export function App() {
                 const target = d.parts[toIdx]!, moved = { ...d.parts[fromIdx]!, group: target.group };
                 const parts = d.parts.filter((x) => x.id !== fromId);
                 parts.splice(toIdx, 0, moved);
-                // Also move the slot's drawn layers in `stack` relative to the target slot's layers (keeping Back hair at the back).
-                const moveIds = moved.layers.filter((l) => !l.mask && l.name.toLowerCase() !== "back").map((l) => l.id);
-                const targetIds = target.layers.filter((l) => !l.mask).map((l) => l.id);
+                // Move the front group only. Layers separated from it by another part keep their position.
+                const frontGroup = (p: Part) => {
+                  const ids = new Set(p.layers.filter((l) => !l.mask).map((l) => l.id));
+                  const group: string[] = [];
+                  for (const id of [...d.stack].reverse()) {
+                    if (ids.has(id)) group.unshift(id);
+                    else if (group.length) break;
+                  }
+                  return group;
+                };
+                const moveIds = frontGroup(moved), targetIds = frontGroup(target);
                 if (!moveIds.length || !targetIds.length) return { ...d, parts };
                 const rest = d.stack.filter((id) => !moveIds.includes(id));
                 const anchor = fromIdx < toIdx
@@ -1814,16 +1805,6 @@ export function App() {
       ) : !panelOpen ? (
           <aside className="side strip">
           <button className="square" title={COPY.showPanel} aria-label={COPY.showPanel} aria-expanded={false} onClick={() => setPanelOpen(true)}><FoldOutIcon /></button>
-          {stripAxis && stripAxis !== SKIN && (() => {
-            const list = listFor(doc, stripAxis), on = colourOf(doc, character, stripAxis).id;
-            return (
-              <Fragment>
-                <span className="rule" />
-                {list.colours.map((c) => <button key={c.id} className="dot" style={{ background: c.colour }} title={c.name} aria-label={c.name} aria-pressed={c.id === on} onContextMenu={(e) => colourActions.menu(e, stripAxis, c.id)} onClick={(e) => (c.id === on ? colourActions.edit(list.id, c.id, e.currentTarget.getBoundingClientRect()) : colourActions.pick(stripAxis, c.id))} />)}
-                <button className="dot plus" title={COPY.addColour} aria-label={COPY.addColour} onClick={(e) => colourActions.add(stripAxis, e.currentTarget.getBoundingClientRect())}>+</button>
-              </Fragment>
-            );
-          })()}
           <span className="rule" />
           <button className="square" title={COPY.compare} aria-label={COPY.compare} aria-pressed={comparing} onClick={toggleCompare}><GridIcon /></button>
           <button className="square" title={COPY.layerOrder} aria-label={COPY.layerOrder} onClick={() => setOrdering(true)}><LayersIcon /></button>
@@ -1960,9 +1941,9 @@ export function App() {
       {mode === "draw" && historyOpen && (
         <History button={historyButton} entries={painting.entries()} start={COPY.historyStart} jump={(n) => stepped(painting.jumpTo(n))} close={() => setHistoryOpen(false)} />
       )}
-      {mode === "draw" && levelsOpen && !keeps && target && greys && (
+      {mode === "draw" && panelOpen && sideTab === "draw" && slotOpen && levelsOpen && !keeps && target && greys && (
         <Beside button={levelsButton} label={COPY.levels}>
-          <div className="heading"><span>{COPY.levels}</span><button className="small" onClick={() => setLevelsOpen(false)}>{COPY.done}</button></div>
+          <div className="heading"><span>{COPY.levels}</span><CloseButton onClick={() => setLevelsOpen(false)} /></div>
           <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
         </Beside>
       )}

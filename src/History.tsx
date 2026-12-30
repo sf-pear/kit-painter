@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import type { RefObject } from "react";
 import { Beside } from "./Beside";
 import type { HistoryEntry } from "./paint/painting";
@@ -18,7 +19,7 @@ export function History({ button, below, entries, start, jump, close }: {
   const on = entries.filter((e) => !e.undone).at(-1)?.index;
   return (
     <Beside button={button} below={below} label={COPY.history}>
-      <div className="heading"><span>{COPY.history}</span><button className="small" onClick={close}>{COPY.done}</button></div>
+      <div className="heading"><span>{COPY.history}</span><CloseButton onClick={close} /></div>
       {!entries.length ? <p className="about">{COPY.historyEmpty}</p> : (
         <div className="historylist" role="listbox" aria-label={COPY.history}>
           <button type="button" className={`historyopt${on === undefined ? " on" : ""}`} onClick={() => jump(entries[0]!.index - 1)}><span>{start}</span></button>

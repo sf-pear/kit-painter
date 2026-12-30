@@ -183,3 +183,64 @@ test("a layer only one option has: drawn for it alone, copied with it, gone with
   assert.ok(!clip() && !doc.stack.includes("clip"));
   assert.deepEqual(part().options.map((o) => o.id), ["long"]);
 });
+
+test("the brush follows the active layer and colour while Grey keeps the same shade values", () => {
+  const doc = kit.newKit(768, 768, ["Face", "Hair", "Eyes"]);
+  const front = layerOf(doc, "Hair", "Front"), back = layerOf(doc, "Hair", "Back");
+  const iris = layerOf(doc, "Eyes", "Iris");
+  const grey = kit.brushRamp(doc, front, true);
+  const brown = kit.brushRamp(doc, front, false);
+  const blonde = lists.listFor(doc, "hair").colours.find((c) => c.name === "Blonde");
+  const changed = { ...doc, character: lists.withPicked(doc, doc.character, "hair", blonde.id) };
+  const coloured = kit.brushRamp(changed, front, false);
+  assert.notDeepEqual(coloured, brown);
+  assert.deepEqual(coloured, kit.brushRamp(changed, back, false));
+  assert.deepEqual(kit.brushRamp(changed, iris, false), kit.brushRamp(doc, iris, false));
+  const rendered = kit.stackOf(changed, changed.character, kit.skinOf(changed, changed.character));
+  assert.deepEqual(coloured, rendered.find((x) => x.id.endsWith(front.id)).ramp);
+  assert.deepEqual(kit.brushRamp(changed, front, true), grey);
+  assert.deepEqual(kit.brushRamp(changed, { ...front, mask: true }, false), grey);
+  for (let i = 0; i < 256; i++) assert.deepEqual([...grey.slice(i * 4, i * 4 + 3)], [i, i, i]);
+});
+
+test("swapping equipped items leaves other selections and the active drawing alone", () => {
+  const p = { id: "patches", many: true, options: ["a", "b", "c"].map((id) => ({ id, name: id })) };
+  const [a, b, c] = p.options;
+  const before = { picks: { patches: ["a", "b"], flag: "stripes" }, colours: { thread: "gold" } };
+  const after = kit.swapWorn(before, p, b, c);
+  assert.deepEqual(after, { ...before, picks: { patches: ["a", "c"], flag: "stripes" } });
+  assert.equal(kit.swapWorn(before, p, a, b), before);
+  assert.equal(kit.swapWorn(before, p, c, a), before);
+  const single = { ...p, many: false };
+  assert.equal(kit.swapWorn({ picks: { patches: "a" } }, single, a, b).picks.patches, "b");
+});
+
+test("custom artwork uses the kit stack, retaining shared layers and skipping unavailable ones", () => {
+  const part = { layers: [{ id: "runes", only: ["enchanted"] }, { id: "trim" }, { id: "wood" }] };
+  const doc = { stack: ["wood", "trim", "runes"], layerId: "runes" };
+  assert.equal(kit.artworkLayer(doc, part, { id: "enchanted" }).id, "runes");
+  assert.equal(kit.artworkLayer(doc, part, { id: "plain" }).id, "trim");
+  assert.equal(kit.artworkLayer({ ...doc, layerId: "wood" }, part, { id: "plain" }).id, "wood");
+});
+
+test("Layers shows a custom item's preview and layers before equipped parts and skips empty folders", async () => {
+  const { createElement } = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { BuilderPanel } = await server.ssrLoadModule("/src/BuilderPanel.tsx");
+  const doc = kit.newKit(512, 512, ["Face", "Hair"]);
+  const [base, part] = doc.parts;
+  base.name = "Unused part";
+  doc.character = kit.withPick(doc.character, base.id, null);
+  part.name = "Wands";
+  part.options[0].name = "Oak";
+  part.options.push({ id: "ash", name: "Ash" });
+  part.layers[0].name = "Wood";
+  part.layers[1].name = "Gem";
+  part.layers[1].only = ["ash"];
+  const html = renderToStaticMarkup(createElement(BuilderPanel, {
+    doc, part, layer: part.layers[0], option: part.options[0], open: true,
+    preview: "Isolated artwork", folded: new Set(), unseen: new Set(), small: () => null, act: {},
+  }));
+  assert.match(html, /Wands.*Oak.*Ash.*Isolated artwork.*Wood.*On the canvas.*Wands/);
+  assert.doesNotMatch(html, /Unused part|aria-label="Base"|Gem|class="tiles"/);
+});

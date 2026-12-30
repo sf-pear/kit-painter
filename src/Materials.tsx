@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_MATERIALS, SLIDERS, blendOf, rampOf, type Material } from "./paint/ramp";
 import type { HistoryEntry } from "./paint/painting";
@@ -165,7 +166,7 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
             <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-expanded={historyOpen} aria-pressed={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><HistoryIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!undo} onClick={undo}><UndoIcon /></button>
             <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!redo} onClick={redo}><RedoIcon /></button>
-            <button className="small" onClick={close}>{COPY.done}</button>
+            <CloseButton onClick={close} />
           </span>
         </div>
         <div className="comparebar">

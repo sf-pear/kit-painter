@@ -48,7 +48,7 @@ void main() {
     wuv.x = (uv.x - 0.5) / sx + 0.5;
   }
   // A crop or build warp may reach past the picture's edge: nothing is there.
-  if (wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
+  bool outside = wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0;
   highp vec2 suv = wuv;
   if (carryWidth > 0.0) {
     highp float column = suv.x * carryWidth - 0.5, whole = floor(column);
@@ -58,16 +58,19 @@ void main() {
     // The picture's rows are turned over here: down is less.
     suv += by;
     // Past the edge, or over the middle of the face: nothing is there.
-    if (left != (suv.x < mid) || suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
+    outside = outside || left != (suv.x < mid) || suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0;
   }
+  // Sample mipmapped pictures before returning per pixel: implicit texture derivatives
+  // are undefined across divergent branches, which can paint a fringe around a zoomed-out crop.
   vec4 s = texture2D(src, suv);
-  if (s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
+  float maskAlpha = texture2D(mask, wuv).a;
+  float excludeAlpha = hasExclude > 0.5 ? texture2D(exclude, wuv).a : 0.0;
+  if (outside || s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   float grey = clamp(s.r / s.a, 0.0, 1.0);
   // Keep colours: the picture as it is, no ramp.
   vec3 c = keep > 0.5 ? s.rgb / s.a : texture2D(ramp, vec2((grey * 255.0 + 0.5) / 256.0, 0.5)).rgb;
   // An opening cuts the layer: where it isn't painted, only "rest" of the layer is left.
-  float a = s.a * opacity * mix(rest, 1.0, texture2D(mask, wuv).a);
-  if (hasExclude > 0.5) a *= (1.0 - texture2D(exclude, wuv).a);
+  float a = s.a * opacity * mix(rest, 1.0, maskAlpha) * (1.0 - excludeAlpha);
   if (blend > 1.5) {
     vec4 u = texture2D(under, at);
     vec3 b = u.a > 0.0 ? min(u.rgb / u.a, 1.0) : vec3(0.0);

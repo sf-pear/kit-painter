@@ -381,6 +381,12 @@ export const withPick = (c: Character, partId: string, optionId: string | null):
 /** The character wearing exactly this one option of a part. */
 export const wearingOnly = (c: Character, part: Part, optionId: string): Character => withPicks(c, part, [optionId]);
 const withPicks = (c: Character, part: Part, ids: string[]): Character => ({ ...c, picks: { ...c.picks, [part.id]: part.many ? ids : ids[0] ?? null } });
+/** Replace exactly one equipped item without adding or removing other items. */
+export function swapWorn(c: Character, p: Part, from: Option, to: Option): Character {
+  const worn = wornOf(c, p);
+  if (!worn.includes(from) || worn.includes(to) || !p.options.includes(to)) return c;
+  return withPicks(c, p, worn.map((o) => o === from ? to.id : o.id));
+}
 /** Puts an option of a part worn several at once on, or takes it off. */
 export function toggled(c: Character, part: Part, optionId: string): Character {
   const ids = wornOf(c, part).map((o) => o.id);
@@ -394,6 +400,13 @@ export const skinOf = (doc: Doc, c: Character) => colourOf(doc, c, SKIN).colour;
 export const hasLayer = (layer: Layer, option: Option | undefined): boolean => !layer.only || (!!option && layer.only.includes(option.id));
 /** The layers an option is drawn on: its part's, and its own. */
 export const layersOf = (part: Part, option: Option | undefined): Layer[] => part.layers.filter((l) => hasLayer(l, option));
+/** Front to back, including only the layers available on this particular item. */
+export const artworkLayers = (doc: Doc, part: Part, option: Option | undefined) =>
+  layersOf(part, option).sort((a, b) => doc.stack.indexOf(b.id) - doc.stack.indexOf(a.id));
+export function artworkLayer(doc: Doc, part: Part, option: Option | undefined) {
+  const available = artworkLayers(doc, part, option);
+  return available.find((l) => l.id === doc.layerId) ?? available.find((l) => !l.mask) ?? available[0];
+}
 /**
  * A new layer on a part, in front of its front-most one, coloured like that one. With an option: only that option
  * has it (a coat's buttons).
@@ -611,6 +624,9 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     });
   });
 }
+/** Brush values already account for levels when painted. Only their display changes with the view. */
+export const brushRamp = (doc: Doc, layer: Layer, greyView: boolean) =>
+  greyView || layer.mask || layer.keep ? GREY : layerRamp(doc, doc.character, layer, skinOf(doc, doc.character));
 /** Grey as a drawing shows it: with its levels, without a material. */
 export const greyRamp = (doc: Doc, key: string) => levelledRamp(GREY, doc.levels?.[key]);
 /** One option's layer alone, in grey. */

@@ -45,7 +45,7 @@ export function useAsk(): [ReactNode, Ask] {
     return {
       confirm: (text, yes) => open<boolean>({ text, yes, danger: true }),
       agree: (text, yes) => open<boolean>({ text, yes }),
-      name: (text, value) => open<string | undefined>({ text, value, yes: COPY.done }),
+      name: (text, value) => open<string | undefined>({ text, value, yes: COPY.ok }),
       tell: async (text) => { await open<boolean>({ text, yes: COPY.ok, only: true }); },
     };
   }, []);

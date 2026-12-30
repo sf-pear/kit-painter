@@ -1,3 +1,4 @@
+import { CloseButton } from "./CloseButton";
 import type { Dispatch, SetStateAction } from "react";
 import { withLayerPalette } from "./lists";
 import { folderOf, inFolder, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
@@ -76,7 +77,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="window" role="dialog" aria-label={COPY.partSettings(part.name)}>
-        <div className="heading"><span>{COPY.partSettings(part.name)}</span><button className="small" onClick={close}>{COPY.done}</button></div>
+        <div className="heading"><span>{COPY.partSettings(part.name)}</span><CloseButton onClick={close} /></div>
 
         <label className="row two">
           <span>{COPY.name}</span>

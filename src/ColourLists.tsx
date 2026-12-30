@@ -4,6 +4,7 @@ import { colourOf, editColour, listFor, wearersOf, withoutColour, type ColourLis
 import type { Character, Doc } from "./kit";
 import { COPY, materialName } from "./copy";
 import { MoreIcon, PencilIcon } from "./icons";
+import { useReorder } from "./reorder";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
 export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel: what is changed meanwhile is one undo step a kind. */ visit: string };
@@ -14,9 +15,11 @@ export type ColourActions = {
   add: (axis: string, by: DOMRect) => void;
   edit: (listId: string, colourId: string, by: DOMRect) => void;
   menu: (e: MouseEvent, axis: string, id: string) => void;
+  /** A colour to another place in its list; `drag` is the same during one drag. */
+  move: (listId: string, id: string, to: number, drag: string) => void;
 };
 
-/** One choice of colour: its list as swatches, the one worn by name. The pencil opens the colour; the dots, or a right-click, its menu. */
+/** One choice of colour: its list as swatches, the one worn by name. Dragged, a swatch goes to another place. The pencil opens the colour; the dots, or a right-click, its menu. */
 export function ColourPick({ doc, character, axis, title, actions, children, after, locked }: {
   doc: Doc;
   character: Character;
@@ -31,6 +34,7 @@ export function ColourPick({ doc, character, axis, title, actions, children, aft
   locked?: string | undefined;
 }) {
   const list = listFor(doc, axis), on = colourOf(doc, character, axis);
+  const order = useReorder(list.colours.map((c) => c.id), (id, to, drag) => actions.move(list.id, id, to, drag));
   return (
     <div className={`colourpick${locked ? " locked" : ""}`} role="group" aria-label={title}>
       <div className="heading">
@@ -43,10 +47,10 @@ export function ColourPick({ doc, character, axis, title, actions, children, aft
         </>}
         {after}
       </div>
-      <div className="swatches" inert={!!locked}>
+      <div className="swatches movable" ref={order.box} inert={!!locked}>
         {list.colours.map((c) => (
           <button
-            key={c.id} className="swatch" style={{ background: c.colour }} aria-pressed={c.id === on.id} aria-label={c.name} title={c.name}
+            key={c.id} data-move={c.id} {...order.handle(c.id, true)} className={`swatch${order.dragging === c.id ? " dragging" : ""}`} style={{ background: c.colour }} aria-pressed={c.id === on.id} aria-label={c.name} title={COPY.dragColour(c.name || COPY.unnamedColour)}
             onClick={() => actions.pick(axis, c.id)}
             onContextMenu={(e) => actions.menu(e, axis, c.id)}
           />

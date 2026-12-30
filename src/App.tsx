@@ -48,7 +48,7 @@ import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, lockedTo, newColourName, steppedBack, withColour, withColours, withCopy, withLayerPalette, withLock, withOwnPalette, withPicked, withoutColour, type ColourList } from "./lists";
+import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, lockedTo, newColourName, steppedBack, withColour, withColourAt, withColours, withCopy, withLayerPalette, withLock, withOwnPalette, withPicked, withoutColour, type ColourList } from "./lists";
 import { download } from "./download";
 import { MODELS, Materials, lineupOf } from "./Materials";
 import { History } from "./History";
@@ -1386,6 +1386,7 @@ export function App() {
     },
     edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
     menu: (e, axis, id) => openCtx(e, { kind: "colour", axis, id }),
+    move: (listId, id, to, drag) => changeColours((d) => withColourAt(d, listId, id, to), `order:${drag}`, COPY.stepIn(listCalled(listId)?.name ?? COPY.colours, COPY.stepOrder)),
   };
   /** A copy of a colour beside it, worn at once. */
   const duplicateColour = (axis: string, from: string) => {

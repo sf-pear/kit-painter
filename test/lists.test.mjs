@@ -176,3 +176,13 @@ test("a palette that took another's colours gets back the ones its kind starts w
   const own = lists.withOwnColours(doc, "brows");
   assert.equal(lists.sharesWith(own, own.palettes.find((m) => m.id === "brows")).id, "hair");
 });
+test("a colour moved to another place: nobody looks different, and undone it is back", () => {
+  const doc = made(), first = rows(doc, "hair")[0], bare = { ...doc, character: { picks: {}, colours: {} } };
+  const next = lists.withColourAt(bare, "hair", rows(doc, "hair")[2].id, 0);
+  assert.deepEqual(rows(next, "hair").map((c) => c.id), [2, 0, 1, 3].map((i) => rows(doc, "hair")[i].id));
+  assert.equal(lists.colourOf(next, next.character, "hair").id, first.id);
+  assert.equal(lists.colourOf(next, next.character, "brows").id, first.id);
+  assert.equal(lists.isLocked(next, next.character, "brows"), true, "the eyebrows still go with the hair");
+  assert.deepEqual(rows(lists.steppedBack(next, next, bare), "hair"), rows(doc, "hair"));
+  assert.equal(lists.withColourAt(doc, "hair", first.id, 0), doc);
+});

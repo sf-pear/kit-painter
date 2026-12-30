@@ -123,6 +123,15 @@ const everyCharacter = (doc: Doc, change: (c: Character) => Character): Doc => (
 });
 /** Every choice made from a palette's colours, whether or not a layer shows it now. */
 const choicesFrom = (doc: Doc, listId: string) => [...new Set([...doc.palettes.filter((m) => !m.each).map((m) => m.id), ...axesOf(doc)])].filter((a) => listFor(doc, a).id === listId);
+/** A colour at another place in its list. Who has none picked shows the first: they get the one they showed, so nobody looks different. */
+export function withColourAt(doc: Doc, listId: string, id: string, to: number): Doc {
+  const all = doc.palettes.find((m) => m.id === listId)?.colours ?? [], its = all.find((c) => c.id === id), rest = all.filter((c) => c.id !== id);
+  if (!its) return doc;
+  rest.splice(Math.max(0, Math.min(rest.length, to)), 0, its);
+  if (rest.every((c, i) => c === all[i])) return doc;
+  const next = withColours(doc, listId, () => rest), axes = choicesFrom(doc, listId);
+  return rest[0] === all[0] ? next : everyCharacter(next, (c) => axes.reduce((x, a) => { const was = colourOf(doc, c, a).id; return colourOf(next, x, a).id === was ? x : withColour(x, a, was); }, c));
+}
 /** How many characters show a colour: the presets, and the one on the canvas unless it is one of them. */
 export function wearersOf(doc: Doc, listId: string, id: string): number {
   const axes = axesOf(doc).filter((a) => listFor(doc, a).id === listId);

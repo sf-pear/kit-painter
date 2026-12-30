@@ -30,6 +30,8 @@ export const COPY = {
   stepTuned: (shade: string, slider: string) => `${slider} · ${shade}`,
   stepBlend: (mode: string) => `Blend mode: ${mode}`,
   stepOwnColours: "Own colours",
+  stepOrder: "Colour order",
+  dragColour: (name: string) => `${name}: drag to move it`,
   sameColoursAs: (name: string) => `Same colours as ${name}`,
   otherPeople: "Show other people",
   clear: "Clear layer",

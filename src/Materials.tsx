@@ -8,7 +8,8 @@ import { materialOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { BlendFields } from "./BlendFields";
 import { History } from "./History";
-import { CloseUpIcon, DiceIcon, HistoryIcon, RedoIcon, UndoIcon } from "./icons";
+import { CloseUpIcon, DiceIcon, GripIcon, HistoryIcon, RedoIcon, UndoIcon } from "./icons";
+import { useReorder } from "./reorder";
 import { MarkButtons, RampStrip, marksOf, type MoveMark } from "./RampStrip";
 import { COPY, materialName, shadeName } from "./copy";
 
@@ -30,8 +31,10 @@ export function lineupOf(doc: Doc, people: readonly Character[], palette: string
   // What is locked to another palette takes that one along: lips are seen on the skin they belong to.
   const inColour = ({ colour, axes }: (typeof colours)[number], c: Character) => axes.reduce((x, axis) => withPicked(doc, x, axis, colour.id), c);
   const alone = colours.find((x) => x.colour.id === who);
+  // By the colour, not its place: a card that is dragged keeps its person.
+  const ids = colours.map((x) => x.colour.id).sort();
   return [
-    ...(colours.length ? colours.map((x, i): Shown => ({ key: x.colour.id, character: inColour(x, person(i)) })) : [{ key: "one", character: person(0) }]),
+    ...(colours.length ? colours.map((x): Shown => ({ key: x.colour.id, character: inColour(x, person(ids.indexOf(x.colour.id))) })) : [{ key: "one", character: person(0) }]),
     ...(alone || !colours.length ? Array.from({ length: SPREAD }, (_, i): Shown => ({ key: `on:${i}`, character: alone ? inColour(alone, person(colours.length + i)) : person(1 + i) })) : []),
     { key: "grey", character: person(0), grey: true },
   ];
@@ -48,8 +51,8 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
   doc: Doc;
   /** `label`: what the step is called in History. Changes with the same key are undone together. */
   change: (change: (d: Doc) => Doc, label: string, key?: string) => void;
-  /** A colour itself is changed, and another added, as everywhere else. */
-  colourActs: Pick<ColourActions, "add" | "edit">;
+  /** A colour itself is changed or moved, and another added, as everywhere else. */
+  colourActs: Pick<ColourActions, "add" | "edit" | "move">;
   /** The colour that changes by itself, by id; absent: all of them. */
   only: string | undefined;
   setOnly: (id: string | undefined) => void;
@@ -87,6 +90,8 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
   const colours = coloursFor(doc, m).map((c) => c.colour);
   /** The choice these colours are of: where another is added, and the list they are changed in. */
   const axis = coloursFor(doc, m)[0]?.axes[0];
+  const listId = axis && listFor(doc, axis).id;
+  const order = useReorder(colours.map((c) => c.id), (its, to, drag) => { if (listId) colourActs.move(listId, its, to, drag); });
   const who: Who = colours.some((c) => c.id === only) ? only : undefined;
   const marks = marksOf(m);
   const shade = m.shades.find((s) => s.id === picked) ?? m.shades.find((s) => s.id === m.base) ?? m.shades[0]!;
@@ -175,7 +180,7 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
           <MarkButtons ramps={ramps} marks={marks} on={shade.id} move={pickShade} />
         </RampStrip>
 
-        <div className="who" role="group" aria-label={COPY.whoChanges}>
+        <div className="who" role="group" aria-label={COPY.whoChanges} ref={order.box}>
           {colours.length > 0 && (
             <button aria-pressed={who === undefined} onClick={() => setOnly(undefined)}>
               <span className="few">{colours.slice(0, FEW).map((c) => <span key={c.id}>{picture(`few:${c.id}`, 120)}</span>)}</span>
@@ -183,12 +188,13 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
             </button>
           )}
           {colours.map((c) => (
-            <div className="whocell" key={c.id}>
+            <div className={`whocell${order.dragging === c.id ? " dragging" : ""}`} key={c.id} data-move={c.id}>
               <button aria-pressed={who === c.id} onClick={() => setOnly(c.id)}>
                 {picture(c.id, 240)}
                 <span>{nameOf(c)}{isTuned(m, c.id) && ` · ${COPY.tuned}`}</span>
               </button>
               {axis && <button className="dot" style={{ background: c.colour }} title={COPY.changeColourOf(nameOf(c))} aria-label={COPY.changeColourOf(nameOf(c))} onClick={(e) => colourActs.edit(listFor(doc, axis).id, c.id, e.currentTarget.getBoundingClientRect())} />}
+              {colours.length > 1 && <button className="grip" title={COPY.dragColour(nameOf(c))} aria-label={COPY.dragColour(nameOf(c))} {...order.handle(c.id)}><GripIcon /></button>}
             </div>
           ))}
           {axis && colours.length > 0 && <button className="addcolour" onClick={(e) => colourActs.add(axis, e.currentTarget.getBoundingClientRect())}><span className="dot plus">+</span><span>{COPY.addColour}</span></button>}

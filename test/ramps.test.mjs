@@ -25,8 +25,15 @@ const again = (doc) => kit.readDoc(JSON.parse(JSON.stringify(doc)));
 test("untouched, every material looks as it did before there was tuning", () => {
   // Taken from the ramps of the version before it, byte for byte.
   const h = createHash("sha256");
-  for (const m of ramp.DEFAULT_MATERIALS) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
-  assert.equal(h.digest("hex"), "106643e41759757d1b9beb860a9d41cef7507d64329f4774ca09b270c7016b57");
+  // Makeup had one colour then; it has shades since.
+  for (const m of ramp.DEFAULT_MATERIALS.filter((x) => x.id !== "makeup")) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
+  assert.equal(h.digest("hex"), "472eda13202ce6ac64c33b477c6352a132b5bd9b9c00ca4685fc5f0183de79ba");
+});
+test("makeup has shades, and its own colour is just the one picked", () => {
+  const m = material("makeup"), r = of(m, "#a65152");
+  assert.deepEqual(ramp.placesOf(m).map((p) => p.place), [...ramp.PLACES]);
+  assert.deepEqual(at(r, m.base), [0xa6, 0x51, 0x52]);
+  assert.ok(sum(at(r, 0.28)) < sum(at(r, m.base)) - 60 && sum(at(r, 0.84)) > sum(at(r, m.base)) + 40);
 });
 test("places are in order, five on skin, and the base is where the picked colour is", () => {
   assert.deepEqual(ramp.placesOf(material("skin")).map((p) => p.place), [...ramp.PLACES]);

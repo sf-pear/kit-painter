@@ -242,10 +242,10 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
     places: places(),
   },
   {
-    // Soft makeup mask (blush, eye makeup): coverage in alpha, tinted by a makeup colour and blended with skin.
-    id: "makeup", source: "own", base: 1, opacity: 1, blend: "skin-makeup",
-    steps: [picked(0), picked(1)],
-    places: places(),
+    // Blush, eye makeup: how much is painted is how strongly it covers, and it is blended with the skin. Soft shades, no shine.
+    id: "makeup", source: "own", base: 0.6, opacity: 1, blend: "skin-makeup",
+    steps: [step(0, 0.35, 1, -6), step(0.28, 0.66, 1.04, -4), picked(0.6), step(0.84, 1.15, 0.88, 3, 0.15), step(1, 1.22, 0.8, 4, 0.25)],
+    places: places(0, 0.28, 0.44, 0.84),
   },
   {
     // Satin lipstick (paired with a mouth's sculpted shading): rich shadows and a satin lower-lip highlight across every shade.

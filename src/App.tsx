@@ -1096,7 +1096,7 @@ export function App() {
     const m = materialOf(doc, next);
     if (isMakeupLayer(doc, next)) {
       const tip: TipId = next.clipToHead ? "powder" : "airbrush";
-      setTool((t) => ({ ...t, use: "paint", shade: 255, tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
+      setTool((t) => ({ ...t, use: "paint", shade: baseShade(doc, next), tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
       setGreyView(false);
       if (next.clipToHead || next.snap) setMirror(true);
       if (nextPart?.fades && (doc.character.fades?.[nextPart.id] ?? 1) <= 0) {
@@ -1340,6 +1340,10 @@ export function App() {
   };
   const colourPick = (axis: string, title = axisName(doc, axis), beside?: ReactNode) => <ColourPick key={axis} doc={doc} character={character} axis={axis} title={title} actions={colourActions}>{beside}</ColourPick>;
   const stripAxis = axisOf(doc, layer);
+  /** For eyebrows and a beard: the hair's colour, whichever it is. */
+  const matchHair = (a: string) => ((a === "brows" || a === "beard") && <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button>);
+  /** Above the shades it gives. A colour picked there is to be seen, so the view leaves Grey. */
+  const colourOfLayer = stripAxis && !layer.mask && <ColourPick doc={doc} character={character} axis={stripAxis} title={COPY.colour} actions={{ ...colourActions, pick: (axis, id) => { colourActions.pick(axis, id); setGreyView(false); }, add: (axis, by) => { colourActions.add(axis, by); setGreyView(false); } }}>{matchHair(stripAxis)}</ColourPick>;
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
@@ -1461,6 +1465,7 @@ export function App() {
             <p className="about">{COPY.keptAbout}</p>
             <LayerBlend doc={doc} layer={layer} change={setDoc} />
           </div> : <div className="group">
+            {colourOfLayer}
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
             <RampStrip ramps={[ramp]} marks={marks} on={shadeOn?.id} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
           </div>}
@@ -1641,7 +1646,6 @@ export function App() {
             folded={foldedGroups} foldGroup={(name) => setFoldedGroups(flipped(foldedGroups, name))}
             unseen={unseen} alone={showing.alone?.by} reference={reference?.partId === part.id ? reference.optionId : undefined} canDraw={!!target}
             small={small} thumb={THUMB} slider={slider}
-            colourPick={(a, title) => colourPick(a, title, a === "brows" || a === "beard" ? <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button> : undefined)}
             act={{
               fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true), addSlot: () => setAdding({}),
               choose: choosePart, settings: () => setSettings({}), hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
@@ -1703,7 +1707,7 @@ export function App() {
           {colourPick(SKIN)}
           {colourPick("hair")}
           {colourPick("eyes")}
-          {(["brows", "beard"] as const).filter((a) => axesOf(doc).includes(a)).map((a) => colourPick(a, undefined, <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button>))}
+          {(["brows", "beard"] as const).filter((a) => axesOf(doc).includes(a)).map((a) => colourPick(a, undefined, matchHair(a)))}
           {hasBuildWarp(doc) && (
             <div className="group">
               <div className="heading">

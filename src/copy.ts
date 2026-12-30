@@ -397,7 +397,7 @@ const MATERIAL_ABOUT: Record<string, string> = {
   metal: "A hard, pale shine, in a colour you pick: armour, a buckle.",
   plain: "Never changes with skin or hair: lashes, teeth, a shine in the eye.",
   ink: "Dark ink that lets the skin's shading show through.",
-  makeup: "Soft coverage mask tinted with a makeup colour and blended into the skin.",
+  makeup: "Blush and eyeshadow, in a colour you pick. The skin shows through.",
   lipstick: "Satin lipstick with rich shadows and a lower-lip sheen.",
 };
 /** What a material is called: its own name, or the app's for one every kit starts with. */

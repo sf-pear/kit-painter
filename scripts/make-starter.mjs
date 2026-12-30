@@ -229,6 +229,8 @@ function splitIrisDetail(name) {
 }
 
 /** Generates a soft white-RGB + smooth elliptical radial-gradient-alpha mask PNG (exact prototype falloff, zero stray pixels). */
+/** The grey that is makeup's own colour. */
+const MAKEUP_BASE = Math.round(MATERIALS.find((m) => m.id === "makeup").base * 255);
 function makeSoftMaskPng(blobs) {
   const alpha = new Float32Array(SIDE * SIDE);
   for (const [cx, cy, rx, ry, rotRad, strength] of blobs) {
@@ -262,7 +264,7 @@ function makeSoftMaskPng(blobs) {
   const graya = Buffer.allocUnsafe(SIDE * SIDE * 2);
   for (let i = 0, j = 0; i < alpha.length; i++, j += 2) {
     const a8 = Math.min(255, Math.max(0, Math.round(alpha[i] * 255)));
-    graya[j] = a8 > 0 ? 255 : 0;
+    graya[j] = a8 > 0 ? MAKEUP_BASE : 0;
     graya[j + 1] = a8;
   }
   return magick([

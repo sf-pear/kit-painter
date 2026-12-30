@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { isBase, oneOf, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
-import { axesOf } from "./lists";
 import type { MenuOn } from "./menus";
 import { COPY } from "./copy";
 import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, MaskIcon, MoreIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
@@ -34,7 +33,7 @@ export type BuilderActions = {
 };
 
 /** Draw's right side, in two sections: what the chosen slot can wear, and the slots as a list of layers. */
-export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, colourPick, slider, act }: {
+export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, foldGroup, unseen, alone, reference, canDraw, small, thumb, slider, act }: {
   doc: Doc;
   part: Part;
   layer: Layer;
@@ -56,7 +55,6 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   /** The size of an option's little picture. */
   thumb: number;
-  colourPick: (axis: string, title?: string, beside?: ReactNode) => ReactNode;
   slider: (name: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => ReactNode;
   act: BuilderActions;
 }) {
@@ -159,7 +157,6 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
         {open && (
           <>
             <div className="partbody">
-              {axesOf(doc, part).map((a) => colourPick(a))}
               {part.fades && slider(COPY.partStrength, Math.round((c.fades?.[part.id] ?? 1) * 100), 0, 100, (v) => act.strength(v / 100), `${Math.round((c.fades?.[part.id] ?? 1) * 100)}%`)}
               <div className="tiles">
                 {part.canBeEmpty && !part.many && (

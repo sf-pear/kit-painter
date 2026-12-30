@@ -285,6 +285,13 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Sync as the paid step.
 - Animation frames through the same ramps.
 
+**The kit inside Pixel Forge** (Sabrina, 2026-12-30, thinking aloud; nothing decided)
+- The character builder feels like its own thing, yet it would reuse much of Pixel Forge's code. Could it be an integration instead of a separate app?
+- Inside Pixel Forge, the kit could be something you switch on and off: for the whole app, and also per game, since a game may not need it.
+- Pixel Forge already has switches like this (`src/lib/features.ts` there): Packs, Ideate, Generate, one line each, saved with the account. The kit is not one of them, and no switch is per game yet. A game does keep its own settings (game presets), so a per-game switch has a place to live.
+- No code is shared today. Each app has its own `kit.ts`: Pixel Forge's is a kind of asset inside a game, with accounts and sync; this one stands alone in the browser. The differences are listed above.
+- The wider thought, shared packages for all the apps, has its own note beside the apps: `~/tdh/shared-packages.md`.
+
 **Other**
 - Normal maps, so lights in the game can shade a character.
 - Save to a file on disk, or a reminder to export, since work lives in the browser.
@@ -296,4 +303,5 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 
 - The starter kit is a bust. Should there be a half body or full body one too?
 - Does the shared materials code live in Kit Painter, in Pixel Forge, or in its own package?
+- Does Kit Painter stay its own free app, become a part of Pixel Forge that can be switched off (per account, per game), or both from one shared package?
 - Lips and eyes use different maths today. How close must they stay to the current look once they move to the shared model?

@@ -25,6 +25,8 @@ export function fileNames(names: readonly string[], by: string): string[] {
   });
 }
 
+/** The colour a drawing is shown in; nothing: it has one look. */
+export type Shown = Pick<Shade, "id" | "colour"> | undefined;
 /** Every colour a layer is had in: its list. None: it has one look. */
 export function shadesOf(doc: Doc, layer: Layer): Shade[] {
   const axis = axisOf(doc, layer);
@@ -70,18 +72,19 @@ export const fadedFor = (doc: Doc, part: Part, layer: Layer, c: Character): Mate
   const fade = part.fades && part.layers.some((x) => x.makeupMask) && !layer.makeupMask ? 1 : fadeOf(c, part);
   return fade === 1 ? m : { ...m, opacity: m.opacity * fade };
 };
-const rampFor = (doc: Doc, key: string, m: Material, colour: string) => {
+const rampFor = (doc: Doc, key: string, m: Material, shade: Shown) => {
+  const colour = shade?.colour ?? "";
   const all: Colours = { skin: colour, hair: colour, eyes: colour, brows: colour, beard: colour }, levels = doc.levels?.[key];
-  return levelledRamp(rampOf(m, all, colour || undefined), isPlain(levels) ? undefined : levels);
+  return levelledRamp(rampOf(m, all, colour || undefined, shade?.id), isPlain(levels) ? undefined : levels);
 };
 /** Whether a layer needs its blend to look right. Black laid on top does the same as darkening by a grey; anything else does. */
 export function tinted(doc: Doc, layer: Layer): boolean {
   const m = materialOf(doc, layer);
   if (blendOf(m) === "normal") return false;
   if (isKept(m)) return true;
-  const colours = shadesOf(doc, layer).map((s) => s.colour);
-  return (colours.length ? colours : [""]).some((c) => {
-    const r = rampFor(doc, "", m, c);
+  const shades = shadesOf(doc, layer);
+  return (shades.length ? shades : [undefined]).some((s) => {
+    const r = rampFor(doc, "", m, s);
     for (let i = 0; i < r.length; i += 4) if (r[i] !== r[i + 1] || r[i] !== r[i + 2]) return true;
     return false;
   });
@@ -94,9 +97,9 @@ export function tinted(doc: Doc, layer: Layer): boolean {
  * Overlay and Soft light can't be told in see-through pixels: without `under` the picture is as it is.
  * `cut`: the opening that cuts it. `carry`: from the opening it was drawn on to the one worn.
  */
-export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string, skinLum?: number, carry?: Carry): ImageData {
+export function coloured(doc: Doc, painting: Painting, key: string, m: Material, shade: Shown, whole: boolean, under?: ImageData, cut?: string, skinLum?: number, carry?: Carry): ImageData {
   // One that keeps its colours is its own ramp: each pixel is looked up in itself.
-  const kept = isKept(m), blend = blendOf(m), ramp = rampFor(doc, key, m, colour);
+  const kept = isKept(m), blend = blendOf(m), ramp = rampFor(doc, key, m, shade);
   const lum = skinLum ?? (() => { const [sr, sg, sb] = hexRgb(skinOf(doc, doc.character)); return skinLuminance(sr / 255, sg / 255, sb / 255); })();
   const data = painting.layer(key).snapshot(), d = data.data, u = under?.data;
   if (carry) d.set(carried(data, carry));
@@ -177,13 +180,13 @@ export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer):
   const band = doc.buildBand ?? DEFAULT_BUILD_BAND;
   for (const { part, layer } of stacked(doc)) {
     if (layer.id === below?.id) break;
-    const m = fadedFor(doc, part, layer, c), blend = blendOf(m), colour = shadeNow(doc, layer, c)?.colour ?? "", cut = cutNow(doc, painting, c, layer);
+    const m = fadedFor(doc, part, layer, c), blend = blendOf(m), shade = shadeNow(doc, layer, c), cut = cutNow(doc, painting, c, layer);
     const excludeKey = excludeOf(doc, c, layer);
     const excludeData = excludeKey && painting.has(excludeKey) && painting.layer(excludeKey).bounds() ? painting.layer(excludeKey).snapshot().data : undefined;
     for (const o of wornOf(c, part)) {
       const key = drawingOf(painting, o, layer);
       if (!key) continue;
-      let top = coloured(doc, painting, key, m, colour, blend === "normal", undefined, cut, skinLum, carryNow(doc, painting, c, layer, o));
+      let top = coloured(doc, painting, key, m, shade, blend === "normal", undefined, cut, skinLum, carryNow(doc, painting, c, layer, o));
       if (excludeData) {
         const td = top.data;
         for (let i = 3; i < td.length; i += 4) td[i] = Math.round((td[i]! * (255 - excludeData[i]!)) / 255);

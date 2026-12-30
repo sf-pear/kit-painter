@@ -60,12 +60,19 @@ select.add { height: 36px; border-style: dashed; background: #232328; }
 .part { display: flex; align-items: center; justify-content: space-between; height: 34px; text-align: left; }
 .part em { font-style: normal; color: #8a8890; font-variant-numeric: tabular-nums; }
 
-.ramp { position: relative; height: 40px; border-radius: 6px; border: 1px solid #3d3d45; touch-action: none; cursor: pointer; }
-.ramp .mark {
-  position: absolute; top: -4px; bottom: -4px; width: 14px; margin-left: -7px;
-  border: 2px solid #fff; border-radius: 5px; box-shadow: 0 0 0 1px #000; pointer-events: none;
-}
-.ends { display: flex; justify-content: space-between; font-size: 11px; color: #8a8890; }
+/* The Ramp: colours over their greys. --end: how far in from the sides black and white are. */
+.rampstrip { --end: 10px; }
+.rampband { position: relative; border-radius: 6px; }
+.rampband.live { touch-action: none; cursor: pointer; }
+.ramps { display: flex; flex-direction: column; height: 34px; border-radius: 6px 6px 0 0; overflow: hidden; }
+.ramps i { flex: 1; }
+.greys { height: 14px; border-radius: 0 0 6px 6px; }
+.along { position: absolute; inset: 0 var(--end); pointer-events: none; }
+.tickmark { position: absolute; top: 0; bottom: 0; width: 1px; margin-left: -0.5px; background: #fff; outline: 1px solid #0007; opacity: 0.75; }
+.tickmark.on { width: 2px; margin-left: -1px; opacity: 1; }
+.handle { position: absolute; top: -4px; bottom: -4px; width: 14px; margin-left: -7px; border: 2px solid #fff; border-radius: 5px; box-shadow: 0 0 0 1px #000; }
+.numbers { position: relative; height: 18px; margin: 0 var(--end); font-size: 11px; color: #a3a1a8; font-variant-numeric: tabular-nums; }
+.numbers span { position: absolute; top: 3px; transform: translateX(-50%); }
 
 .stage { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 16px; container-type: size; }
 .painting {
@@ -141,8 +148,6 @@ input[aria-invalid="true"] { border-color: #c45555; }
 .tonecard .dot::-moz-color-swatch { border: 0; border-radius: 50%; }
 .tonecards .option.add .empty { width: 100%; height: auto; aspect-ratio: 1; }
 .pill.wide { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
-.shades { display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; }
-.shades .swatch { width: auto; height: auto; aspect-ratio: 1; border-radius: 5px; padding: 0; }
 .about { margin: -4px 0 0; font-size: 12px; line-height: 1.35; color: #a3a1a8; }
 /* A colour as a little ball, and the panel it opens. */
 .dot { width: 26px; height: 26px; padding: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px #0008; cursor: pointer; flex: none; }
@@ -344,10 +349,6 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .pickrow .star, .pickrow .star[aria-pressed="true"], .pickrow .star:active { border: 0; background: none; box-shadow: none; color: #8a8890; }
 .pickrow .star:hover { color: #e8e6e3; }
 .pickrow .star.on, .pickrow .star.on:hover { color: #e8e6e3; }
-/* Shade swatches follow the material's own steps; the ones with a job (line, base, highlight) are marked with a dot. */
-.shades .swatch { position: relative; }
-.shades .swatch.named::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 3px; height: 3px; margin-left: -1.5px; border-radius: 50%; background: #8a8890; }
-.shades { margin-bottom: 4px; }
 /* Mirror: the line strokes are mirrored across. */
 .mirrorline { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed rgb(244 114 182 / 0.9); pointer-events: none; }
 /* Lasso: the loop drawn round part of a layer. */
@@ -365,14 +366,35 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .ctxmenu .menuitem.risky { color: #f0857d; }
 .ctxmenu .tick { display: inline-block; width: 16px; font-size: 11px; }
 .ctxmenu .keyhint { color: #8a8890; font-size: 11px; }
-/* Materials: the sliders beside four characters that follow them. */
-.window.tuning { width: min(1240px, 100%); height: auto; max-height: min(860px, 100%); overflow: hidden; }
+/* Materials: the ramp, who changes, and three sliders. */
+.window.tuning { width: min(980px, 100%); max-height: min(860px, 100%); gap: 12px; }
+.window.tuning > * { flex: none; }
+.tuning .undos { display: flex; align-items: center; gap: 6px; }
+.tuning .undos .square { width: 32px; height: 30px; }
+.tuning .rampstrip { --end: 28px; }
+.tuning .ramps { height: 72px; }
+.tuning .greys { height: 28px; }
+.markbuttons { position: relative; height: calc(var(--rows) * 40px - 4px); margin: 6px var(--end) 0; }
+.markbuttons button { position: absolute; top: calc(var(--row) * 40px); height: 36px; white-space: nowrap; }
+.who { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.who > * { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; height: auto; min-width: 0; padding: 8px 6px; border: 1px solid #3d3d45; border-radius: 8px; font-size: 12px; text-align: center; }
+.who > .only { border-color: transparent; color: #a3a1a8; }
+.who > button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.who canvas { display: block; width: 100%; max-width: 150px; height: auto; max-height: 190px; object-fit: contain; border-radius: 5px; background: #2f2a36; }
+.who .few { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 3px; width: 100%; max-width: 150px; flex: 1; }
+.tunetitle { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; font-size: 15px; font-weight: 600; }
+.tuner { display: grid; grid-template-columns: 96px 46px 1fr 40px; align-items: center; gap: 10px; min-height: 32px; }
+.tuner b { font-weight: 500; }
+.tuner span { color: #a3a1a8; }
+.tuner span:last-child { text-align: right; }
+.morecols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.morecols > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.morecols .row:not(.two) { grid-template-columns: 80px 1fr 42px; }
 .tunebody { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
 .tuneside { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 8px; }
 .tuneside > * { flex: none; }
 .tuneside .row:not(.two) { grid-template-columns: 124px 1fr 42px; }
 .tuneside .about { margin: 0; }
-.tunepick { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .fold { border-top: 1px solid #34343b; padding-top: 10px; }
 .fold[open] { display: flex; flex-direction: column; }
 .fold > * + * { margin-top: 10px !important; }
@@ -384,14 +406,11 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .stepmark[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #000, 0 0 0 3px #fff; z-index: 1; }
 .stepmark:active:not(:disabled) { transform: none; }
 .tuneview { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
-.lineup { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.shown { display: flex; flex-direction: column; gap: 6px; }
-.shown canvas { display: block; width: 100%; height: auto; border-radius: 5px; background: #2f2a36; }
 @media (max-width: 900px) {
-  .window.tuning { overflow-y: auto; height: 100%; }
   .tunebody { display: flex; flex-direction: column-reverse; justify-content: flex-end; flex: none; }
   .tuneside, .tuneview { overflow: visible; }
 }
+@media (max-width: 640px) { .morecols { grid-template-columns: 1fr; } }
 /* Levels: how the greys are spread, over the grey scale, and what is done to them. */
 .levels { display: flex; flex-direction: column; gap: 8px; }
 .levels .row { grid-template-columns: 76px 1fr 40px; }

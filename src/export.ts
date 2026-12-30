@@ -5,7 +5,7 @@ import { pngOf } from "./paint/surface";
 import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
 import { clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, isBase, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
-import { download } from "./App";
+import { download } from "./download";
 
 /**
  * The kit as files a game engine takes: every option as the grey PNG it is kept as, every ramp as a 256×1 texture,
@@ -134,7 +134,7 @@ its material. Which colour it is follows the layer's "source":
   keep                             the picture's own colours: set "keep_colours" to true, and no ramp. It has no material
 Otherwise that gives a colour's id. The material's "ramps" has the file for each id, and "lists" has every colour there is to
 pick from: a layer's "list" says which list is its own.
-"materials" also has the steps each ramp was made from. A slot marked "many" can show several of its options at once: one
+"materials" also has the steps each ramp was made from, before what was tuned in Materials: only the PNGs have that in them. A slot marked "many" can show several of its options at once: one
 sprite per option worn.
 
 A layer with a "clip" is cut by the opening with that id: set "mask" to the opening's PNG of the option worn in its
@@ -205,6 +205,19 @@ function listsFor(doc: Doc, m: Material): ColourList[] {
   return [...new Map(layers.flatMap((l) => { const axis = axisOf(doc, l); return axis ? [listFor(doc, axis)] : []; }).map((l) => [l.id, l])).values()];
 }
 
+/** The ramps a game needs, by file name: one for each colour each material is had in, tuned as the app shows it. */
+export function rampsFor(doc: Doc) {
+  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask);
+  const used = doc.materials.filter((m) => layers.some((l) => l.material === m.id && !l.keep));
+  // A material's ramps are named after its colours: two lists can have a "Red", so none twice there.
+  const colours = new Map(used.map((m) => { const all = listsFor(doc, m).flatMap((l) => l.colours); return [m.id, { all, name: unique(all, (c) => safe(c.name)) }]; }));
+  const nameOf = materialFiles(used, (m) => { const { all, name } = colours.get(m.id)!; return m.source === "none" ? [""] : all.map((c) => `-${name(c)}`); });
+  const rampFile = (m: Material, c?: Colour) => `${nameOf(m)}${c ? `-${colours.get(m.id)!.name(c)}` : ""}.png`;
+  const ramp = (m: Material, c?: Colour) => { const hex = c?.colour ?? ""; return rampOf(m, { skin: hex, hair: hex, eyes: hex, brows: hex, beard: hex }, hex, c?.id); };
+  const ramps = new Map(used.flatMap((m) => (m.source === "none" ? [undefined] : colours.get(m.id)!.all).map((c) => [rampFile(m, c), ramp(m, c)] as const)));
+  return { used, colours, rampFile, ramps };
+}
+
 export async function exportForGodot(doc: Doc, painting: Painting) {
   const files: Record<string, Uint8Array> = {
     "README.txt": strToU8(README),
@@ -233,16 +246,8 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   }
   const presets = [{ ...doc.character, id: "current", name: "Current" }, ...doc.saved];
   const layers = doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask);
-  const used = doc.materials.filter((m) => layers.some((l) => l.material === m.id && !l.keep));
-  // A material's ramps are named after its colours: two lists can have a "Red", so none twice there.
-  const colours = new Map(used.map((m) => { const all = listsFor(doc, m).flatMap((l) => l.colours); return [m.id, { all, name: unique(all, (c) => safe(c.name)) }]; }));
-  const nameOf = materialFiles(used, (m) => { const { all, name } = colours.get(m.id)!; return m.source === "none" ? [""] : all.map((c) => `-${name(c)}`); });
-  const rampFile = (m: Material, c?: Colour) => `${nameOf(m)}${c ? `-${colours.get(m.id)!.name(c)}` : ""}.png`;
-  const ramp = async (m: Material, c?: Colour) => {
-    const hex = c?.colour ?? "";
-    files[`ramps/${rampFile(m, c)}`] = await bytes(await rampPng(rampOf(m, { skin: hex, hair: hex, eyes: hex, brows: hex, beard: hex }, hex)));
-  };
-  for (const m of used) if (m.source === "none") await ramp(m); else for (const c of colours.get(m.id)!.all) await ramp(m, c);
+  const { used, colours, rampFile, ramps } = rampsFor(doc);
+  for (const [name, ramp] of ramps) files[`ramps/${name}`] = await bytes(await rampPng(ramp));
   const lists = [...new Map(used.flatMap((m) => listsFor(doc, m)).map((l) => [l.id, l])).values()];
 
   // Everything has an id, which stays the same when it is renamed, and points at other things by theirs.

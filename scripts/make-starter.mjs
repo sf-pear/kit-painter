@@ -9,6 +9,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
 
 const folder = process.argv[2];
 if (!folder) {
@@ -56,90 +57,10 @@ const LISTS = [
   makeList("makeup", "Makeup", [["Rose", "#a65152"], ["Berry", "#8c2f39"], ["Wine", "#591a26"], ["Terracotta", "#9c5844"]]),
 ];
 
-const LIMIT = 1.3;
-const step = (at, light, chroma, hue, white = 0, limit = LIMIT) => ({ at, light, white, chroma, hue, limit });
-const picked = (at) => step(at, 1, 1, 0);
-const fixed = (at, colour) => ({ at, fixed: colour });
-const shades = (...list) => list.map(([at, name]) => (name ? { at, name } : { at }));
-
-const HAIR_MATERIAL = {
-  steps: [step(0, 0.24, 0.9, -16), step(0.24, 0.56, 1.1, -8), picked(0.54), step(0.76, 1.15, 1, 6, 0.1, 1.5), step(0.94, 1.3, 0.75, 10, 0.3, 1.25), step(1, 1.3, 0.75, 10, 0.3, 1.25)],
-  base: 0.54,
-  opacity: 1,
-  shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.39], [0.54, "base"], [0.65], [0.76, "light"], [0.85], [0.94, "shine"]),
-};
-
-const MATERIALS = [
-  {
-    id: "skin", source: "skin", base: 0.86, opacity: 1,
-    steps: [step(0, 0.2, 0.9, -28), step(0.32, 0.35, 1.1, -22), step(0.55, 0.58, 1.2, -14), step(0.7, 0.79, 1.18, -8), step(0.79, 0.9, 1.1, -4), picked(0.86), step(0.94, 1.06, 0.9, 8, 0.16), step(1, 1.06, 0.9, 8, 0.16)],
-    shades: shades([0.32, "line"], [0.44], [0.55, "deepShadow"], [0.63], [0.7, "shadow"], [0.79, "softShadow"], [0.86, "base"], [0.9], [0.94, "highlight"]),
-  },
-  {
-    id: "shadow", source: "skin", base: 0.84, opacity: 0.88,
-    steps: [step(0, 0.35, 1.1, -22), step(0.42, 0.65, 1.2, -12), step(0.84, 0.84, 1.14, -6), step(1, 0.84, 1.14, -6)],
-    shades: shades([0.04, "line"], [0.21], [0.42, "shadow"], [0.56], [0.7], [0.84, "softShadow"]),
-  },
-  {
-    id: "lips", source: "skin", base: 0.68, opacity: 0.94,
-    steps: [step(0, 0.356, 0.981, -14, 0.039), step(0.35, 0.599, 1.162, -20, 0.007), step(0.68, 0.826, 1.194, -16.3), step(0.92, 0.91, 1.082, -10, 0.003), step(1, 0.91, 1.082, -10, 0.003)],
-    shades: shades([0.08, "line"], [0.35, "shadow"], [0.52], [0.68, "base"], [0.8], [0.92, "gloss"]),
-  },
-  { id: "hair", source: "hair", ...HAIR_MATERIAL },
-  { id: "brows", source: "brows", ...HAIR_MATERIAL },
-  { id: "beard", source: "beard", ...HAIR_MATERIAL },
-  {
-    id: "eyes", source: "eyes", base: 0.62, opacity: 0.92,
-    steps: [step(0, 0.388, 0.93, -6.4, 0.064), step(0.35, 0.388, 0.93, -6.4, 0.064), picked(0.62), step(0.88, 0.967, 0.449, 7, 0.508, 1.5), fixed(1, "#ffffff")],
-    shades: shades([0.2, "darkest"], [0.48], [0.62, "base"], [0.75], [0.88, "light"], [1, "catchlight"]),
-  },
-  {
-    id: "whites", source: "own", base: 0.9, opacity: 1,
-    steps: [step(0, 0.3, 1.1, -6), step(0.4, 0.62, 1.2, -6), step(0.72, 0.84, 1.15, -4), picked(0.9), step(1, 1.04, 0.9, 0, 0.12)],
-    shades: shades([0.2, "darkest"], [0.4, "deepShadow"], [0.6, "shadow"], [0.76, "softShadow"], [0.9, "base"], [1, "highlight"]),
-  },
-  {
-    id: "pupil", source: "own", base: 0.3, opacity: 1,
-    steps: [step(0, 0.4, 0.9, -8), picked(0.3), step(0.65, 1.2, 1.1, 4, 0.12, 1.5), step(1, 1.3, 0.8, 8, 0.4)],
-    shades: shades([0.05, "darkest"], [0.3, "base"], [0.48], [0.65, "light"], [0.85, "shine"], [1, "highlight"]),
-  },
-  { id: "own", source: "own", ...HAIR_MATERIAL },
-  {
-    id: "fabric", source: "own", base: 0.54, opacity: 1,
-    steps: [step(0, 0.3, 1, -8), step(0.24, 0.64, 1.05, -5), picked(0.54), step(0.76, 1.05, 0.97, 2, 0.04), step(1, 1.09, 0.92, 4, 0.09)],
-    shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.39], [0.54, "base"], [0.65], [0.76, "light"], [1, "highlight"]),
-  },
-  {
-    id: "leather", source: "own", base: 0.54, opacity: 1,
-    steps: [step(0, 0.16, 0.8, -10), step(0.24, 0.46, 1.08, -8), picked(0.54), step(0.76, 1.1, 1, 4, 0.05), step(0.88, 1.2, 0.85, 6, 0.18), step(0.96, 1.3, 0.55, 8, 0.4), step(1, 1.3, 0.55, 8, 0.4)],
-    shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.39], [0.54, "base"], [0.65], [0.76, "light"], [0.88, "highlight"], [0.96, "shine"]),
-  },
-  {
-    id: "metal", source: "own", base: 0.54, opacity: 1,
-    steps: [step(0, 0.1, 0.7, -6), step(0.24, 0.4, 0.85, -6), step(0.4, 0.7, 0.95, -3), picked(0.54), step(0.7, 1.15, 0.9, 3, 0.15), step(0.84, 1.25, 0.6, 5, 0.5), step(0.94, 1.3, 0.25, 6, 0.85), step(1, 1.3, 0.25, 6, 0.85)],
-    shades: shades([0.04, "darkest"], [0.24, "shadow"], [0.4, "softShadow"], [0.54, "base"], [0.7, "light"], [0.84, "highlight"], [0.94, "shine"]),
-  },
-  {
-    id: "plain", source: "none", base: 0.84, opacity: 1,
-    steps: [fixed(0, "#0f0d0f"), fixed(0.35, "#292426"), fixed(0.6, "#6b6361"), fixed(0.84, "#d6cfc9"), fixed(0.96, "#ede6e0"), fixed(1, "#faf7f2")],
-    shades: shades([0.02, "line"], [0.35, "shadow"], [0.6], [0.72], [0.84, "base"], [0.96, "light"], [1, "white"]),
-  },
-  {
-    id: "ink", source: "none", base: 0.2, opacity: 0.78, multiply: true,
-    steps: [fixed(0, "#000000"), fixed(1, "#ffffff")],
-    shades: shades([0.05, "darkest"], [0.2, "base"], [0.4], [0.6], [0.8, "light"]),
-  },
-  {
-    id: "makeup", source: "own", base: 1, opacity: 1, blend: "skin-makeup",
-    steps: [picked(0), picked(1)],
-    shades: shades([1, "base"]),
-  },
-  {
-    id: "lipstick", source: "own", base: 0.68, opacity: 0.96,
-    steps: [step(0, 0.3, 0.95, -8), step(0.35, 0.64, 1.08, -5), picked(0.68), step(0.92, 1.18, 0.72, 4, 0.28, 1.35), step(1, 1.24, 0.65, 4, 0.34, 1.35)],
-    shades: shades([0.08, "line"], [0.35, "shadow"], [0.52], [0.68, "base"], [0.8], [0.92, "gloss"]),
-  },
-];
+// The app's own, so the two never differ.
+const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
+const MATERIALS = (await vite.ssrLoadModule("/src/paint/ramp.ts")).DEFAULT_MATERIALS;
+await vite.close();
 
 // ----- Image processing helpers -----
 const OWN_LAYERS = fileURLToPath(new URL("./starter-layers/", import.meta.url));

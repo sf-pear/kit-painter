@@ -1,44 +1,49 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
-import { DEFAULT_MATERIALS, SOURCES, isFixed, rampCss, rampGradient, rampHex, rampOf, type Material, type Shift, type Source, type Step } from "./paint/ramp";
-import { SLIDERS, addStep, moveStep, removeStep, sliderRange, sliderValue, withSlider } from "./paint/tuning";
-import { coloursOf, ownColourOf } from "./lists";
-import { randomCharacter, type Character, type Doc } from "./kit";
+import { useEffect, useRef, useState } from "react";
+import { DEFAULT_MATERIALS, SLIDERS, SOURCES, isFixed, placesOf, rampCss, rampGradient, rampHex, rampOf, type Material, type Shift, type Source, type Step } from "./paint/ramp";
+import { addStep, changeOf, isTuned, moveStep, nameStep, removeStep, untuned, withChange, type Slider, type Who } from "./paint/tuning";
+import { coloursFor, withColour, type Colour } from "./lists";
+import { materialOf, wearingOnly, wornOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
-import { DiceIcon, PinIcon } from "./icons";
-import { COPY, materialAbout, materialName, shadeWord } from "./copy";
+import { DiceIcon, RedoIcon, UndoIcon } from "./icons";
+import { MarkButtons, RampStrip, marksOf } from "./RampStrip";
+import { COPY, materialAbout, materialName, pointName } from "./copy";
 
-/** A character of the preview; a pinned one stays when the others are rolled again. */
-export type Shown = { character: Character; pinned: boolean };
-const SHOWN = 4;
-/** The character on the canvas, on one skin tone each. */
-export const startLineup = (doc: Doc): Shown[] =>
-  Array.from({ length: SHOWN }, (_, i) => ({ character: { ...doc.character, toneId: doc.tones[i % doc.tones.length]!.id }, pinned: false }));
-/** Every character that isn't pinned made anew, still one skin tone each. */
-function reroll(doc: Doc, lineup: Shown[]): Shown[] {
-  const taken = new Set(lineup.filter((s) => s.pinned).map((s) => s.character.toneId));
-  const free = doc.tones.map((t) => t.id).filter((id) => !taken.has(id)).sort(() => Math.random() - 0.5);
-  // The four stay in their places while there are no more tones than pictures.
-  const mix = doc.tones.length > SHOWN;
-  return lineup.map((s) => (s.pinned ? s : { ...s, character: { ...randomCharacter(doc), toneId: (mix && free.pop()) || s.character.toneId } }));
+/** One of the window's characters, by the canvas it is on. `grey`: shown without its colours. */
+export type Shown = { key: string; character: Character; grey?: true };
+/** How many of the colours the picture for All shows. */
+const FEW = 4;
+/** The window's characters: one in each colour the material is had in, and one in grey. */
+export function lineupOf(doc: Doc, as: Character, materialId: string): Shown[] {
+  const m = doc.materials.find((x) => x.id === materialId) ?? doc.materials[0]!;
+  const its = doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && l.material === m.id));
+  // Nothing of it is on: the first thing there is goes on, or there would be nothing to see.
+  const one = its.some((p) => wornOf(as, p).length) ? as : its[0] ? wearingOnly(as, its[0], its[0].options[0]!.id) : as;
+  const shown = coloursFor(doc, m).map(({ colour, axes }): Shown => ({ key: colour.id, character: axes.reduce((c, axis) => withColour(c, axis, colour.id), one) }));
+  return [...(shown.length ? shown : [{ key: "one", character: one }]), { key: "grey", character: one, grey: true }];
 }
 
 const percent = (v: number) => COPY.percent(Math.round(v * 100));
+/** Near the middle a slider is at the middle: untouched is easy to find again. */
+const settled = (v: number) => (Math.abs(v) < 4 ? 0 : v / 100);
 
 /**
- * How each material turns grey into colour: six sliders, and under Steps the numbers they move, beside four
- * characters that follow every change. It edits the kit's own data, so what is seen here is what is kept.
+ * How each material turns grey into colour. What is picked is what changes: a place on the ramp, for every colour or
+ * for one, with three sliders. It edits the kit's own data, so what is seen here is what is kept, painted and exported.
  */
-export function Materials({ doc, setDoc, id, choose, ask, small, ratio, lineup, setLineup, zoomed, setZoomed, close }: {
+export function Materials({ doc, change, undo, redo, id, choose, ask, small, ratio, reroll, zoomed, setZoomed, close }: {
   doc: Doc;
-  setDoc: Dispatch<SetStateAction<Doc>>;
+  /** Changes with the same key are undone together. */
+  change: (change: (d: Doc) => Doc, key?: string) => void;
+  /** Absent: the last thing done wasn't done here. */
+  undo: (() => void) | undefined;
+  redo: (() => void) | undefined;
   id: string;
   choose: (id: string) => void;
   ask: Ask;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   ratio: number;
-  lineup: Shown[];
-  setLineup: Dispatch<SetStateAction<Shown[]>>;
+  reroll: () => void;
   zoomed: boolean;
   setZoomed: (zoomed: boolean) => void;
   close: () => void;
@@ -46,25 +51,45 @@ export function Materials({ doc, setDoc, id, choose, ask, small, ratio, lineup, 
   const m = doc.materials.find((x) => x.id === id) ?? doc.materials[0]!;
   const start = DEFAULT_MATERIALS.find((x) => x.id === (m.from ?? m.id));
   const isOwn = !DEFAULT_MATERIALS.some((x) => x.id === m.id);
-  const used = doc.parts.some((p) => p.layers.some((l) => l.material === m.id && !l.keep));
-  const edit = (change: (m: Material) => Material) => setDoc((d) => ({ ...d, materials: d.materials.map((x) => (x.id === m.id ? change(x) : x)) }));
+  const used = doc.parts.some((p) => p.layers.some((l) => !l.mask && !l.keep && materialOf(doc, l).id === m.id));
+  const edit = (to: (m: Material) => Material, key?: string) => change((d) => ({ ...d, materials: d.materials.map((x) => (x.id === m.id ? to(x) : x)) }), key && `${m.id}:${key}:${drag.current}`);
+  /** Goes up when a slider is taken hold of: what one drag does is one undo step. */
+  const drag = useRef(0);
+  const hold = { onPointerDown: () => { drag.current++; }, onFocus: () => { drag.current++; } };
 
-  const [picked, setPicked] = useState(0);
-  const at = Math.min(picked, m.steps.length - 1), step = m.steps[at]!;
-  const editStep = (next: Step) => edit((x) => ({ ...x, steps: x.steps.map((s, i) => (i === at ? next : s)) }));
-  /** The colour of the layers it is on, as a character has them: what its strip is shown in. */
-  const rampFor = (c: Character) => {
-    const layer = doc.parts.flatMap((p) => p.layers).find((l) => l.material === m.id && !l.keep);
-    return rampOf(m, coloursOf(doc, c), layer && ownColourOf(doc, c, layer));
-  };
-  const ramp = rampFor(lineup[1]?.character ?? doc.character);
+  // ----- what is picked: a place, and who changes -----
+  const [placed, setPlaced] = useState("core");
+  const [only, setOnly] = useState<string>();
+  const colours = coloursFor(doc, m).map((c) => c.colour);
+  const who: Who = colours.some((c) => c.id === only) ? only : undefined;
+  const places = placesOf(m), marks = marksOf(m).filter((x) => places.some((p) => p.place === x.id));
+  const place = places.find((p) => p.place === placed)?.place ?? "base";
+  const by = changeOf(m, who, place);
+  const nameOf = (c: Colour) => c.name || COPY.unnamedColour;
+  const one = colours.find((c) => c.id === who);
+  const title = [COPY.places[place], ...(one ? [COPY.onlyColour(nameOf(one))] : colours.length ? [COPY.everyColour[m.source]] : [])].join(" · ");
+  const rampIn = (c: Colour | undefined, of = m) => { const hex = c?.colour ?? ""; return rampOf(of, { skin: hex, hair: hex, eyes: hex, brows: hex, beard: hex }, hex || undefined, c?.id); };
+  const ramps = one ? [rampIn(one)] : colours.length ? colours.map((c) => rampIn(c)) : [rampIn(undefined)];
 
+  useEffect(() => {
+    const key = (e: globalThis.KeyboardEvent) => {
+      const k = e.key.toLowerCase(), typing = e.target instanceof HTMLInputElement && e.target.type === "text";
+      if (!(e.metaKey || e.ctrlKey) || (k !== "z" && k !== "y") || typing) return;
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) redo?.(); else undo?.();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [undo, redo]);
+
+  // ----- the material itself -----
+  const pickMaterial = (next: string) => { choose(next); setOnly(undefined); setPoint(0); };
   const newMaterial = async () => {
     const name = await ask.name(COPY.nameMaterial, COPY.materialCopy(materialName(m)));
     if (!name) return;
     const copy: Material = { ...m, id: crypto.randomUUID(), name, from: m.from ?? m.id };
-    setDoc((d) => ({ ...d, materials: [...d.materials, copy] }));
-    choose(copy.id);
+    change((d) => ({ ...d, materials: [...d.materials, copy] }));
+    pickMaterial(copy.id);
   };
   const rename = async () => {
     const name = await ask.name(COPY.renameIt(materialName(m)), materialName(m));
@@ -73,130 +98,147 @@ export function Materials({ doc, setDoc, id, choose, ask, small, ratio, lineup, 
   const remove = async () => {
     if (!(await ask.confirm(COPY.askDeleteMaterial(materialName(m)), COPY.remove))) return;
     const back = start?.id ?? "own";
-    choose(back);
-    setDoc((d) => ({ ...d, materials: d.materials.filter((x) => x.id !== m.id), parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.material === m.id ? { ...l, material: back } : l)) })) }));
+    pickMaterial(back);
+    change((d) => ({ ...d, materials: d.materials.filter((x) => x.id !== m.id), parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.material === m.id ? { ...l, material: back } : l)) })) }));
   };
-  const reset = () => start && edit((x) => ({ ...start, id: x.id, name: x.name, from: x.from }));
+  const reset = () => { if (start) edit((x) => ({ ...start, id: x.id, name: x.name, from: x.from })); };
+
+  // ----- its points, under More -----
+  const [point, setPoint] = useState(0);
+  const at = Math.min(point, m.steps.length - 1), step = m.steps[at]!;
+  /** The ramp before anything is tuned: a point's own colour. */
+  const own = rampIn(one ?? colours[0], { ...m, tune: undefined }), hexAt = (v: number) => rampHex(own, v * 255);
+  const onPlace = places.find((p) => Math.abs(p.at - step.at) < 1e-6);
+  const stepName = (s: Step) => { const its = places.find((p) => Math.abs(p.at - s.at) < 1e-6); return its ? COPY.places[its.place] : s.name ? pointName(s.name) : COPY.pointAt(COPY.greyNumber(s.at)); };
+  const editStep = (next: Step, key?: string) => edit((x) => ({ ...x, steps: x.steps.map((s, i) => (i === at ? next : s)) }), key);
   const setSource = (source: Source) => edit((x) => ({
     ...x,
     source,
-    // With no colour to shift, every step keeps the colour it has now.
-    steps: source === "none" ? x.steps.map((s) => (isFixed(s) ? s : { at: s.at, fixed: rampHex(ramp, s.at * 255) })) : x.steps,
+    // Another list has other colours: what was tuned on one of these has nobody left.
+    tune: x.tune?.all ? { all: x.tune.all } : undefined,
+    // With no colour to shift, every point keeps the colour it has now.
+    steps: source === "none" ? x.steps.map((s) => (isFixed(s) ? s : { at: s.at, name: s.name, fixed: hexAt(s.at) })) : x.steps,
   }));
   const putStep = () => {
-    // Halfway to the next step (or the one before, from the last), with values halfway between the two.
+    // Halfway to the next point (or the one before, from the last), with values halfway between the two.
     const i = at < m.steps.length - 1 ? at : at - 1, a = m.steps[i]!, b = m.steps[i + 1]!;
     const where = (a.at + b.at) / 2, half = (k: keyof Shift) => ((a as Shift)[k] + (b as Shift)[k]) / 2;
-    edit((x) => addStep(x, i + 1, isFixed(a) || isFixed(b) ? { at: where, fixed: rampHex(ramp, where * 255) } : { at: where, light: half("light"), white: half("white"), chroma: half("chroma"), hue: half("hue"), limit: half("limit") }));
-    setPicked(i + 1);
+    edit((x) => addStep(x, i + 1, isFixed(a) || isFixed(b) ? { at: where, fixed: hexAt(where) } : { at: where, light: half("light"), white: half("white"), chroma: half("chroma"), hue: half("hue"), limit: half("limit") }));
+    setPoint(i + 1);
   };
 
-  const slider = (label: string, value: number, [min, max]: readonly [number, number], shown: string, set: (v: number) => void, by = 0.01) => (
-    <label className="row" key={label}>
-      <span>{label}</span>
-      <input type="range" min={min} max={max} step={by} value={value} onChange={(e) => set(Number(e.target.value))} />
-      <span className="num">{shown}</span>
+  const tuner = (s: Slider) => (
+    <label className="tuner" key={s}>
+      <b>{COPY.tuners[s].name}</b>
+      <span>{COPY.tuners[s].low}</span>
+      <input type="range" min={-100} max={100} step={1} value={Math.round(by[s] * 100)} aria-label={COPY.tuners[s].name} {...hold} onChange={(e) => { const to = settled(Number(e.target.value)); edit((x) => withChange(x, who, place, s, to), `${who ?? ""}:${place}:${s}`); }} />
+      <span>{COPY.tuners[s].high}</span>
     </label>
   );
-  const basic = SLIDERS.flatMap((s) => {
-    const value = sliderValue(m, s);
-    if (value === undefined) return [];
-    const hue = s.endsWith("Hue");
-    return [slider(COPY.sliders[s], value, sliderRange(m, s), hue ? COPY.degrees(Math.round(value)) : percent(value), (v) => edit((x) => withSlider(x, s, v)), hue ? 1 : 0.01)];
-  });
-  const stepName = (s: Step) => {
-    const name = m.shades.find((x) => Math.abs(x.at - s.at) < 1e-6)?.name;
-    return name ? `${shadeWord(name)} · ${percent(s.at)}` : COPY.stepAt(Math.round(s.at * 100));
-  };
+  const row = (label: string, value: number, shown: string, set: (v: number) => void) => (
+    <label className="row"><span>{label}</span><input type="range" min={0} max={1} step={0.01} value={value} {...hold} onChange={(e) => set(Number(e.target.value))} /><span className="num">{shown}</span></label>
+  );
+  const picture = (key: string, width: number) => <canvas aria-hidden="true" width={width} height={Math.max(1, Math.round(width / ratio))} ref={small(`tune:${key}`)} />;
 
   return (
     <div className="veil">
       <div className="window tuning" role="dialog" aria-label={COPY.materials}>
-        <div className="heading"><span>{COPY.materials}</span><button className="small" onClick={close}>{COPY.done}</button></div>
-        <div className="tunebody">
-          <div className="tuneside">
-            <div className="tunepick">
-              <select aria-label={COPY.material2} value={m.id} onChange={(e) => { choose(e.target.value); setPicked(0); }}>
-                {doc.materials.map((x) => <option key={x.id} value={x.id}>{materialName(x)}</option>)}
-              </select>
-              <button className="small" onClick={() => void newMaterial()}>{COPY.newMaterial}</button>
-            </div>
-            {materialAbout(m) && <p className="about">{materialAbout(m)}</p>}
-            {isOwn && (
-              <div className="pair">
-                <button className="small" onClick={() => void rename()}>{COPY.renameShort}</button>
-                <button className="small danger" onClick={() => void remove()}>{COPY.remove}</button>
-              </div>
-            )}
-            {basic.length ? basic : <p className="about">{COPY.onlyFixed}</p>}
-            <button className="small" disabled={!start} onClick={reset}>{COPY.reset}</button>
+        <div className="heading">
+          <span>{COPY.materials}</span>
+          <span className="undos">
+            <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!undo} onClick={undo}><UndoIcon /></button>
+            <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!redo} onClick={redo}><RedoIcon /></button>
+            <button className="small" onClick={close}>{COPY.done}</button>
+          </span>
+        </div>
+        <div className="comparebar">
+          <select aria-label={COPY.material2} value={m.id} onChange={(e) => pickMaterial(e.target.value)}>
+            {doc.materials.map((x) => <option key={x.id} value={x.id}>{materialName(x)}</option>)}
+          </select>
+          <button className="small" onClick={() => void newMaterial()}>{COPY.newMaterial}</button>
+          <span className="gap" />
+          <button className="small withicon" onClick={reroll}><DiceIcon /><span>{COPY.random}</span></button>
+          <button className="small" aria-pressed={!zoomed} onClick={() => setZoomed(false)}>{COPY.wholeCharacter}</button>
+          <button className="small" aria-pressed={zoomed} disabled={!used} onClick={() => setZoomed(true)}>{COPY.closeUp}</button>
+        </div>
+        {!used && <p className="about">{COPY.materialUnused}</p>}
 
-            <details className="fold">
-              <summary>{COPY.steps}</summary>
+        <RampStrip ramps={ramps} marks={marks} on={place}>
+          <MarkButtons marks={marks} on={place} pick={setPlaced} />
+        </RampStrip>
+
+        <div className="who" role="group" aria-label={COPY.whoChanges}>
+          {colours.length > 0 && (
+            <button aria-pressed={who === undefined} onClick={() => setOnly(undefined)}>
+              <span className="few">{colours.slice(0, FEW).map((c) => <span key={c.id}>{picture(`few:${c.id}`, 120)}</span>)}</span>
+              <span>{COPY.allColours}</span>
+            </button>
+          )}
+          {colours.map((c) => (
+            <button key={c.id} aria-pressed={who === c.id} onClick={() => setOnly(c.id)}>
+              {picture(c.id, 240)}
+              <span>{nameOf(c)}{isTuned(m, c.id) && ` · ${COPY.tuned}`}</span>
+            </button>
+          ))}
+          {!colours.length && <div className="only">{picture("one", 240)}<span>{COPY.inColour}</span></div>}
+          <div className="only">{picture("grey", 240)}<span>{COPY.inGrey}</span></div>
+        </div>
+
+        <div className="tunetitle">
+          <span aria-live="polite">{title}</span>
+          {isTuned(m, who) && <button className="small" onClick={() => edit((x) => untuned(x, who))}>{who === undefined ? COPY.resetAll : COPY.sameAsOthers}</button>}
+        </div>
+        {SLIDERS.map(tuner)}
+
+        <details className="fold">
+          <summary>{COPY.more}</summary>
+          {materialAbout(m) && <p className="about">{materialAbout(m)}</p>}
+          <div className="morecols">
+            <div>
               <div className="strips">
-                <span className="status">{COPY.greyScale}</span>
-                <div className="strip" style={{ background: "linear-gradient(to right, #000, #fff)" }} />
-                <div className="strip" style={{ background: rampGradient(ramp) }}>
-                  {m.steps.map((s, i) => (
-                    <button key={i} className="stepmark" aria-pressed={i === at} aria-label={stepName(s)} title={stepName(s)} style={{ left: `${s.at * 100}%`, background: rampCss(ramp, s.at * 255) }} onClick={() => setPicked(i)} />
-                  ))}
+                <div className="strip" style={{ background: rampGradient(own) }}>
+                  {m.steps.map((s, i) => <button key={i} className="stepmark" aria-pressed={i === at} aria-label={stepName(s)} title={stepName(s)} style={{ left: `${s.at * 100}%`, background: rampCss(own, s.at * 255) }} onClick={() => setPoint(i)} />)}
                 </div>
-                <span className="status">{COPY.colourScale}</span>
+                <div className="strip" style={{ background: "linear-gradient(to right, #000, #fff)" }} />
               </div>
-              <div className="heading"><span>{stepName(step)}</span>{isFixed(step) && <ColourDot label={COPY.fixedColour} value={step.fixed} onChange={(fixed) => editStep({ at: step.at, fixed })} />}</div>
-              {slider(COPY.position, step.at, [0, 1], percent(step.at), (v) => edit((x) => moveStep(x, at, v)))}
-              <p className="about">{COPY.positionWarn}</p>
-              <label className="check">
-                <input type="checkbox" checked={isFixed(step)} disabled={m.source === "none"} onChange={(e) => editStep(e.target.checked ? { at: step.at, fixed: rampHex(ramp, step.at * 255) } : { at: step.at, light: 1, white: 0, chroma: 1, hue: 0, limit: 1.3 })} />
-                {COPY.fixedColour}
+              <label className="row two">
+                <span>{COPY.point}</span>
+                {onPlace ? <span>{COPY.places[onPlace.place]}</span> : <input type="text" key={at} value={step.name ? pointName(step.name) : ""} placeholder={stepName(step)} {...hold} onChange={(e) => { const name = e.target.value; edit((x) => nameStep(x, at, name), `name:${at}`); }} />}
               </label>
-              {!isFixed(step) && (
-                <>
-                  {slider(COPY.stepLight, step.light, [0, 2], percent(step.light), (light) => editStep({ ...step, light }))}
-                  {slider(COPY.stepWhite, step.white, [0, 1], percent(step.white), (white) => editStep({ ...step, white }))}
-                  {slider(COPY.stepChroma, step.chroma, [0, 2], percent(step.chroma), (chroma) => editStep({ ...step, chroma }))}
-                  {slider(COPY.stepHue, step.hue, [-90, 90], COPY.degrees(Math.round(step.hue)), (hue) => editStep({ ...step, hue }), 1)}
-                  {(step.light > 1 || step.white > 0) && slider(COPY.stepLimit, step.limit, [0.5, 3], percent(step.limit), (limit) => editStep({ ...step, limit }))}
-                </>
-              )}
+              {row(COPY.position, step.at, COPY.greyNumber(step.at), (v) => edit((x) => moveStep(x, at, v), `move:${at}`))}
+              <label className="check">
+                <input type="checkbox" checked={isFixed(step)} disabled={m.source === "none"} onChange={(e) => editStep(e.target.checked ? { at: step.at, name: step.name, fixed: hexAt(step.at) } : { at: step.at, name: step.name, light: 1, white: 0, chroma: 1, hue: 0, limit: 1.3 })} />
+                {COPY.fixedColour}
+                {isFixed(step) && <ColourDot label={COPY.fixedColour} value={step.fixed} onChange={(fixed) => editStep({ at: step.at, name: step.name, fixed }, `fixed:${at}`)} />}
+              </label>
               <div className="pair">
-                <button className="small" onClick={putStep}>{COPY.addStep}</button>
-                <button className="small" disabled={m.steps.length < 3} onClick={() => { edit((x) => removeStep(x, at)); setPicked(Math.max(0, at - 1)); }}>{COPY.removeStep}</button>
+                <button className="small" onClick={putStep}>{COPY.addPoint}</button>
+                <button className="small" disabled={m.steps.length < 3} onClick={() => { edit((x) => removeStep(x, at)); setPoint(Math.max(0, at - 1)); }}>{COPY.removePoint}</button>
               </div>
+              <p className="about warn">{COPY.pointsWarn}</p>
+            </div>
+            <div>
               <label className="row two">
                 <span>{COPY.source}</span>
                 <select value={m.source} onChange={(e) => setSource(e.target.value as Source)}>
                   {SOURCES.map((s) => <option key={s} value={s}>{COPY.sources[s]}</option>)}
                 </select>
               </label>
-              {slider(COPY.shadeNames.base, m.base, [0, 1], percent(m.base), (base) => edit((x) => ({ ...x, base })))}
-              {slider(COPY.opacity, m.opacity, [0, 1], percent(m.opacity), (opacity) => edit((x) => ({ ...x, opacity })))}
+              {row(COPY.opacity, m.opacity, percent(m.opacity), (opacity) => edit((x) => ({ ...x, opacity }), "opacity"))}
               <label className="check">
-                <input type="checkbox" checked={!!m.multiply} onChange={(e) => edit((x) => ({ ...x, multiply: e.target.checked || undefined }))} />
+                <input type="checkbox" checked={!!m.multiply} onChange={(e) => { const on = e.target.checked; edit((x) => ({ ...x, multiply: on || undefined })); }} />
                 {COPY.multiply}
               </label>
-            </details>
-          </div>
-
-          <div className="tuneview">
-            <div className="comparebar">
-              <button className="small withicon" onClick={() => setLineup((l) => reroll(doc, l))}><DiceIcon /><span>{COPY.random}</span></button>
-              <span className="gap" />
-              <button className="small" aria-pressed={!zoomed} onClick={() => setZoomed(false)}>{COPY.wholeCharacter}</button>
-              <button className="small" aria-pressed={zoomed} disabled={!used} onClick={() => setZoomed(true)}>{COPY.zoomTo(materialName(m))}</button>
-            </div>
-            <div className="lineup" role="group" aria-label={COPY.preview}>
-              {lineup.map((s, i) => (
-                <div className="shown" key={i}>
-                  <canvas width={400} height={Math.max(1, Math.round(400 / ratio))} ref={small(`tune:${i}`)} />
-                  <div className="strip" style={{ background: rampGradient(rampFor(s.character)) }} />
-                  <button className="small withicon" aria-pressed={s.pinned} title={COPY.pinAbout} onClick={() => setLineup((l) => l.map((x, j) => (j === i ? { ...x, pinned: !x.pinned } : x)))}><PinIcon /><span>{COPY.pin}</span></button>
+              <button className="small" disabled={!start} onClick={reset}>{COPY.resetMaterial}</button>
+              {isOwn && (
+                <div className="pair">
+                  <button className="small" onClick={() => void rename()}>{COPY.renameShort}</button>
+                  <button className="small danger" onClick={() => void remove()}>{COPY.remove}</button>
                 </div>
-              ))}
+              )}
             </div>
-            {!used && <p className="about">{COPY.materialUnused}</p>}
           </div>
-        </div>
+        </details>
       </div>
     </div>
   );

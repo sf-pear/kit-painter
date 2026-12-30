@@ -17,17 +17,20 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 
 **One system for colour**
 - Materials are data stored in the kit, with defaults. Nothing about a material's look is fixed in code.
-- A material has: a name, a colour source (skin tone, hair colour, eye colour, eyebrow colour, its own colour, or none), steps along the grey scale, a base position, opacity and blending.
+- A material has: a name, a colour source (skin tone, hair colour, eye colour, eyebrow colour, its own colour, or none), points along the grey scale, up to five named places, opacity and blending.
 - Each material keeps its own settings (skin, lips, hair and so on). No single flattened look.
 - Today's materials are the defaults and look the same as now. Fabric, Leather and Metal are added for clothes.
 - People can add their own materials.
 - A layer is either **Greyscale** (drawn in grey and coloured through a colour list, as every layer is now) or **Keep colours** (the picture's own colours, never recoloured). Keep colours is for coloured tattoos and multicoloured pieces, and for anything that is always one colour: draw it that way. These pictures come in through import, which asks Greyscale or Keep colours for each; the brushes stay grey. Greyscale is the default, so kits from before don't change.
-- Step positions on the grey scale stay stable by default, because moving them changes what existing drawings mean.
+- Points stay where they are on the grey scale by default, because moving them changes what existing drawings mean. Moving, adding, naming and deleting them is under More, with a note that says so.
 
 **Tuning**
-- Sliders use accurate, standard names: Shadow lightness, Shadow chroma, Shadow hue shift, Highlight lightness, Highlight chroma, Highlight hue shift.
-- Simple first: basic sliders, then an advanced fold showing the steps as a grey strip above the coloured strip.
-- Preview on four characters side by side, with Random and pin, updating live.
+- The whole strip is the **Ramp**, over the greys it is painted in, numbered 1 (black) to 9 (white). The words are Value, Saturation, Temperature and Hue, in the colour picker too.
+- Five named places, the same on every material that has them: Occlusion shadow, Core shadow, Halftone, Base, Highlight. They are picked, not dragged. Shading on skin, the iris and the pupil have fewer; tattoo ink and makeup have only Base.
+- One rule: what is picked is what changes. A place, for All colours or for one, with three sliders: Value, Saturation, Temperature. One colour is tuned on top of what is shared, and later shared changes still reach it. "Same as the others" clears it.
+- A change fades into the points between two places. Untouched, a material is exactly what it was. The white catchlight in the iris is never tuned.
+- The preview is the kit's own character in every colour of the material, and once in grey. It follows the drag, and one drag is one undo step.
+- Painting has the same ramp in place of a row of shades: tap or drag anywhere, and a tap near a named place lands on it.
 - A preset is a saved set of values for all materials. It adds to the per-material settings; it does not replace them.
 
 **Greys of a drawing**
@@ -158,7 +161,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 
 **How it works**
 - Burn moves each grey towards black by the Strength; dodge moves it towards white. The material's ramp then gives the colour, so a burn on skin is that skin's shadow in every tone, and a burn on hair is that hair's shadow.
-- Example: 20% burn takes skin from its Base (0.86) to about 0.69, which is its Shadow swatch (0.7).
+- Example: 20% burn takes skin from its Base (0.86) to about 0.69, which is halfway between its Core shadow and its Halftone.
 - A stroke is collected in a mask, and the result is always worked out from the drawing as it was when the stroke began. This keeps one stroke even and stops rounding errors from adding up.
 
 **What changes**
@@ -292,4 +295,4 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 
 - The starter kit is a bust. Should there be a half body or full body one too?
 - Does the shared materials code live in Kit Painter, in Pixel Forge, or in its own package?
-- Lips and eyes use different maths today. How close must they stay to the current look once they move to the shared step model?
+- Lips and eyes use different maths today. How close must they stay to the current look once they move to the shared model?

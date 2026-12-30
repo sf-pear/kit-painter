@@ -3,7 +3,7 @@ import { BrushPicker } from "./BrushPicker";
 import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, blendOf, hexRgb, isKept, rampCss, rampGradient } from "./paint/ramp";
+import { GREY, blendOf, hexRgb, isKept, placesOf } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
@@ -32,7 +32,8 @@ import { GuidePicker, styleKey } from "./GuidePicker";
 import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
-import { COPY, shadeWord } from "./copy";
+import { COPY } from "./copy";
+import { RampStrip, marksOf } from "./RampStrip";
 import { readStarterKit } from "./starter";
 import { exportForGodot } from "./export";
 import { LayerBlend } from "./LayerBlend";
@@ -46,7 +47,8 @@ import { menuRows, type MenuOn } from "./menus";
 import { folderNamed } from "./FolderPick";
 import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withCopy, withoutColour } from "./lists";
-import { Materials, startLineup, type Shown } from "./Materials";
+import { download } from "./download";
+import { Materials, lineupOf } from "./Materials";
 import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LinkIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
@@ -69,7 +71,7 @@ const MASK_TINT = Uint8Array.from({ length: 256 * 4 }, (_, i) => [148, 118, 224,
 /** The grey a layer is started with: where its material shows the picked colour itself. */
 const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 255);
 /** The grey the brush starts with on a layer. Lines along the eye (eyelashes, liner) start on the darkest: the material's own colour can be as pale as the face. */
-const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(Math.min(...materialOf(doc, l).shades.map((s) => s.at)) * 255) : baseShade(doc, l));
+const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(Math.min(...placesOf(materialOf(doc, l)).map((p) => p.at)) * 255) : baseShade(doc, l));
 /** What a drag on the canvas does. */
 type Use = Brush["kind"] | "lasso" | "move" | "dropper";
 /** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
@@ -91,14 +93,6 @@ const sliderToSize = (v: number) => Math.max(1, Math.min(300, Math.round(300 ** 
 /** A kit's name from the file or address it came from. */
 const nameFromFile = (path: string) => decodeURIComponent(path.split(/[\\/]/).pop() ?? "").replace(/(\.kit)?\.json$/i, "").replace(/[-_]+/g, " ").trim();
 const fileName = (s: string) => s.trim().toLowerCase().replace(/\s+/g, "-");
-
-export function download(blob: Blob, name: string) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 const flipped = (set: ReadonlySet<string>, one: string): ReadonlySet<string> => { const next = new Set(set); if (!next.delete(one)) next.add(one); return next; };
 
@@ -136,11 +130,11 @@ export function App() {
   const pictured = useRef(new Set<string>());
   /** Images on their way in, and the kit they are guessed against. */
   const [incoming, setIncoming] = useState<{ files: Incoming[]; doc: Doc }>();
-  /** The Materials window: which material it is on, the characters it shows, and whether they are zoomed to it. */
+  /** The Materials window: which material it is on, who its characters are but for their colour, and whether they are zoomed to it. */
   const [tuning, setTuning] = useState<string>();
-  const [lineup, setLineup] = useState<Shown[]>([]);
+  const [tuneAs, setTuneAs] = useState<Character>(doc.character);
   const [tuneClose, setTuneClose] = useState(false);
-  const openMaterials = (id: string) => { setSettings(false); setLineup(startLineup(doc)); setTuneClose(false); setTuning(id); };
+  const openMaterials = (id: string) => { setSettings(false); setTuneAs(doc.character); setTuneClose(false); setTuning(id); };
   const [ordering, setOrdering] = useState(false);
   const [askWindow, ask] = useAsk();
   /** The colour whose panel is open, and the one being deleted. */
@@ -226,8 +220,8 @@ export function App() {
   /** What shows on the canvas while drawing: at first only the slot being drawn, on the base. */
   const [showing, setShowing] = useState<Showing>(() => justThis(doc.partId));
   const unseen = useMemo(() => unseenOf(doc, showing), [doc, showing]);
-  const now = useRef({ doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose, comparing, guests, closeView: WHOLE });
-  now.current = { ...now.current, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, lineup, tuneClose, comparing, guests };
+  const now = useRef({ doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const layer = part.layers.find((l) => l.id === doc.layerId) ?? part.layers[0]!;
@@ -251,12 +245,12 @@ export function App() {
   }, [tone.colour, colourRamp]);
   const ramp = greyView ? GREY : material.multiply ? onSkin : colourRamp;
   const greys = useMemo(() => (levelsOpen && target && painting.has(target) ? greysOf(painting.layer(target).snapshot()) : levelsOpen ? new Float64Array(256) : undefined), [levelsOpen, target, painting, edits, ready]);
-  /** The swatches for what is being drawn: the steps of its own ramp. The one the brush is on, by name. */
-  const shades = material.shades;
+  /** The places marked on what is being drawn. The one the brush is on, by name. */
+  const marks = marksOf(material);
   const strength = tool[strengthOf(tool.use)];
   const shadeless = tool.use === "erase" || strengthOf(tool.use) !== "strength";
-  const shadeOn = shadeless ? undefined : shades.find((sh) => Math.abs(tool.shade - Math.round(sh.at * 255)) < 6);
-  const shadeName = shadeOn?.name ? shadeWord(shadeOn.name) : shadeless ? "" : COPY.shadeAt(Math.round((tool.shade / 255) * 100));
+  const shadeOn = shadeless ? undefined : marks.find((x) => Math.abs(tool.shade - Math.round(x.at * 255)) < 2);
+  const shadeName = shadeOn ? shadeOn.name : shadeless ? "" : COPY.shadeAt(COPY.greyNumber(tool.shade / 255));
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
   const frame = useRef(0);
@@ -364,10 +358,12 @@ export function App() {
       // The Materials window's characters.
       if (now.current.tuning) {
         const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => x.material === now.current.tuning && !x.keep)) : undefined;
-        now.current.lineup.forEach((one, i) => {
-          const card = smalls.current.get(`tune:${i}`);
-          if (card) mapper.render(stackOf(d, one.character, skinOf(d, one.character)), card, close);
-        });
+        for (const one of lineupOf(d, now.current.tuneAs, now.current.tuning)) {
+          const cards = [smalls.current.get(`tune:${one.key}`), smalls.current.get(`tune:few:${one.key}`)].filter((x) => x !== undefined);
+          if (!cards.length) continue;
+          const seen = stackOf(d, one.character, skinOf(d, one.character)).map((x) => (one.grey ? { ...x, ramp: greyRamp(d, x.id) } : x));
+          for (const card of cards) mapper.render(seen, card, close);
+        }
       }
       // Build's tiles: every part's options, each on the character and zoomed to the option (blank square if nothing is drawn yet).
       for (const bp of d.parts) {
@@ -397,7 +393,7 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, lineup, tuneClose, panelOpen, slotOpen, foldedGroups]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tuneAs, tuneClose, panelOpen, slotOpen, foldedGroups]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -1094,14 +1090,6 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, [undo, redo, choose]);
 
-  // ----- the shade: where on the ramp the brush paints -----
-  const pickShade = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.type === "pointerdown") e.currentTarget.setPointerCapture(e.pointerId);
-    else if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    const f = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
-    setTool((t) => ({ ...t, shade: Math.round(f * 255), use: toPaint(t.use) }));
-  };
   /** A layer of another material starts on that material's own colour; makeup, cutouts and eyelashes start with their own brush too. */
   const shadeFor = (next: Layer, nextPart?: Part) => {
     const m = materialOf(doc, next);
@@ -1318,15 +1306,18 @@ export function App() {
   };
 
   // ----- colour lists, skin tones among them -----
-  /** Changes the lists, or who wears what, as one undo step. `key`: goes with the change before it that has the same one. */
-  const changeColours = (change: (d: Doc) => Doc, key?: string) => {
+  /** Changes the lists, the materials, or who wears what, as one undo step. `key`: goes with the change before it that has the same one. */
+  const changeColours = (change: (d: Doc) => Doc, key?: string, label: string = COPY.colours) => {
     const before = now.current.doc, after = change(before);
+    if (after === before) return;
     // Seen at once: a second change before the next drawing of the screen starts from this one.
     now.current.doc = after;
     setDoc(after);
-    painting.note({ key, label: COPY.colours, before, after, apply: (from, to) => setDoc((d) => steppedBack(d, from as Doc, to as Doc)) });
+    painting.note({ key, label, before, after, apply: (from, to) => setDoc((d) => steppedBack(d, from as Doc, to as Doc)) });
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
   };
+  /** The last thing done and the last undone, for the window that offers to undo only its own. */
+  const done = tuning ? painting.entries() : [], nextUndone = done.find((x) => x.undone), lastDone = done.filter((x) => !x.undone).at(-1);
   const listCalled = (id: string) => (id === SKIN ? listFor(doc, SKIN) : doc.lists.find((l) => l.id === id));
   const colourActions: ColourActions = {
     pick: (axis, id) => setCharacter((c) => withColour(c, axis, id)),
@@ -1470,16 +1461,7 @@ export function App() {
             <LayerBlend doc={doc} layer={layer} change={setDoc} />
           </div> : <div className="group">
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
-            <div className="shades" style={{ gridTemplateColumns: `repeat(${shades.length}, 1fr)` }}>
-              {shades.map((sh) => {
-                const g = Math.round(sh.at * 255), label = sh.name ? shadeWord(sh.name) : COPY.shadeAt(Math.round(sh.at * 100));
-                return <button key={g} className={`swatch${sh.name ? " named" : ""}`} style={{ background: rampCss(ramp, g) }} aria-pressed={!shadeless && Math.abs(tool.shade - g) < 6} aria-label={label} title={label} onClick={() => setTool({ ...tool, shade: g, use: toPaint(tool.use) })} />;
-              })}
-            </div>
-            <div className="ramp" style={{ background: rampGradient(ramp) }} onPointerDown={pickShade} onPointerMove={pickShade}>
-              <div className="mark" style={{ left: `${(tool.shade / 255) * 100}%`, background: rampCss(ramp, tool.shade) }} />
-            </div>
-            <div className="ends"><span>{COPY.shadow}</span><span>{COPY.highlight}</span></div>
+            <RampStrip ramps={[ramp]} marks={marks} on={shadeOn?.id} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
           </div>}
           <div className="group">
             <div className="heading">
@@ -1796,8 +1778,9 @@ export function App() {
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
-          doc={doc} setDoc={setDoc} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
-          lineup={lineup} setLineup={setLineup} zoomed={tuneClose} setZoomed={setTuneClose} close={() => setTuning(undefined)}
+          doc={doc} change={(to, key) => changeColours(to, key, COPY.ramp)} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
+          undo={lastDone?.label === COPY.ramp ? undo : undefined} redo={nextUndone?.label === COPY.ramp ? redo : undefined}
+          reroll={() => setTuneAs(randomCharacter(doc))} zoomed={tuneClose} setZoomed={setTuneClose} close={() => setTuning(undefined)}
         />
       )}
       {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} readyMade={() => void openStarter()} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}

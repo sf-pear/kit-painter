@@ -20,7 +20,7 @@ function toHex(h: number, s0: number, l0: number): string {
 }
 
 /**
- * A colour's picker: hue, saturation and lightness sliders and the colour's code. The app's own panel, placed by what
+ * A colour's picker: hue, saturation and value sliders and the colour's code. The app's own panel, placed by what
  * opened it (`by`) so it is always whole inside the window (the browser's colour dialog was cut off at the window's edge).
  */
 export function ColourPanel({ value, onChange, label, by, close, before, after }: {
@@ -60,7 +60,7 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
         {before}
         {slider(COPY.hue, h, 360, "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)", (v) => [v, s, l])}
         {slider(COPY.saturation, s, 100, `linear-gradient(to right, ${toHex(h, 0, l)}, ${toHex(h, 100, l)})`, (v) => [h, v, l])}
-        {slider(COPY.lightness, l, 100, `linear-gradient(to right, #000, ${toHex(h, s, 50)}, #fff)`, (v) => [h, s, v])}
+        {slider(COPY.value, l, 100, `linear-gradient(to right, #000, ${toHex(h, s, 50)}, #fff)`, (v) => [h, s, v])}
         <label className="row two">
           <span>{COPY.code}</span>
           <input

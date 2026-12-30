@@ -21,7 +21,10 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `name`, `width`, `height` | the kit's name and its canvas in pixels |
 | `tones` | skin tones: `{ id, name, colour }` |
 | `lists` | the other colour lists: `{ id, name, colours }`, each colour `{ id, name, colour }` as a skin tone is. Every kit has `hair`, `eyes`, `eyeball`, `pupil`, `clothes` and `accessories`; a kit with a Makeup slot has `makeup`; a layer's own list has an id of its own. A list always has a colour |
-| `materials` | how grey becomes colour, see `src/paint/ramp.ts` |
+| `materials` | how grey becomes colour: `{ id, name?, from?, source, steps, base, places, tune?, opacity, multiply?, blend? }`. The sums are in `src/paint/ramp.ts` |
+| `materials[].steps` | the points of the ramp, dark to light: `{ at, name? }` with a shift of the picked colour (`light`, `white`, `chroma`, `hue`, `limit`) or a `fixed` colour. `at`: 0 (black) to 1 (white). A `name` is marked on the ramp; `line`, `shine` and `catchlight` are the app's own words |
+| `materials[].places` | where the named places are, 0 to 1: `occlusion`, `core`, `halftone`, `highlight`; the fifth, Base, is `base`. One that means nothing on the material is absent. No `places` at all: those of the material it was made from |
+| `materials[].tune` | what was changed on top of the steps: `{ all?, colours? }`. `all` is for every colour; `colours` is by colour id, and is added to `all` for that colour. Each has changes by place (`base` too): `{ value, saturation, temperature }`, -1 to 1. Absent: nothing was changed, and the ramp is just its steps |
 | `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades? }`. `group`: the name of the folder it is listed in; a slot of the base has none |
 | `blends` | `{ id, name, blend, opacity }[]`: the named blends a layer that keeps its colours can sit with, tuned once for every layer that uses one. `blend`: `normal`, `multiply`, `overlay`, `soft-light`, `skin-ink` or `skin-makeup` (the sums are in `src/paint/blend.ts`). `opacity`: 0 to 1. A kit starts with one, Tattoo |
 | `base` | the ids of the slots everything else lies on, as Face, Body and Ears: they are listed in the folder Base, and always show while drawing. Absent: the slots called so |

@@ -9,8 +9,8 @@ import type { Blend } from "./paint/blend";
 import type { Painting } from "./paint/painting";
 import { materialOf, wearingOnly, wornOf, type Character, openingOf, type Doc, type Layer, type Part } from "./kit";
 import { axisOf, withColour } from "./lists";
-import { bytes, canvasOf, coloured, cutNow, cutsOf, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade } from "./bake";
-import { download } from "./App";
+import { bytes, canvasOf, coloured, cutNow, cutsOf, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade, type Shown } from "./bake";
+import { download } from "./download";
 
 /** The blend a layer needs from the program that shows it, if it needs one. */
 const needs = (doc: Doc, layer: Layer): Exclude<Blend, "normal"> | undefined => { const b = blendOf(materialOf(doc, layer)); return b !== "normal" && tinted(doc, layer) ? b : undefined; };
@@ -20,12 +20,12 @@ type Files = Record<string, Uint8Array>;
 const zipped = (files: Files, name: string) => download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" }), name);
 const kitName = (doc: Doc) => fileNames([doc.name || "character kit"], "-")[0]!;
 /** A picture still to be made. */
-type Job = { key: string; layer: Layer; colour: string; cut: string | undefined };
+type Job = { key: string; layer: Layer; shade: Shown; cut: string | undefined };
 /** An export worked out but not made: its pictures by file name, and its texts. Counting them costs nothing. */
 export type Plan = { name: string; pictures: Map<string, Job>; texts: Record<string, string> };
 export async function make(doc: Doc, painting: Painting, plan: Plan) {
   const files: Files = {};
-  for (const [name, { key, layer, colour, cut }] of plan.pictures) files[name] = await bytes(await pngOf(canvasOf(coloured(doc, painting, key, materialOf(doc, layer), colour, true, undefined, cut))));
+  for (const [name, { key, layer, shade, cut }] of plan.pictures) files[name] = await bytes(await pngOf(canvasOf(coloured(doc, painting, key, materialOf(doc, layer), shade, true, undefined, cut))));
   for (const [name, text] of Object.entries(plan.texts)) files[name] = strToU8(text);
   zipped(files, plan.name);
 }
@@ -46,7 +46,7 @@ export function planPngs(doc: Doc, painting: Painting): Plan {
       const shades: (Shade | undefined)[] = shadesOf(doc, l);
       for (const cut of cutsOf(doc, painting, l)) for (const s of shades.length ? shades : [undefined]) {
         const name = [optionName(o), ...(layers.length > 1 ? [layerName(l)] : []), ...(cut.name ? [cut.name.replace(/_/g, "-")] : []), ...(s ? [s.name.replace(/_/g, "-")] : [])].join("_");
-        pictures.set(`${partName(p)}/${name}.png`, { key, layer: l, colour: s?.colour ?? "", cut: cut.key });
+        pictures.set(`${partName(p)}/${name}.png`, { key, layer: l, shade: s, cut: cut.key });
       }
     }
   }
@@ -122,10 +122,10 @@ export function planRenpy(doc: Doc, painting: Painting): Plan {
     for (const [i, { o, cut, name }] of looks.entries()) {
       const key = drawingOf(painting, o, layer), by = layer.clip ? cut.key : undefined;
       if (!key) continue;
-      if (oneLook) pictures.set(`images/${tag}/${base}_${name}.png`, { key, layer, colour: "", cut: by });
+      if (oneLook) pictures.set(`images/${tag}/${base}_${name}.png`, { key, layer, shade: undefined, cut: by });
       for (const s of shades) {
         const attribute = attributes[at]![i]!.get(s?.name)!, image = `${base}_${oneLook ? name : attribute}`;
-        if (!oneLook) pictures.set(`images/${tag}/${image}.png`, { key, layer, colour: s?.colour ?? "", cut: by });
+        if (!oneLook) pictures.set(`images/${tag}/${image}.png`, { key, layer, shade: s, cut: by });
         found.push({ attribute, image, worn: worn.some((w) => w.id === o.id) && (!cut.option || cut.option.id === shape?.id) && (!s || s.name === now?.name) });
       }
     }
@@ -199,7 +199,7 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
           c.height = h;
           const ctx = c.getContext("2d")!;
           ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(canvasOf(coloured(doc, painting, key, fadedFor(doc, p, l, doc.character), (follows ? s : shadeNow(doc, l))?.colour ?? "", true, mixes ? flat(doc, painting, on, l) : undefined, cutNow(doc, painting, doc.character, l))), (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
+          ctx.drawImage(canvasOf(coloured(doc, painting, key, fadedFor(doc, p, l, doc.character), follows ? s : shadeNow(doc, l), true, mixes ? flat(doc, painting, on, l) : undefined, cutNow(doc, painting, doc.character, l))), (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
           same = await bytes(await pngOf(c));
         }
         files[`${folder}/${layerName(l)}/${s?.name ?? "one-colour"}/${n + 1}.png`] = same;

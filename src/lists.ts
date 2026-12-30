@@ -72,6 +72,15 @@ export function colourOf(doc: Doc, c: Character, axis: string): Colour {
 }
 export const withColour = (c: Character, axis: string, id: string): Character =>
   axis === SKIN ? { ...c, toneId: id } : axis === "hair" || axis === "eyes" || axis === "brows" || axis === "beard" ? { ...c, [axis]: id } : { ...c, colours: { ...c.colours, [axis]: id } };
+/** What can be locked to the hair's colour: it is, for as long as it has none of its own. */
+export const WITH_HAIR = ["brows", "beard"] as const;
+export type WithHair = (typeof WITH_HAIR)[number];
+export const canLock = (axis: string | undefined): axis is WithHair => WITH_HAIR.some((a) => a === axis);
+export const isLocked = (c: Character, axis: string): boolean => canLock(axis) && c[axis] === undefined;
+/** Locked to the hair, or let go in the colour it has now, so nothing looks different. */
+export const withLock = (c: Character, axis: WithHair, locked: boolean): Character => ({ ...c, [axis]: locked ? undefined : c[axis] ?? c.hair });
+/** A colour picked for a character: on something locked to the hair it is the hair's, and all that is locked goes with it. */
+export const withPicked = (c: Character, axis: string, id: string): Character => withColour(c, isLocked(c, axis) ? "hair" : axis, id);
 /** The colour a character shows a layer in, when it is the layer's own. */
 export const ownColourOf = (doc: Doc, c: Character, layer: Layer): string | undefined => (hasOwnColour(doc, layer) ? colourOf(doc, c, layer.id).colour : undefined);
 /** The colours a character's materials are worked out from. `skin`: another skin colour than its own. */

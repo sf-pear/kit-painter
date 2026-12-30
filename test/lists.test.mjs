@@ -42,6 +42,17 @@ test("changing a colour changes everyone who wears it", () => {
   assert.equal(lists.colourOf(doc, doc.character, "hair").colour, "#ff0000");
   assert.equal(lists.colourOf(doc, doc.character, "brows").colour, "#ff0000");
 });
+test("eyebrows and a beard are locked to the hair, or let go in the colour they had", () => {
+  const doc = made(), c = { ...doc.character, brows: undefined, beard: undefined }, look = (x) => lists.coloursOf(doc, x);
+  const free = lists.withLock(c, "brows", false);
+  assert.deepEqual(look(free), look(c), "nothing looks different");
+  const dyed = lists.withPicked(free, "hair", "hair-242026");
+  assert.deepEqual([look(dyed).hair, look(dyed).brows, look(dyed).beard], ["#242026", look(c).hair, "#242026"]);
+  assert.equal(look(lists.withLock(dyed, "brows", true)).brows, "#242026");
+  const byBeard = lists.withPicked(free, "beard", "hair-c99b52");
+  assert.deepEqual([byBeard.hair, byBeard.beard, byBeard.brows], ["hair-c99b52", undefined, free.brows], "locked: the hair changes with it");
+  assert.equal(lists.withPicked(free, "brows", "hair-c99b52").hair, c.hair);
+});
 test("deleting a worn colour moves its wearers, and a list's last colour stays", () => {
   const doc = made();
   assert.equal(lists.wearersOf(doc, "clothes", "clothes-123456"), 1);

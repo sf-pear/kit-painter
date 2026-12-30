@@ -466,6 +466,10 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .colourpick .heading .colourname { flex: 1; min-width: 0; margin-left: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; letter-spacing: 0; text-transform: none; color: #dcdae0; }
 .colourpick .heading .bare { flex: none; width: 32px; height: 32px; }
 .colourpick .heading .bare[aria-pressed="true"] { color: #fff; background: #44444e; border-radius: 6px; }
+/* Draw's narrow panel: with a lock in front there is only room for the colour's own name. */
+.app.draw .colourpick .heading .bare:first-child + span { display: none; }
+.withhair { display: flex; flex-direction: column; gap: 8px; }
+.withhair .colourpick + .colourpick { padding-left: 10px; border-left: 2px solid #3d3d45; }
 .strip .rule { width: 26px; height: 1px; flex: none; background: #3d3d45; }
 
 /* ----- Draw's right panel: sections, each with a bar on top; the slots as a list of layers ----- */

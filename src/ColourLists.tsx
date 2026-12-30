@@ -23,16 +23,16 @@ export function ColourPick({ doc, character, axis, title, actions, children }: {
   axis: string;
   title: string;
   actions: ColourActions;
-  /** Beside the title. */
+  /** Before the title. */
   children?: ReactNode;
 }) {
   const list = listFor(doc, axis), on = colourOf(doc, character, axis);
   return (
     <div className="colourpick" role="group" aria-label={title}>
       <div className="heading">
+        {children}
         <span>{title}</span>
         <span className="colourname">{on.name || COPY.unnamedColour}</span>
-        {children}
         <button className="bare" title={COPY.changeColour} aria-label={`${COPY.changeColour}: ${on.name || COPY.unnamedColour}`} onClick={(e) => actions.edit(list.id, on.id, e.currentTarget.getBoundingClientRect())}><PencilIcon /></button>
         <button className="bare" aria-haspopup="menu" title={COPY.menuFor(on.name || COPY.unnamedColour)} aria-label={COPY.menuFor(on.name || COPY.unnamedColour)} onClick={(e) => actions.menu(e, axis, on.id)}><MoreIcon /></button>
       </div>

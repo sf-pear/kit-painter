@@ -78,7 +78,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - A colour is an id, a name and a colour, as a skin tone is. Characters keep the id, so changing a colour changes everyone who wears it.
 - Add, change, name, delete. Deleting a colour that characters wear says how many and moves them to one you pick. A list's last colour stays.
 - Draw's right panel shows the list for what is being painted. Skin is always one tap away.
-- Eyebrows and beard use the hair list, and match the hair until changed.
+- Eyebrows and beard use the hair list and sit under Hair colour in Build, each with a lock. Locked, they are the hair's colour, and one picked for them is picked for the hair. Unlocked, they start from the colour they had.
 - Build, Random and Compare use the lists. Exports carry the listed colours and nothing else, and PNG and Ren'Py say how many pictures they will make.
 - New kits and the starter have four colours per list, skin tones too: a simple palette to start from.
 
@@ -221,7 +221,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - New kits and the starter kit have a group, **Eyes**: Eye whites, Iris, Pupils, Eye shine, Eyelids, Eyelashes. A category's group is set in its settings; any categories can share one.
 - Eyelids has a layer that is an **Opening**: never shown itself, it cuts the layers clipped to it (`mask` and `clip` in the kit). An empty Opening cuts nothing. What is cut off stays faintly visible while you draw it or the opening.
 - Eye shine is above the pupil, so any pupil goes with it. Whites and pupils have materials and colours of their own.
-- The beard has a colour of its own, like the eyebrows; both match the hair until changed, and always do in Random.
+- The beard has a colour of its own, like the eyebrows; both are locked to the hair until unlocked, and always are in Random.
 - A category can have a **strength** set per character (`fades`): the starter's Face lines and Freckles do.
 
 **Decided**

@@ -45,10 +45,10 @@ import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withCopy, withoutColour } from "./lists";
+import { SKIN, WITH_HAIR, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, newColourName, steppedBack, withColours, withCopy, withLock, withPicked, withoutColour } from "./lists";
 import { download } from "./download";
 import { Materials, lineupOf } from "./Materials";
-import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LinkIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LockIcon, UnlockIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -1321,10 +1321,10 @@ export function App() {
   const done = tuning ? painting.entries() : [], nextUndone = done.find((x) => x.undone), lastDone = done.filter((x) => !x.undone).at(-1);
   const listCalled = (id: string) => (id === SKIN ? listFor(doc, SKIN) : doc.lists.find((l) => l.id === id));
   const colourActions: ColourActions = {
-    pick: (axis, id) => setCharacter((c) => withColour(c, axis, id)),
+    pick: (axis, id) => setCharacter((c) => withPicked(c, axis, id)),
     add: (axis, by) => {
       const list = listFor(doc, axis), id = crypto.randomUUID(), colour = { id, name: newColourName(list.colours, axis === SKIN ? COPY.newTone : COPY.newColour), colour: colourOf(doc, character, axis).colour };
-      changeColours((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withColour(next.character, axis, id) }; });
+      changeColours((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withPicked(next.character, axis, id) }; });
       setEditing({ listId: list.id, colourId: id, by, visit: crypto.randomUUID() });
     },
     edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
@@ -1336,14 +1336,18 @@ export function App() {
     if (!was) return;
     let n = 2;
     while (list.colours.some((c) => c.name === `${was.name} ${n}`)) n++;
-    changeColours((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withColour(next.character, axis, id) }; });
+    changeColours((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withPicked(next.character, axis, id) }; });
   };
   const colourPick = (axis: string, title = axisName(doc, axis), beside?: ReactNode) => <ColourPick key={axis} doc={doc} character={character} axis={axis} title={title} actions={colourActions}>{beside}</ColourPick>;
   const stripAxis = axisOf(doc, layer);
-  /** For eyebrows and a beard: the hair's colour, whichever it is. */
-  const matchHair = (a: string) => ((a === "brows" || a === "beard") && <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button>);
+  /** For eyebrows and a beard: whether they change with the hair, or have a colour of their own. */
+  const hairLock = (axis: string) => {
+    if (!canLock(axis)) return undefined;
+    const locked = isLocked(character, axis), label = locked ? COPY.unlockHair : COPY.lockHair;
+    return <button className="bare" title={label} aria-label={`${COPY.withHair[axis]}: ${label}`} aria-pressed={locked} onClick={() => setCharacter((c) => withLock(c, axis, !locked))}>{locked ? <LockIcon /> : <UnlockIcon />}</button>;
+  };
   /** Above the shades it gives. A colour picked there is to be seen, so the view leaves Grey. */
-  const colourOfLayer = stripAxis && !layer.mask && <ColourPick doc={doc} character={character} axis={stripAxis} title={COPY.colour} actions={{ ...colourActions, pick: (axis, id) => { colourActions.pick(axis, id); setGreyView(false); }, add: (axis, by) => { colourActions.add(axis, by); setGreyView(false); } }}>{matchHair(stripAxis)}</ColourPick>;
+  const colourOfLayer = stripAxis && !layer.mask && <ColourPick doc={doc} character={character} axis={stripAxis} title={COPY.colour} actions={{ ...colourActions, pick: (axis, id) => { colourActions.pick(axis, id); setGreyView(false); }, add: (axis, by) => { colourActions.add(axis, by); setGreyView(false); } }}>{hairLock(stripAxis)}</ColourPick>;
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
@@ -1710,9 +1714,13 @@ export function App() {
             <input type="text" value={character.name ?? ""} placeholder={COPY.unnamed} onChange={(e) => setCharacter((c) => ({ ...c, name: e.target.value || undefined }))} />
           </label>
           {colourPick(SKIN)}
-          {colourPick("hair")}
           {colourPick("eyes")}
-          {(["brows", "beard"] as const).filter((a) => axesOf(doc).includes(a)).map((a) => colourPick(a, undefined, matchHair(a)))}
+          <div className="withhair">
+            {colourPick("hair")}
+            {WITH_HAIR.filter((a) => axesOf(doc).includes(a)).map((a) => (isLocked(character, a)
+              ? <div key={a} className="colourpick"><div className="heading">{hairLock(a)}<span>{COPY.withHair[a]}</span><span className="colourname">{COPY.sameAsHair}</span></div></div>
+              : colourPick(a, COPY.withHair[a], hairLock(a))))}
+          </div>
           {hasBuildWarp(doc) && (
             <div className="group">
               <div className="heading">

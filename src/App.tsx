@@ -18,7 +18,7 @@ import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
   DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
-  oneOf, shownAlone, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
+  asDrawn, drawnOnOf, withDrawnOn, oneOf, shownAlone, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
 import { useAsk } from "./Ask";
@@ -314,13 +314,16 @@ export function App() {
       const drawn = wornOf(c, p).find((o) => o.id === now.current.drawnId) ?? pickOf(c, p);
       const drawnKey = drawn && pictureKey(drawn, l);
       if (main.current) {
+        // Lashes are drawn on the eye shape they belong to, so the stroke is where the pen is; the people below keep their own. Nothing drawn yet: any shape will do.
+        if (drawnKey && l.snap && !boxes.current.has(drawnKey)) boxes.current.set(drawnKey, painting.has(drawnKey) ? painting.layer(drawnKey).bounds() : undefined);
+        const posed = now.current.mode === "draw" && drawn && drawnKey && l.snap && (boxes.current.get(drawnKey) || job?.id === drawnKey) ? asDrawn(d, c, l, drawn) : c;
         // The reference: another option of the category being drawn, faint, over everything.
         const ref = now.current.reference, refOption = now.current.mode === "draw" && ref?.partId === p.id && ref.optionId !== drawn?.id ? p.options.find((o) => o.id === ref.optionId) : undefined;
-        const faint = refOption ? stackOf(d, wearingOnly(c, p, refOption.id), skinOf(d, c), p).map((x) => ({ ...x, opacity: (x.opacity ?? 1) * 0.4 })) : [];
+        const faint = refOption ? stackOf(d, wearingOnly(posed, p, refOption.id), skinOf(d, c), p).map((x) => ({ ...x, opacity: (x.opacity ?? 1) * 0.4 })) : [];
         // While an opening or something it cuts is drawn, what it cuts off stays faintly there.
         // An opening whose slot is hidden cuts nothing: an eyeball without its lids is whole.
-        const uncut = new Set(d.parts.filter((q) => now.current.mode === "draw" && now.current.hidden.has(q.id)).flatMap((q) => wornOf(c, q).flatMap((o) => q.layers.filter((y) => y.mask).map((y) => pictureKey(o, y)))));
-        const cutting = now.current.mode !== "draw" || !drawnKey ? undefined : l.mask ? drawnKey : l.clip && clipOf(d, c, l);
+        const uncut = new Set(d.parts.filter((q) => now.current.mode === "draw" && now.current.hidden.has(q.id)).flatMap((q) => wornOf(posed, q).flatMap((o) => q.layers.filter((y) => y.mask).map((y) => pictureKey(o, y)))));
+        const cutting = now.current.mode !== "draw" || !drawnKey ? undefined : l.mask ? drawnKey : l.clip && clipOf(d, posed, l);
         const away = now.current.mode === "draw" ? now.current.hidden : new Set<string>();
         // If a mouth's Lipstick layer is blank, fall back to its sibling Lips picture so +Lipstick works immediately on new mouths!
         const resolveLipFallback = (items: ReturnType<typeof stackOf>) => items.map((x) => {
@@ -333,7 +336,7 @@ export function App() {
           const optId = x.id.slice(0, x.id.indexOf(":"));
           return base ? { ...x, id: `${optId}:${base.id}` } : x;
         });
-        const seen = resolveLipFallback(stackOf(d, c, skinOf(d, c))).filter((x) => !d.parts.some((q) => q.layers.some((y) => (away.has(q.id) || away.has(y.id)) && x.id.endsWith(`:${y.id}`))));
+        const seen = resolveLipFallback(stackOf(d, posed, skinOf(d, c))).filter((x) => !d.parts.some((q) => q.layers.some((y) => (away.has(q.id) || away.has(y.id)) && x.id.endsWith(`:${y.id}`))));
         // Ink and blends need something under them. With what was there hidden, they are shown as they are, or nothing would be.
         const ground = away.size ? seen.findIndex((x) => (x.blend ?? "normal") === "normal") : 0;
         // Quick-Mask rose-violet overlay when editing an Opening mask so the cutout is clearly visible on the character.
@@ -342,7 +345,6 @@ export function App() {
           [...seen.map((x, i) => ({
             ...x,
             ...(x.clip && uncut.has(x.clip) ? { clip: undefined } : {}),
-            ...(now.current.mode === "draw" && x.id === drawnKey && x.snap ? { snap: undefined } : {}),
             ...(ground < 0 || i < ground ? { blend: "normal" as const } : {}),
             ...(cutting && x.clip === cutting && (l.mask || x.id === drawnKey) ? { rest: 0.25 } : {}),
             ...(now.current.greyView && now.current.mode === "draw" ? { ramp: greyRamp(d, x.id) } : {}),
@@ -946,7 +948,15 @@ export function App() {
     const [x, y] = at(e), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
     const toolName = use === "paint" ? COPY.brushKinds[tip] : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
     const stepLabel = `${toolName} · ${part.name}`;
-    const begin = () => { painting.remember(target, false, stepLabel); painting.layer(target).begin(brush, x, y, p, more); };
+    const begin = () => { painting.remember(target, false, stepLabel); noteShape(); painting.layer(target).begin(brush, x, y, p, more); };
+    // The first stroke of a layer that snaps: it is drawn on the eye shape worn now. Undone with the stroke.
+    const noteShape = () => {
+      const on = option && drawnOnOf(doc, layer, option), wears = on && pickOf(character, on.part)?.id;
+      if (!option || !wears || wears === option.drawnOn || painting.layer(target).bounds()) return;
+      const set = (to: object) => setDoc((d) => withDrawnOn(d, option.id, (to as { drawnOn?: string }).drawnOn));
+      painting.note({ tied: true, label: stepLabel, before: { drawnOn: option.drawnOn }, after: { drawnOn: wears }, apply: (_, to) => set(to) });
+      set({ drawnOn: wears });
+    };
     // A tap with liquify changes nothing, so it is no undo step: it begins with the first drag.
     drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && TIPS[tip].mouse, begin: use === "push" ? begin : undefined };
     working.current = { id: target, lifted: false };
@@ -1206,7 +1216,7 @@ export function App() {
     while (taken.has(`${part.name} ${n}`)) n++;
     setDoc((d) => ({
       ...d,
-      parts: d.parts.map((p) => (p.id === part.id ? { ...p, options: [...p.options, { id, name: `${part.name} ${n}` }] } : p)),
+      parts: d.parts.map((p) => (p.id === part.id ? { ...p, options: [...p.options, { id, name: `${part.name} ${n}`, ...(from?.drawnOn ? { drawnOn: from.drawnOn } : {}) }] } : p)),
       character: part.many ? toggled(d.character, part, id) : withPick(d.character, part.id, id),
     }));
     setDrawnId(id);

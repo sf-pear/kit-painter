@@ -5,7 +5,7 @@
  * card only when it changed, so a kit of many slots costs no more per stroke than one.
  */
 import { BLENDS, type Blend } from "./blend";
-import { SnapCache } from "./snap";
+import { carryOf, edgesOf, type Edges } from "./snap";
 
 const VERT = `
 attribute vec2 pos;
@@ -33,6 +33,13 @@ uniform float blend;
 uniform float skinLum;
 uniform float build;
 uniform vec2 buildBand;
+// Carried from the opening it was drawn on to the one worn: for each column, how far across and down (see snap.ts).
+uniform highp sampler2D carry;
+uniform highp float carryWidth;
+highp vec2 carryAt(highp float column) {
+  highp vec4 v = texture2D(carry, vec2((clamp(column, 0.0, carryWidth - 1.0) + 0.5) / carryWidth, 0.5)) * 255.0;
+  return (vec2(v.r * 256.0 + v.g, v.b * 256.0 + v.a) - 32768.0) / 32767.0;
+}
 void main() {
   vec2 wuv = uv;
   if (abs(build) > 0.0001) {
@@ -42,7 +49,18 @@ void main() {
   }
   // A crop or build warp may reach past the picture's edge: nothing is there.
   if (wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
-  vec4 s = texture2D(src, wuv);
+  highp vec2 suv = wuv;
+  if (carryWidth > 0.0) {
+    highp float column = suv.x * carryWidth - 0.5, whole = floor(column);
+    highp vec2 by = mix(carryAt(whole), carryAt(whole + 1.0), column - whole);
+    highp float mid = floor(carryWidth / 2.0) / carryWidth;
+    bool left = suv.x < mid;
+    // The picture's rows are turned over here: down is less.
+    suv += by;
+    // Past the edge, or over the middle of the face: nothing is there.
+    if (left != (suv.x < mid) || suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
+  }
+  vec4 s = texture2D(src, suv);
   if (s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   float grey = clamp(s.r / s.a, 0.0, 1.0);
   // Keep colours: the picture as it is, no ramp.
@@ -68,6 +86,8 @@ void main() {
   gl_FragColor = vec4(c * a, a);
 }`;
 
+/** Two pictures of openings, by their ids. */
+export type Snap = { drawn: string; worn: string };
 /** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `blend`: how it is mixed with what is under it. */
 export type MappedLayer = {
   id: string;
@@ -84,8 +104,8 @@ export type MappedLayer = {
   rest?: number;
   /** Perceived skin luminance (0–1) for skin-ink / skin-makeup blends. */
   skinLum?: number;
-  /** Opening id whose upper curve this layer snaps to. */
-  snap?: string | undefined;
+  /** The openings it is carried between: the one it was drawn on, and the one worn. Absent: shown as painted. */
+  snap?: Snap | undefined;
   /** Horizontal neck/shoulder warp factor (e.g. -0.12 to +0.18). */
   build?: number;
   /** Normalized vertical band [start, end] from top where `build` ramps in. */
@@ -146,18 +166,42 @@ export function createToneMapper(width: number, height: number): ToneMapper {
   };
   // bounded: one per slot of the kit, removed with its slot (dropLayer)
   const layers = new Map<string, WebGLTexture>();
-  const snapCache = new SnapCache();
-  const snapTextures = new Map<string, { tex: WebGLTexture; canvas: HTMLCanvasElement }>();
-  const dropSnaps = (id: string) => {
-    snapCache.invalidate(id);
-    for (const [key, entry] of [...snapTextures.entries()]) {
-      const body = key.slice(5);
-      const sep = body.indexOf("|");
-      if (body.slice(0, sep) === id || body.slice(sep + 1) === id) {
-        gl.deleteTexture(entry.tex);
-        snapTextures.delete(key);
-      }
+  /** The top edges of the openings that carry something, and what each pair of them comes to; both go when an opening changes. */
+  const edges = new Map<string, Edges>();
+  const carries = new Map<string, Snap & { t: WebGLTexture | undefined }>();
+  const dropCarries = (id: string) => {
+    edges.delete(id);
+    for (const [key, c] of carries) {
+      if (c.drawn !== id && c.worn !== id) continue;
+      if (c.t) gl.deleteTexture(c.t);
+      carries.delete(key);
     }
+  };
+  const edgesFor = (id: string) => {
+    let e = edges.get(id);
+    if (!e) {
+      const c = from.get(id)!;
+      edges.set(id, (e = edgesOf(c.getContext("2d")!.getImageData(0, 0, c.width, c.height))));
+    }
+    return e;
+  };
+  /** How a layer is carried, as a row of pixels: one for each column, two bytes across and two down, as parts of the whole. */
+  const carryFor = ({ drawn, worn }: Snap): WebGLTexture | undefined => {
+    if (drawn === worn || !from.has(drawn) || !from.has(worn)) return undefined;
+    const key = `${drawn}|${worn}`, had = carries.get(key);
+    if (had) return had.t;
+    const w = canvas.width, c = carryOf(edgesFor(drawn), edgesFor(worn), w);
+    let t: WebGLTexture | undefined;
+    if (c) {
+      const row = new Uint8Array(w * 4);
+      const put = (at: number, part: number) => { const v = Math.round(Math.min(1, Math.max(-1, part)) * 32767) + 32768; row[at] = v >> 8; row[at + 1] = v & 255; };
+      for (let x = 0; x < w; x++) { put(x * 4, c.across[x]! / w); put(x * 4 + 2, c.down[x]! / canvas.height); }
+      t = texture(5, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, row);
+    }
+    carries.set(key, { drawn, worn, t });
+    return t;
   };
   /** What the textures were made from, and whether there is anything on the ones asked about. */
   const from = new Map<string, HTMLCanvasElement>(), blank = new Map<string, boolean>();
@@ -182,6 +226,8 @@ export function createToneMapper(width: number, height: number): ToneMapper {
   gl.uniform1i(gl.getUniformLocation(program, "mask"), 2);
   gl.uniform1i(gl.getUniformLocation(program, "under"), 3);
   gl.uniform1i(gl.getUniformLocation(program, "exclude"), 4);
+  gl.uniform1i(gl.getUniformLocation(program, "carry"), 5);
+  const carryWidthAt = gl.getUniformLocation(program, "carryWidth");
   const blendAt = gl.getUniformLocation(program, "blend");
   const skinLumAt = gl.getUniformLocation(program, "skinLum");
   const buildAt = gl.getUniformLocation(program, "build");
@@ -198,7 +244,7 @@ export function createToneMapper(width: number, height: number): ToneMapper {
     setLayer(id, layer) {
       from.set(id, layer);
       blank.delete(id);
-      dropSnaps(id);
+      dropCarries(id);
       let t = layers.get(id);
       if (!t) layers.set(id, (t = texture(0, mips() ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)));
       gl.activeTexture(gl.TEXTURE0);
@@ -214,7 +260,7 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       layers.delete(id);
       from.delete(id);
       blank.delete(id);
-      dropSnaps(id);
+      dropCarries(id);
     },
     render(stack, target, crop) {
       // The picture's rows were turned over when it was sent, so "top" is counted from the other end here.
@@ -228,26 +274,9 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       for (const { id, ramp, opacity = 1, blend = "normal", keep, clip, exclude, rest = 0, skinLum = 0.5, snap, build = 0, buildBand } of stack) {
         const t = layers.get(id);
         if (!t) continue;
-        let srcTex = t;
-        if (snap !== undefined && from.has(id) && from.has(snap) && !isBlank(snap)) {
-          const snapped = snapCache.get(id, snap, from.get(id)!, from.get(snap)!);
-          const sKey = `snap:${id}|${snap}`;
-          let entry = snapTextures.get(sKey);
-          if (!entry || entry.canvas !== snapped) {
-            const tex = entry?.tex ?? texture(0, mips() ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, tex);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, snapped);
-            if (mips()) gl.generateMipmap(gl.TEXTURE_2D);
-            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-            entry = { tex, canvas: snapped };
-            snapTextures.set(sKey, entry);
-          }
-          srcTex = entry.tex;
-        }
+        const carry = snap && carryFor(snap);
+        gl.uniform1f(carryWidthAt, carry ? canvas.width : 0);
+        if (carry) { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, carry); }
         const blendIdx = BLENDS.indexOf(blend);
         const mixes = blendIdx > 1;
         if (mixes) {
@@ -269,13 +298,13 @@ export function createToneMapper(width: number, height: number): ToneMapper {
         const cut = clip !== undefined && layers.has(clip) && !isBlank(clip) ? layers.get(clip)! : undefined;
         gl.uniform1f(restAt, cut ? rest : 1);
         gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, cut ?? srcTex);
+        gl.bindTexture(gl.TEXTURE_2D, cut ?? t);
         const hole = exclude !== undefined && layers.has(exclude) && !isBlank(exclude) ? layers.get(exclude)! : undefined;
         gl.uniform1f(hasExcludeAt, hole ? 1 : 0);
         gl.activeTexture(gl.TEXTURE4);
-        gl.bindTexture(gl.TEXTURE_2D, hole ?? srcTex);
+        gl.bindTexture(gl.TEXTURE_2D, hole ?? t);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, srcTex);
+        gl.bindTexture(gl.TEXTURE_2D, t);
         gl.activeTexture(gl.TEXTURE1);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, ramp);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -288,9 +317,9 @@ export function createToneMapper(width: number, height: number): ToneMapper {
     resize(w, h) {
       for (const t of layers.values()) gl.deleteTexture(t);
       layers.clear();
-      for (const entry of snapTextures.values()) gl.deleteTexture(entry.tex);
-      snapTextures.clear();
-      snapCache.clear();
+      for (const c of carries.values()) if (c.t) gl.deleteTexture(c.t);
+      carries.clear();
+      edges.clear();
       from.clear();
       blank.clear();
       canvas.width = w;

@@ -2,7 +2,7 @@
 import { blended, isSkinBlend, skinBlended, skinLuminance } from "./paint/blend";
 import { blendOf, hexRgb, isKept, rampOf, type Colours, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
-import { snapToOpening } from "./paint/snap";
+import { carried, carryOf, edgesOf, type Carry } from "./paint/snap";
 import type { Painting } from "./paint/painting";
 import { axisOf, colourOf, listFor } from "./lists";
 import { clampBuild, clipOf, DEFAULT_BUILD_BAND, excludeOf, fadeOf, openingOf, materialOf, pictureKey, skinOf, snapOf, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
@@ -48,6 +48,12 @@ export const cutNow = (doc: Doc, painting: Painting, c: Character, layer: Layer)
   const key = clipOf(doc, c, layer);
   return key && painting.has(key) && painting.layer(key).bounds() ? key : undefined;
 };
+/** How an option's layer is carried from the opening it was drawn on to the one a character wears; nothing: it is as painted. */
+export function carryNow(doc: Doc, painting: Painting, c: Character, layer: Layer, option: Option): Carry | undefined {
+  const by = snapOf(doc, c, layer, option);
+  if (!by || !painting.has(by.drawn) || !painting.has(by.worn)) return undefined;
+  return carryOf(edgesOf(painting.layer(by.drawn).snapshot()), edgesOf(painting.layer(by.worn).snapshot()), painting.w);
+}
 /** One way a layer is cut: by an option of its opening's part. No option: it isn't cut by anything. */
 export type Cut = { option?: Option; name?: string; key?: string | undefined };
 /** Every way a layer is cut, for places where pictures can't cut each other: it is needed once for each. */
@@ -86,13 +92,14 @@ export function tinted(doc: Doc, layer: Layer): boolean {
  * A layer that darkens is then as see-through as it can be: right with Multiply, and nearest to right without it
  * (exactly right where it darkens by a grey). `under`: what it will lie on, to look right on that without Multiply.
  * Overlay and Soft light can't be told in see-through pixels: without `under` the picture is as it is.
- * `cut`: the opening that cuts it.
+ * `cut`: the opening that cuts it. `carry`: from the opening it was drawn on to the one worn.
  */
-export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string, skinLum?: number): ImageData {
+export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string, skinLum?: number, carry?: Carry): ImageData {
   // One that keeps its colours is its own ramp: each pixel is looked up in itself.
   const kept = isKept(m), blend = blendOf(m), ramp = rampFor(doc, key, m, colour);
   const lum = skinLum ?? (() => { const [sr, sg, sb] = hexRgb(skinOf(doc, doc.character)); return skinLuminance(sr / 255, sg / 255, sb / 255); })();
   const data = painting.layer(key).snapshot(), d = data.data, u = under?.data;
+  if (carry) d.set(carried(data, carry));
   if (cut) { const by = painting.layer(cut).snapshot().data; for (let i = 3; i < d.length; i += 4) d[i] = Math.round((d[i]! * by[i]!) / 255); }
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
@@ -173,16 +180,10 @@ export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer):
     const m = fadedFor(doc, part, layer, c), blend = blendOf(m), colour = shadeNow(doc, layer, c)?.colour ?? "", cut = cutNow(doc, painting, c, layer);
     const excludeKey = excludeOf(doc, c, layer);
     const excludeData = excludeKey && painting.has(excludeKey) && painting.layer(excludeKey).bounds() ? painting.layer(excludeKey).snapshot().data : undefined;
-    const snapKey = snapOf(doc, c, layer);
-    const snapMask = snapKey && painting.has(snapKey) && painting.layer(snapKey).bounds() ? canvasOf(painting.layer(snapKey).snapshot()) : undefined;
     for (const o of wornOf(c, part)) {
       const key = drawingOf(painting, o, layer);
       if (!key) continue;
-      let top = coloured(doc, painting, key, m, colour, blend === "normal" && !snapMask, undefined, cut, skinLum);
-      if (snapMask) {
-        const snapped = snapToOpening(canvasOf(top), snapMask);
-        top = snapped.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, painting.w, painting.h);
-      }
+      let top = coloured(doc, painting, key, m, colour, blend === "normal", undefined, cut, skinLum, carryNow(doc, painting, c, layer, o));
       if (excludeData) {
         const td = top.data;
         for (let i = 3; i < td.length; i += 4) td[i] = Math.round((td[i]! * (255 - excludeData[i]!)) / 255);
@@ -191,9 +192,7 @@ export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer):
         top = warpBuild(top, build, band.start, band.end);
       }
       if (blend === "normal") {
-        if (snapMask) ctx.globalAlpha = m.opacity;
         ctx.drawImage(canvasOf(top), 0, 0);
-        if (snapMask) ctx.globalAlpha = 1;
         continue;
       }
       // Not the canvas's own blends: they also paint where there is nothing underneath.

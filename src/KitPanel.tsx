@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { buildGroups, pictureKey, type Doc, type Layer, type Option, type Part } from "./kit";
+import { buildGroups, charactersOf, choicesOf, oneOf, pictureKey, type Doc, type Layer, type Option, type Part } from "./kit";
 import { axisOf, listFor, lockedTo } from "./lists";
 import type { ColourActions } from "./ColourLists";
 import type { MenuOn } from "./menus";
@@ -19,6 +19,8 @@ export type KitActions = {
   shades: (paletteId: string) => void;
   menu: (e: MouseEvent, on: MenuOn) => void;
   newPart: (folder?: string) => void;
+  /** Changes the kit: what the player can pick, and which layers are switches. */
+  change: (change: (d: Doc) => Doc) => void;
   newFolder: () => void;
 };
 
@@ -39,7 +41,9 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
   const drawings = doc.parts.flatMap((p) => p.options.flatMap((o) => p.layers.filter((l) => !l.mask).map((l) => pictureKey(o, l))));
   const done = drawings.filter(isDrawn).length;
 
+  const editPart = (id: string, change: (p: Part) => Part) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? change(p) : p)) }));
   const layerRow = (p: Part, l: Layer) => {
+    const palette = doc.palettes.find((m) => m.id === l.palette);
     const axis = l.keep ? undefined : axisOf(doc, l), list = axis ? listFor(doc, axis) : undefined;
     const follows = !l.keep && lockedTo(doc, l.palette);
     return (
@@ -63,6 +67,18 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
             <button className="dot plus" title={COPY.addColour} aria-label={`${COPY.addColour}: ${p.name} ${l.name}`} onClick={(e) => colours.add(axis, e.currentTarget.getBoundingClientRect())}>+</button>
           </span>
         )}
+        <span className="kitchecks">
+          {!follows && axis && list && palette && (
+            <label className="check" title={COPY.playerColourAbout(materialName(palette))}>
+              <input type="checkbox" checked={palette.player !== false} onChange={(e) => act.change((d) => ({ ...d, palettes: d.palettes.map((m) => (m.id === palette.id ? { ...m, player: e.target.checked ? undefined : false } : m)) }))} />
+              {COPY.playerColour}
+            </label>
+          )}
+          <label className="check" title={COPY.switchAbout}>
+            <input type="checkbox" checked={!!l.optional} onChange={(e) => editPart(p.id, (x) => ({ ...x, layers: x.layers.map((y) => (y.id === l.id ? { ...y, optional: e.target.checked || undefined } : y)) }))} />
+            {COPY.switchLayer}
+          </label>
+        </span>
       </div>
     );
   };
@@ -82,6 +98,12 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
         })}
         <button className="small chip" title={COPY.addOptionTo(p.name)} aria-label={COPY.addOptionTo(p.name)} onClick={() => act.newOption(p)}><PlusIcon /></button>
       </div>
+      {choicesOf(p) > 1 && (
+        <label className="check">
+          <input type="checkbox" checked={p.player !== false} onChange={(e) => editPart(p.id, (x) => ({ ...x, player: e.target.checked ? undefined : false }))} />
+          {COPY.playerOption(oneOf(p))}
+        </label>
+      )}
       {p.layers.filter((l) => !l.mask).map((l) => layerRow(p, l))}
     </div>
   );
@@ -89,7 +111,7 @@ export function KitPanel({ tabs, doc, part, isDrawn, colours, act }: {
   return (
     <aside className="side kit">
       {tabs}
-      <p className="about kitsum">{COPY.kitSum(doc.parts.length, done, drawings.length)}</p>
+      <p className="about kitsum">{COPY.kitSum(doc.parts.length, done, drawings.length)}<br />{COPY.kitCharacters(charactersOf(doc))}</p>
       {buildGroups(doc).map((g) => (g.name ? (
         <div className="kitfolder" role="group" aria-label={g.name} key={`folder:${g.name}`}>
           <div className="kithead folder">

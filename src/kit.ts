@@ -16,6 +16,8 @@ export { hasOwnColour, materialOf } from "./lists";
  */
 /** `palette`: the id of one of the kit's palettes, which says what its grey means and which colours it can have. */
 export type Layer = {
+  /** A switch: the player can turn it off (untidy hairs on an eyebrow). Absent: it always shows. */
+  optional?: true | undefined;
   id: string;
   name: string;
   palette: string;
@@ -41,9 +43,9 @@ export type Layer = {
 /** `drawnOn`: for a layer that snaps, the option of the opening's part (the eye shape) it was drawn on; absent: that part's first. */
 export type Option = { id: string; name: string; drawnOn?: string | undefined };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
-export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined };
+export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined; /** False: the player doesn't pick which option, the game always shows the same. Absent: the player picks. */ player?: false | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours: by the palette they are in, or by the layer where every layer has its own. */
-export type Character = { picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined };
+export type Character = { picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined; /** The switches turned off, by layer id. */ off?: string[] | undefined };
 export type Saved = Character & { id: string; name: string };
 /** Normalized vertical band (0–1 from top) where the Build neck/shoulder warp ramps from 0 to full. */
 export type BuildBand = { start: number; end: number };
@@ -65,7 +67,7 @@ export const START_BLENDS: readonly BlendPreset[] = [{ id: "tattoo", name: "Tatt
 export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v["parts"]) && v["format"] !== FORMAT;
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
-const CHARACTER_FIELDS = ["picks", "fades", "build", "name", "colours", "id"];
+const CHARACTER_FIELDS = ["picks", "fades", "build", "name", "colours", "off", "id"];
 const DOC_FIELDS = ["buildOrder", "format", "name", "width", "height", "palettes", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 /** `keep`: its slots stay showing while something else is shown alone. */
 export type Folder = { name: string; keep?: true | undefined };
@@ -320,6 +322,7 @@ export function readDoc(v: unknown): Doc | undefined {
       ...(build ? { build } : {}),
       name: typeof x.name === "string" && x.name ? x.name : undefined,
       colours: isObj(x.colours) ? Object.fromEntries(Object.entries(x.colours).filter(([, id]) => typeof id === "string")) as Record<string, string> : undefined,
+      ...(Array.isArray(x.off) && x.off.some((id) => typeof id === "string") ? { off: x.off.filter((id) => typeof id === "string") } : {}),
     };
   };
   const band = isObj(v["buildBand"]) && typeof v["buildBand"]["start"] === "number" && typeof v["buildBand"]["end"] === "number" && v["buildBand"]["end"] > v["buildBand"]["start"]
@@ -379,6 +382,27 @@ export function toggled(c: Character, part: Part, optionId: string): Character {
 export const skinOf = (doc: Doc, c: Character) => colourOf(doc, c, SKIN).colour;
 
 /** How strongly a character shows a part, 0–1. */
+/** Whether a switch is turned off on a character. */
+export const isOff = (c: Character, layer: Layer): boolean => !!layer.optional && !!c.off?.includes(layer.id);
+/** A switch turned on or off. */
+export const withSwitch = (c: Character, layerId: string, on: boolean): Character => {
+  const off = [...(c.off ?? []).filter((id) => id !== layerId), ...(on ? [] : [layerId])];
+  const { off: _was, ...rest } = c;
+  return off.length ? { ...rest, off } : rest;
+};
+/** How many ways a part can be worn: its options, and nothing where it can be left off; any of them together where several can be worn. */
+export const choicesOf = (p: Part): number => (p.many ? 2 ** p.options.length : p.options.length + (p.canBeEmpty ? 1 : 0));
+/** Whether the player picks a part's option: it is theirs to pick, and there is more than one way. */
+export const playerPicks = (p: Part): boolean => p.player !== false && choicesOf(p) > 1;
+/** The colour choices the player has: not what follows another palette, nor a palette that is not theirs to pick, nor one colour alone. */
+export const playerAxes = (doc: Doc): string[] => axesOf(doc).filter((a) => !canLock(doc, a) && paletteFor(doc, a)?.player !== false && listFor(doc, a).colours.length > 1);
+/** How many different characters a player can make: every option, colour and switch that is theirs, multiplied. */
+export function charactersOf(doc: Doc): number {
+  const options = doc.parts.filter(playerPicks).reduce((n, p) => n * choicesOf(p), 1);
+  const colours = playerAxes(doc).reduce((n, a) => n * listFor(doc, a).colours.length, 1);
+  const switches = doc.parts.flatMap((p) => p.layers).filter((l) => l.optional && !l.mask).length;
+  return options * colours * 2 ** switches;
+}
 /** The layers of a slot that fade with its strength: the tint over the rest (lipstick over lips) where it has one, or all of them. */
 export function fadingLayers(part: Part): Layer[] {
   if (!part.fades) return [];
@@ -520,7 +544,7 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     const part = doc.parts.find((p) => p.layers.some((l) => l.id === layerId));
     if (!part || (only && part.id !== only.id)) return [];
     const layer = part.layers.find((l) => l.id === layerId)!;
-    if (layer.mask) return [];
+    if (layer.mask || isOff(c, layer)) return [];
     const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), exclude = excludeOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
     const fade = part.fades && (!layer.makeupMask || part.layers.length === 1 || layer.makeupMask) ? fadeOf(c, part) : 1;
     // In a 2-layer slot like Mouth (Lips + Lipstick), `fades` fades only the lipstick/makeupMask layer so the base mouth stays solid!

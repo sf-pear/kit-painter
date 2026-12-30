@@ -144,6 +144,9 @@ A layer with a "snap" (eyelashes) follows the top edge of the opening with that 
 right for the option of that opening's slot in "drawnOn". The shaders here don't move them for other eye shapes.
 A slot with "fades": true (freckles, ageing) shows as strongly as the preset's "fades" says, 0 to 1: multiply the
 layer's opacity by it.
+What the player can change: a slot with "player": false always shows the same option, and a material with
+"player": false always the same colour. A layer with "optional": true is a switch the player can turn off; a
+preset's "off" lists the layers that are off.
 
 Checked in Godot 4.7 (Forward+ and Compatibility): with the PNGs imported as Godot imports them by default, the
 result matches the app except for the faintest edge pixels, which you won't see. For a match to the last pixel,
@@ -152,7 +155,7 @@ turn off "Fix Alpha Border" in the PNGs' import settings; keep it on if the spri
 `;
 
 /** How kit.json is written: goes up when a game that reads it would have to change. */
-const GAME_FORMAT = 6;
+const GAME_FORMAT = 7;
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
 const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -278,11 +281,12 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
         ...(l.warpsWithBuild ? { warpsWithBuild: true } : {}),
         ...(l.makeupMask ? { makeupMask: true } : {}),
         ...(l.clipToHead ? { clipToHead: true } : {}),
+        ...(l.optional ? { optional: true } : {}),
       }];
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
-    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
+    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.player === false ? { player: false } : {}), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
     slots: doc.parts.map((p) => ({
       id: p.id,
       name: p.name,
@@ -291,6 +295,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       many: !!p.many,
       ...(p.group ? { group: p.group } : {}),
       ...(p.fades ? { fades: true } : {}),
+      ...(p.player === false ? { player: false } : {}),
       options: p.options.map((o) => ({ id: o.id, name: o.name, ...drawnOn(p, o), files: Object.fromEntries(p.layers.map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
     })),
     lists: lists.map((l) => ({ id: l.id, name: l.name, colours: l.colours.map((c) => ({ id: c.id, name: c.name, colour: c.colour })) })),
@@ -302,6 +307,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       // By slot.
       fades: Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => [p.id, fadeOf(c, p)])),
       build: c.build ? clampBuild(c.build) : 0,
+      off: c.off ?? [],
       picks: Object.fromEntries(doc.parts.map((p) => [p.id, p.many ? wornOf(c, p).map((o) => o.id) : worn(c, p)])),
     })),
   };

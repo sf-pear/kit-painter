@@ -142,3 +142,25 @@ test("a new kit has the simple parts ticked, and only the palettes they use", ()
   assert.deepEqual(hair.palettes.map((m) => m.id), ["hair"]);
   assert.ok(kit.stackOf(hair, hair.character, kit.skinOf(hair, hair.character)).length >= 0);
 });
+
+test("what the player can change: options, colours and switches, counted", () => {
+  let doc = kit.newKit(768, 768, ["Face", "Hair", "Eyes", "Nose", "Mouth"]);
+  const hair = doc.parts.find((p) => p.name === "Hair"), face = doc.parts.find((p) => p.name === "Face");
+  // One option each: only the colours count. Skin, hair and iris are the player's; eye white and pupil are not.
+  assert.deepEqual(kit.playerAxes(doc).sort(), ["eyes", "hair", "skin"]);
+  assert.equal(kit.charactersOf(doc), 4 * 4 * 4);
+  doc = { ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { ...m, player: false } : m)), parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, options: [...p.options, { id: "long", name: "Long" }] } : p)) };
+  assert.equal(kit.charactersOf(doc), 2 * 4 * 4);
+  assert.ok(!kit.playerPicks(face));
+  // A switch doubles it, and a layer turned off is not drawn.
+  const front = hair.layers.at(-1);
+  doc = { ...doc, parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, layers: p.layers.map((l) => (l.id === front.id ? { ...l, optional: true } : l)) } : p)) };
+  assert.equal(kit.charactersOf(doc), 64);
+  const read = again(doc), layer = layerOf(read, "Hair", "Front");
+  assert.equal(layer.optional, true);
+  assert.equal(read.palettes.find((m) => m.id === "skin").player, false);
+  const on = read.character, off = kit.withSwitch(on, layer.id, false), drawn = (c) => kit.stackOf(read, c, "#c89068").length;
+  assert.equal(drawn(off), drawn(on) - 1);
+  assert.deepEqual(again({ ...read, character: off }).character.off, [layer.id]);
+  assert.equal(kit.withSwitch(off, layer.id, true).off, undefined);
+});

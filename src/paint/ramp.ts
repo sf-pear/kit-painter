@@ -46,6 +46,8 @@ export type Palette = {
   each?: true | undefined;
   /** Most characters have its first colour (the white of an eye): Random picks another only now and then. */
   usual?: true | undefined;
+  /** False: the player doesn't pick its colour, the game always shows the same. Absent: the player picks. */
+  player?: false | undefined;
   /** Dark to light. Colours between two shades are mixed; before the first and after the last, the colour stays. */
   shades: Shade[];
   /** The id of the shade that is the picked colour itself: the grey painting starts on. */
@@ -251,12 +253,12 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
   },
   {
     // The white of the eye: mostly light greys, which stay near the picked colour, so a black or amber one is shaded too.
-    id: "whites", colours: START.eyeball, usual: true, base: "base", opacity: 1,
+    id: "whites", colours: START.eyeball, usual: true, player: false, base: "base", opacity: 1,
     shades: shades(["occlusion", 0, shift(0.3, 1.1, -6)], ["core", 0.4, shift(0.62, 1.2, -6)], ["halftone", 0.72, shift(0.84, 1.15, -4)], ["base", 0.9, PICKED], ["highlight", 1, shift(1.04, 0.9, 0, 0.12)]),
   },
   {
     // The pupil: near black as it is, with room above for a glow.
-    id: "pupil", colours: START.pupil, usual: true, base: "base", opacity: 1,
+    id: "pupil", colours: START.pupil, usual: true, player: false, base: "base", opacity: 1,
     shades: shades(["occlusion", 0, shift(0.4, 0.9, -8)], ["base", 0.3, PICKED], ["light", 0.65, shift(1.2, 1.1, 4, 0.12, 1.5)], ["highlight", 1, shift(1.3, 0.8, 8, 0.4)]),
   },
   { id: "own", colours: START.clothes, each: true, ...HAIR },
@@ -311,7 +313,7 @@ export const blendOf = (m: Material): Blend => m.blend ?? "normal";
 export const isKept = (m: Material) => m.id === KEPT.id;
 
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
-const FIELDS = ["id", "name", "from", "colours", "follows", "each", "usual", "shades", "base", "opacity", "blend", "tune"];
+const FIELDS = ["id", "name", "from", "colours", "follows", "each", "usual", "player", "shades", "base", "opacity", "blend", "tune"];
 const HEX = /^#[0-9a-f]{6}$/i;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** Saved changes without what can't be read or changes nothing; nothing where none are left. */
@@ -331,9 +333,9 @@ export function readTune(v: unknown): Material["tune"] {
   return all || colours.length ? { ...(all ? { all } : {}), ...(colours.length ? { colours: Object.fromEntries(colours) } : {}) } : undefined;
 }
 /** A saved palette's colours, or what it follows: colours that can't be read are left out, and the same id twice is once. */
-function rows(m: Partial<Palette>): Pick<Palette, "colours" | "follows" | "each" | "usual"> {
+function rows(m: Partial<Palette>): Pick<Palette, "colours" | "follows" | "each" | "usual" | "player"> {
   const colours = (Array.isArray(m.colours) ? m.colours : []).filter((c, i, all) => !!c && typeof c.id === "string" && !!c.id && typeof c.colour === "string" && HEX.test(c.colour) && all.findIndex((x) => x?.id === c.id) === i).map((c) => ({ id: c.id, name: String(c.name ?? ""), colour: c.colour }));
-  return { ...(colours.length ? { colours } : typeof m.follows === "string" && m.follows && m.follows !== m.id ? { follows: m.follows } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}) };
+  return { ...(colours.length ? { colours } : typeof m.follows === "string" && m.follows && m.follows !== m.id ? { follows: m.follows } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}), ...(m.player === false ? { player: false } : {}) };
 }
 /** Saved palettes, made whole: what can't be read is left out, and every default that is missing is put back. */
 export function readMaterials(v: unknown): Material[] {

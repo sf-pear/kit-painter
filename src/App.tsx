@@ -20,7 +20,7 @@ import {
   DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withNewFolder, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
-  fadeOf, fadingLayers, buildGroups, movedInBuild,
+  fadeOf, fadingLayers, buildGroups, movedInBuild, charactersOf, isOff, playerAxes, playerPicks, withSwitch,
 } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
@@ -109,6 +109,8 @@ export function App() {
   const [mode, setMode] = useState<Mode>("draw");
   /** The right panel: what is being drawn, or what the character wears. */
   const [sideTab, setSideTab] = useState<"kit" | "draw" | "build">("draw");
+  /** Build shows everything, or only what the player can change. */
+  const [forPlayer, setForPlayer] = useState(false);
   /** Colours the drawing is shown in while drawing, by colour list: only a view, the character wears what it wore. */
   const [tool, setTool] = useState<Tool>(START_TOOL);
   const [steps, setSteps] = useState({ undo: false, redo: false });
@@ -1740,6 +1742,7 @@ export function App() {
               shades: openMaterials,
               menu: openCtx,
               newPart: (folder) => setAdding({ folder }),
+              change: (f) => setDoc(f),
               newFolder: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => withNewFolder(d, name))),
             }}
           />
@@ -1805,8 +1808,14 @@ export function App() {
             <button className="withicon" onClick={() => setDoc({ ...doc, character: randomCharacter(doc) })}><DiceIcon /><span>{COPY.random}</span></button>
             <button className="withicon" onClick={savePicture}><ExportIcon /><span>{COPY.savePicture}</span></button>
           </div>
+          <div className="pill" role="group" aria-label={COPY.buildView}>
+            <button className="small" aria-pressed={!forPlayer} onClick={() => setForPlayer(false)}>{COPY.viewAll}</button>
+            <button className="small" aria-pressed={forPlayer} title={COPY.viewPlayerAbout} onClick={() => setForPlayer(true)}>{COPY.viewPlayer}</button>
+          </div>
+          {forPlayer && charactersOf(doc) < 2 && <p className="about">{COPY.nothingForPlayer}</p>}
 
           {buildGroups(doc).map((g, gi, all) => {
+            const theirs = new Set(playerAxes(doc));
             const list = g.parts.map((p) => {
               const wornPart = wornOf(character, p);
               const isBlush = p.layers.some((l) => l.clipToHead && l.makeupMask);
@@ -1814,22 +1823,33 @@ export function App() {
               const lipOn = hasLipMask && (character.fades?.[p.id] ?? 0) > 0;
               const showMakeupControls = isBlush ? wornPart.length > 0 : hasLipMask ? lipOn : true;
               const fadePct = Math.round((character.fades?.[p.id] ?? (isBlush ? 0.35 : hasLipMask ? 0 : 1)) * 100);
+              // For the player: only what is theirs to change, and nothing of how it is made.
+              const mine = (a: string) => !forPlayer || theirs.has(a);
+              const shared = (sharedAt.slot.get(p.id) ?? []).filter(mine), own = showMakeupControls ? p.layers.filter((l) => !l.mask && hasOwnColour(doc, l) && mine(l.id)) : [];
+              const switches = p.layers.filter((l) => l.optional && !l.mask), picks = !forPlayer || playerPicks(p);
+              if (forPlayer && !picks && !switches.length && !shared.length && !own.length) return null;
               return (
             <div className="group" key={p.id}>
               <div className="heading">
                 <span>{p.name}</span>
-                {hasLipMask && (
+                {hasLipMask && !forPlayer && (
                   <button className="small" aria-pressed={lipOn} onClick={() => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: lipOn ? 0 : 0.65 } }))}>
                     {lipOn ? "Lipstick: On" : "+ Lipstick"}
                   </button>
                 )}
               </div>
-              {sharedAt.elsewhere(p).map((said) => <p className="about" key={said}>{said}</p>)}
-              {(sharedAt.slot.get(p.id) ?? []).map((a) => (canLock(doc, a)
+              {!forPlayer && sharedAt.elsewhere(p).map((said) => <p className="about" key={said}>{said}</p>)}
+              {shared.map((a) => (canLock(doc, a)
                 ? <ColourPick key={a} doc={doc} character={character} axis={a} title={axisName(doc, a)} actions={colourActions} after={hairLock(a)} locked={isLocked(doc, character, a) ? COPY.lockedTo(materialName(lockedTo(doc, a)!)) : undefined} />
                 : colourPick(a)))}
-              {showMakeupControls && p.layers.filter((l) => !l.mask && hasOwnColour(doc, l)).map((l, _, own) => colourPick(l.id, own.filter((x) => x.palette === l.palette).length > 1 ? `${materialName(materialOf(doc, l))} · ${l.name}` : materialName(materialOf(doc, l))))}
-              {p.fades && showMakeupControls && slider(COPY.partStrength, isBlush ? Math.min(50, Math.max(20, fadePct)) : fadePct, isBlush ? 20 : 0, isBlush ? 50 : 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: v / 100 } })), `${isBlush ? Math.min(50, Math.max(20, fadePct)) : fadePct}%`)}
+              {own.map((l) => colourPick(l.id, own.filter((x) => x.palette === l.palette).length > 1 ? `${materialName(materialOf(doc, l))} · ${l.name}` : materialName(materialOf(doc, l))))}
+              {p.fades && showMakeupControls && !forPlayer && slider(COPY.partStrength, isBlush ? Math.min(50, Math.max(20, fadePct)) : fadePct, isBlush ? 20 : 0, isBlush ? 50 : 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: v / 100 } })), `${isBlush ? Math.min(50, Math.max(20, fadePct)) : fadePct}%`)}
+              {switches.length > 0 && (
+                <div className="wrap">
+                  {switches.map((l) => { const on = !isOff(character, l); return <button key={l.id} className="small" aria-pressed={on} onClick={() => setCharacter((c) => withSwitch(c, l.id, !on))}>{(on ? COPY.switchOn : COPY.switchOff)(l.name)}</button>; })}
+                </div>
+              )}
+              {picks && (
               <div className="tiles">
                 {p.canBeEmpty && !p.many && (
                   <button className="option" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>
@@ -1842,15 +1862,17 @@ export function App() {
                   </button>
                 ))}
               </div>
+              )}
             </div>
               );
             });
-            const name = g.name;
+            const name = g.name, folderAxes = (sharedAt.folder.get(gi) ?? []).filter((a) => !forPlayer || theirs.has(a));
+            if (forPlayer && !folderAxes.length && list.every((x) => x === null)) return null;
             // What the whole folder shares comes first in it: a colour most of its slots take, and the shoulders' width.
             const shared = (
               <Fragment key={`shared:${gi}`}>
-                {(sharedAt.folder.get(gi) ?? []).map((a) => colourPick(a))}
-                {sharedAt.warp === gi && (
+                {folderAxes.map((a) => colourPick(a))}
+                {sharedAt.warp === gi && !forPlayer && (
             <div className="group">
                   <div className="heading">
                     <span>{COPY.shoulders}</span>
@@ -1870,8 +1892,8 @@ export function App() {
               <div className="buildgroup" role="group" aria-label={name} key={`group:${name}`}>
                 <div className="buildhead">
                   <button className="bare" aria-expanded={open} onClick={() => setFoldedGroups(flipped(foldedGroups, name))}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{name}</span></button>
-                  <button className="bare move" title={COPY.moveUp} aria-label={`${name}: ${COPY.moveUp}`} disabled={!all[gi - 1]?.name} onClick={() => setDoc((d) => movedInBuild(d, name, -1))}><ChevronUpIcon /></button>
-                  <button className="bare move" title={COPY.moveDown} aria-label={`${name}: ${COPY.moveDown}`} disabled={gi === all.length - 1} onClick={() => setDoc((d) => movedInBuild(d, name, 1))}><ChevronDownIcon /></button>
+                  {!forPlayer && <button className="bare move" title={COPY.moveUp} aria-label={`${name}: ${COPY.moveUp}`} disabled={!all[gi - 1]?.name} onClick={() => setDoc((d) => movedInBuild(d, name, -1))}><ChevronUpIcon /></button>}
+                  {!forPlayer && <button className="bare move" title={COPY.moveDown} aria-label={`${name}: ${COPY.moveDown}`} disabled={gi === all.length - 1} onClick={() => setDoc((d) => movedInBuild(d, name, 1))}><ChevronDownIcon /></button>}
                 </div>
                 {open && shared}
                 {open && list}

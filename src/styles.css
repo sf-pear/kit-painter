@@ -654,3 +654,5 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .kitlayer > .bare { flex: none; width: 28px; height: 28px; }
 .kitlayer > .bare svg { width: 14px; height: 14px; }
 .kitdots, .kitfollows { flex-basis: 100%; }
+.kitchecks { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.kitpart .check { font-size: 12px; color: #c9c7cf; }

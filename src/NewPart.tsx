@@ -5,8 +5,8 @@ import { FolderPick } from "./FolderPick";
 import { COPY, materialAbout, materialName } from "./copy";
 
 /** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
-export function NewPart({ doc, add, ask, close }: { doc: Doc; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
-  const [own, setOwn] = useState<OwnPart>({ name: "", material: "own", many: false, canBeEmpty: true, group: "" });
+export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where the new slot goes, when it was asked for on a folder. */ folder?: string | true | undefined; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
+  const [own, setOwn] = useState<OwnPart>({ name: "", material: "own", many: false, canBeEmpty: true, group: folder === true ? "" : folder ?? "", base: folder === true });
   const name = own.name.trim();
   const taken = doc.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
   const usual = USUAL_PARTS.filter((u) => !doc.parts.some((p) => p.name === u.name));

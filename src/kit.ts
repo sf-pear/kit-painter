@@ -429,6 +429,19 @@ export const inFolder = (doc: Doc, partId: string, to: string | true | undefined
   parts: doc.parts.map((p) => (p.id === partId ? { ...p, group: to === true ? undefined : to?.trim() || undefined } : p)),
 });
 
+/** A folder called something else; `true`: its slots join the base. A name another folder has joins the two. */
+export const renamedFolder = (doc: Doc, name: string, to: string | true): Doc => doc.parts.filter((p) => folderOf(doc, p) === name).reduce((d, p) => inFolder(d, p.id, to), doc);
+/** A folder taken away; its slots stay, in none. */
+export const ungrouped = (doc: Doc, name: string): Doc => doc.parts.filter((p) => folderOf(doc, p) === name).reduce((d, p) => inFolder(d, p.id, undefined), doc);
+/** The kit without a slot; the last one stays. Its drawings are the app's to forget. */
+export function withoutPart(doc: Doc, id: string): Doc {
+  const part = doc.parts.find((p) => p.id === id);
+  if (!part || doc.parts.length < 2) return doc;
+  const parts = doc.parts.filter((p) => p !== part), next = parts.find((p) => p.id === doc.partId) ?? parts[0]!;
+  const layer = next.layers.find((l) => l.id === doc.layerId) ?? next.layers[next.layers.length - 1]!;
+  return { ...doc, parts, base: doc.base.filter((x) => x !== id), stack: doc.stack.filter((x) => !part.layers.some((l) => l.id === x)), partId: next.id, layerId: layer.id };
+}
+
 /** A character's layers, back to front, each through its material's ramp, on a skin colour. `only`: just that part's. */
 export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): MappedLayer[] {
   const [sr, sg, sb] = hexRgb(skin), skinLum = skinLuminance(sr / 255, sg / 255, sb / 255);

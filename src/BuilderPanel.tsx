@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { isBase, oneOf, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { axesOf } from "./lists";
+import type { MenuOn } from "./menus";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, LockIcon, MaskIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, LockIcon, MaskIcon, MoreIcon, OnlyIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { canHide, folderKey } from "./showing";
 
 export type BuilderActions = {
@@ -26,8 +27,8 @@ export type BuilderActions = {
   clear: () => void;
   remove: () => void;
   strength: (v: number) => void;
-  menu: (e: MouseEvent, kind: "option" | "part", choose: () => void) => void;
-  chooseOption: (o: Option) => void;
+  /** Opens a menu: where the pointer is, or under the button pressed. */
+  menu: (e: MouseEvent, on: MenuOn) => void;
   /** Reorders a slot (and its drawn layers in `doc.stack`) to another slot's position. */
   reorder: (fromPartId: string, toPartId: string) => void;
 };
@@ -82,6 +83,9 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
   /** In place of the eye on the base. */
   const lock = (label: string) => <span className="lock" role="img" title={label} aria-label={label}><LockIcon /></span>;
 
+  /** The same menu as a right-click, for a finger. */
+  const more = (name: string, on: MenuOn) => <button className="bare more" aria-haspopup="menu" title={COPY.menuFor(name)} aria-label={COPY.menuFor(name)} onClick={(e) => act.menu(e, on)}><MoreIcon /></button>;
+
   const slot = (p: Part, inGroup = false) => {
     const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1, base = isBase(doc, p);
     const deep = inGroup ? " in1" : "";
@@ -106,10 +110,11 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
             {eye(p.name, off, !on.length, () => act.hide([p.id]), chosen ? COPY.drawnAlways(p.name) : undefined)}
             {onlyButton(p.name, p, !on.length)}
           </>}
-          <button className="linename" aria-current={(chosen && !many) || undefined} onClick={() => act.choose(p)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p))}>
+          <button className="linename" aria-current={(chosen && !many) || undefined} onClick={() => act.choose(p)} onContextMenu={(e) => act.menu(e, { kind: "slot", id: p.id })}>
             <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
             <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
           </button>
+          {chosen && more(p.name, { kind: "slot", id: p.id })}
           <span className="grip" title={COPY.dragLayer(p.name)} aria-hidden="true"><GripIcon /></span>
         </div>
         {/* Front first, as they lie. */}
@@ -119,10 +124,11 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
           return (
             <div key={l.id} className={`layerline sub${deep}${here ? " on" : ""}${gone || !on.length ? " off" : ""}`} ref={here ? row : undefined}>
               {l.mask ? <span className="noeye" /> : eye(`${p.name} ${l.name}`, gone, off || !on.length, () => act.hideLayer(l.id), here ? COPY.drawnAlways(l.name) : undefined)}
-              <button className="linename" aria-current={here || undefined} onClick={() => act.choose(p, l)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p, l))}>
+              <button className="linename" aria-current={here || undefined} onClick={() => act.choose(p, l)} onContextMenu={(e) => act.menu(e, { kind: "layer", id: l.id })}>
                 <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} />
                 <span className="names"><span>{l.name}{isMask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
               </button>
+              {here && more(`${p.name} ${l.name}`, { kind: "layer", id: l.id })}
             </div>
           );
         })}
@@ -164,10 +170,13 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
                   <button className="option" aria-pressed={!option} onClick={act.takeOff}><span className="empty" /><span>{COPY.none}</span></button>
                 )}
                 {part.options.map((o) => (
-                  <button key={o.id} title={o.name} className={`option${o.id === option?.id ? " drawing" : ""}`} aria-pressed={worn.some((w) => w.id === o.id)} onClick={() => act.tap(o)} onContextMenu={(e) => act.menu(e, "option", () => act.chooseOption(o))}>
-                    <canvas width={thumb} height={thumb} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
-                    {reference === o.id && <span className="reftag">{COPY.reference}</span>}
-                  </button>
+                  <div className="tile" key={o.id}>
+                    <button title={o.name} className={`option${o.id === option?.id ? " drawing" : ""}`} aria-pressed={worn.some((w) => w.id === o.id)} onClick={() => act.tap(o)} onContextMenu={(e) => act.menu(e, { kind: "option", id: o.id })}>
+                      <canvas width={thumb} height={thumb} ref={small(`option:${o.id}`)} /><span>{o.name}</span>
+                      {reference === o.id && <span className="reftag">{COPY.reference}</span>}
+                    </button>
+                    {o.id === option?.id && more(o.name, { kind: "option", id: o.id })}
+                  </div>
                 ))}
                 <button className="option add" onClick={act.newOption}><span className="empty">+</span><span>{COPY.newOne(oneOf(part))}</span></button>
               </div>
@@ -194,6 +203,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
             const name = g.name ?? (g.base && COPY.baseFolder);
             if (!name) return g.parts.map((p) => slot(p));
             const shown = !folded.has(name), wearing = g.parts.filter((p) => wornOf(c, p).length), can = wearing.filter((p) => canHide(doc, p));
+            const menu: MenuOn = g.base ? { kind: "base" } : { kind: "folder", name };
             const off = wearing.length > 0 && wearing.every((p) => unseen.has(p.id));
             return (
               <div role="group" aria-label={name} key={g.base ? "base" : folderKey(name)}>
@@ -202,7 +212,8 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, folded, 
                     {eye(name, off, !can.length, () => act.hide(can.map((p) => p.id)))}
                     {onlyButton(name, name, !wearing.length)}
                   </>}
-                  <button className="linename" aria-expanded={shown} onClick={() => foldGroup(name)}>{shown ? <ChevronDownIcon /> : <ChevronRightIcon />}<FolderIcon /><span className="names"><span>{name}</span></span></button>
+                  <button className="linename" aria-expanded={shown} onClick={() => foldGroup(name)} onContextMenu={(e) => act.menu(e, menu)}>{shown ? <ChevronDownIcon /> : <ChevronRightIcon />}<FolderIcon /><span className="names"><span>{name}</span></span></button>
+                  {more(name, menu)}
                 </div>
                 {shown && g.parts.map((p) => slot(p, true))}
               </div>

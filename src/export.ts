@@ -144,8 +144,7 @@ A layer with a "snap" (eyelashes) follows the top edge of the opening with that 
 right for the option of that opening's slot in "drawnOn". The shaders here don't move them for other eye shapes.
 A slot with "fades": true (freckles, ageing) shows as strongly as the preset's "fades" says, 0 to 1: multiply the
 layer's opacity by it.
-What the player can change: a slot with "player": false always shows the same option, and a material with
-"player": false always the same colour. A layer with "optional": true is a switch the player can turn off; a
+A layer with "optional": true is a switch the player can turn off; a
 preset's "off" lists the layers that are off. A layer with "only" is drawn for those options alone; the others
 have no picture for it.
 
@@ -156,7 +155,7 @@ turn off "Fix Alpha Border" in the PNGs' import settings; keep it on if the spri
 `;
 
 /** How kit.json is written: goes up when a game that reads it would have to change. */
-const GAME_FORMAT = 7;
+const GAME_FORMAT = 1;
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
 const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -207,14 +206,14 @@ const isDefault = (m: Material) => DEFAULT_MATERIALS.some((d) => d.id === m.id);
 const sourceOf = (m: Material) => (!m.colours?.length && !m.follows ? "none" : m.each ? "own" : m.id);
 /** Every list a material's layers take their colour from. */
 function listsFor(doc: Doc, m: Material): ColourList[] {
-  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => l.palette === m.id && !l.mask && !l.keep);
+  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => materialOf(doc, l).id === m.id && !l.mask && !l.keep);
   return [...new Map(layers.flatMap((l) => { const axis = axisOf(doc, l); return axis ? [listFor(doc, axis)] : []; }).map((l) => [l.id, l])).values()];
 }
 
 /** The ramps a game needs, by file name: one for each colour each material is had in, tuned as the app shows it. */
 export function rampsFor(doc: Doc) {
   const layers = doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask);
-  const used = doc.palettes.filter((m) => layers.some((l) => l.palette === m.id && !l.keep));
+  const used = [...new Set(layers.filter((l) => !l.keep).map((l) => materialOf(doc, l)))];
   // A material's ramps are named after its colours: two lists can have a "Red", so none twice there.
   const colours = new Map(used.map((m) => { const all = listsFor(doc, m).flatMap((l) => l.colours); return [m.id, { all, name: unique(all, (c) => safe(c.name)) }]; }));
   const nameOf = materialFiles(used, (m) => { const { all, name } = colours.get(m.id)!; return !all.length ? [""] : all.map((c) => `-${name(c)}`); });
@@ -251,7 +250,6 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     }
   }
   const presets = [{ ...doc.character, id: "current", name: "Current" }, ...doc.saved];
-  const layers = doc.parts.flatMap((p) => p.layers).filter((l) => !l.mask);
   const { used, colours, rampFile, ramps } = rampsFor(doc);
   for (const [name, ramp] of ramps) files[`ramps/${name}`] = await bytes(await rampPng(ramp));
   const lists = [...new Map(used.flatMap((m) => listsFor(doc, m)).map((l) => [l.id, l])).values()];
@@ -274,7 +272,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
         name: l.name,
         slot: p.id,
         ...(isKept(m) ? { source: "keep" } : { material: m.id, source: sourceOf(m) }),
-        ...(axis ? { list: listFor(doc, axis).id } : {}),
+        ...(axis ? { list: listFor(doc, axis).id, axis } : {}),
         opacity: m.opacity,
         blend: blendOf(m),
         ...(by ? { clip: by.layer.id } : {}),
@@ -288,7 +286,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
-    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.player === false ? { player: false } : {}), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
+    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
     slots: doc.parts.map((p) => ({
       id: p.id,
       name: p.name,
@@ -297,7 +295,6 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       many: !!p.many,
       ...(p.group ? { group: p.group } : {}),
       ...(p.fades ? { fades: true } : {}),
-      ...(p.player === false ? { player: false } : {}),
       options: p.options.map((o) => ({ id: o.id, name: o.name, ...drawnOn(p, o), files: Object.fromEntries(layersOf(p, o).map((l) => [l.id, file.get(pictureKey(o, l))!])) })),
     })),
     lists: lists.map((l) => ({ id: l.id, name: l.name, colours: l.colours.map((c) => ({ id: c.id, name: c.name, colour: c.colour })) })),

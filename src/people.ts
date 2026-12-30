@@ -1,5 +1,5 @@
 import { layersOf, pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
-import { SKIN, axesOf, axisOf, canLock, colourOf, listFor, paletteFor, variedAxes, withColour } from "./lists";
+import { materialOf, SKIN, axesOf, canLock, colourOf, listFor, paletteFor, variedAxes, withPicked, } from "./lists";
 
 /**
  * The test characters: a few different people who all wear what is being drawn. One of them is on the canvas, and
@@ -16,15 +16,11 @@ export function castOf(doc: Doc): Cast {
 }
 
 const shuffled = <T,>(all: readonly T[]): T[] => all.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).map(([, v]) => v);
-const isBeard = (doc: Doc, p: Part) => p.layers.some((l) => axisOf(doc, l) === "beard");
 /** Someone new: any option of each slot, but seldom a beard, a bald head or something worn several at once, so what is drawn stays in sight. */
 export function someone(doc: Doc): Character {
   const c = randomCharacter(doc), picks = { ...c.picks };
   for (const p of doc.parts) {
     if (p.many) picks[p.id] = Math.random() < 0.2 ? shuffled(p.options).slice(0, 1).map((o) => o.id) : [];
-    else if (p.canBeEmpty && isBeard(doc, p) && Math.random() < 0.6) picks[p.id] = null;
-    // Bald now and then, not one in five.
-    else if (picks[p.id] === null && p.layers.some((l) => axisOf(doc, l) === "hair") && Math.random() < 0.6) picks[p.id] = shuffled(p.options)[0]!.id;
   }
   return { ...c, picks };
 }
@@ -46,7 +42,7 @@ export function rolled(doc: Doc): Cast {
     });
   };
   for (const p of doc.parts) if (!p.many) deal(p.options.map((o) => o.id), (c) => pickOf(c, p)?.id ?? null, (c, id) => withPick(c, p.id, id));
-  for (const a of variedAxes(doc)) deal(listFor(doc, a).colours.map((x) => x.id), (c) => colourOf(doc, c, a).id, (c, id) => withColour(c, a, id));
+  for (const a of variedAxes(doc)) deal(listFor(doc, a).colours.map((x) => x.id), (c) => colourOf(doc, c, a).id, (c, id) => withPicked(doc,c, a, id));
   return { on, people: all };
 }
 
@@ -66,7 +62,7 @@ export function crowd(doc: Doc, columns: number, rows = PEOPLE): Character[] {
     }
   };
   for (const p of doc.parts) if (!p.many) spread(p.options.map((o) => o.id), (c) => pickOf(c, p)?.id ?? null, (c, id) => withPick(c, p.id, id));
-  for (const a of variedAxes(doc)) spread(listFor(doc, a).colours.map((x) => x.id), (c) => colourOf(doc, c, a).id, (c, id) => withColour(c, a, id));
+  for (const a of variedAxes(doc)) spread(listFor(doc, a).colours.map((x) => x.id), (c) => colourOf(doc, c, a).id, (c, id) => withPicked(doc,c, a, id));
   return all;
 }
 
@@ -104,8 +100,9 @@ export function around(doc: Doc, part: Part): Character {
   const c = doc.character, next = someone(doc), colours = { ...next.colours };
   // Its choices stay as they are, locked ones locked; so does the skin.
   for (const a of axesOf(doc, part)) { const id = c.colours?.[a]; if (id === undefined) delete colours[a]; else colours[a] = id; }
-  const skin = c.colours?.[SKIN];
-  if (skin !== undefined) colours[SKIN] = skin;
+  const keep = new Set([...axesOf(doc,part), ...axesOf(doc).filter(a => paletteFor(doc,a)?.id === SKIN)]);
+  for (const group of c.links ?? []) if (group.some(a => keep.has(a))) for (const a of group) keep.add(a);
+  for (const a of keep) colours[a] = colourOf(doc,c,a).id;
   const fade = c.fades?.[part.id];
   return {
     ...next, name: c.name,
@@ -117,7 +114,7 @@ export function around(doc: Doc, part: Part): Character {
 
 /** The slot a palette is best seen on: the one it colours that has the most options. */
 export const seenSlot = (doc: Doc, palette: string): Part | undefined =>
-  doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && l.palette === palette)).sort((a, b) => b.options.length - a.options.length)[0];
+  doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && materialOf(doc, l).id === palette)).sort((a, b) => b.options.length - a.options.length)[0];
 /**
  * Different people to see a palette on: each wears something it colours. Everything else is by how the kit is set up,
  * whatever its slots and palettes are called: every slot goes through its options (none being one, where it can be
@@ -125,7 +122,7 @@ export const seenSlot = (doc: Doc, palette: string): Part | undefined =>
  * another goes with it. `drawn`: options that aren't stay out.
  */
 export function models(doc: Doc, palette: string, count: number, drawn: (p: Part, o: Option) => boolean = () => true): Character[] {
-  const has = (l: Part["layers"][number]) => !l.mask && !l.keep && l.palette === palette;
+  const has = (l: Part["layers"][number]) => !l.mask && !l.keep && materialOf(doc, l).id === palette;
   const deck = <T,>(all: readonly T[]) => { let left: T[] = []; return () => { if (!left.length) left = shuffled(all); return left.pop(); }; };
   const slot = seenSlot(doc, palette);
   const slots = doc.parts.map((p) => {
@@ -146,7 +143,10 @@ export function models(doc: Doc, palette: string, count: number, drawn: (p: Part
     off,
     // Of what is worn several at once, one now and then.
     picks: Object.fromEntries(slots.map(({ p, next }) => { const id = next() ?? null; return [p.id, !p.many ? id : id && (p === slot || Math.random() < 0.2) ? [id] : []]; })),
-    colours: Object.fromEntries(colours.flatMap(({ a, next }) => { const id = next(); return id ? [[a, id]] : []; })),
+    colours: colours.reduce((c, {a,next}) => {
+      const id = next();
+      return id ? withPicked(doc,c,a,id) : c;
+    }, {picks:{},links:doc.character.links} as Character).colours,
     fades,
   }));
 }

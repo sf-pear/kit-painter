@@ -1,45 +1,29 @@
 import { useState } from "react";
-import { USUAL_PARTS, type Doc, type OwnPart } from "./kit";
-import type { Ask } from "./Ask";
-import { FolderPick } from "./FolderPick";
-import { COPY, materialAbout, materialName } from "./copy";
+import { type Doc, type OwnPart } from "./kit";
+import { CloseButton } from "./CloseButton";
+import { COPY } from "./copy";
 
-/** Add a part: one of the usual ones in a tap, or one of your own (a name and how it behaves). */
-export function NewPart({ doc, add, ask, folder, close }: { doc: Doc; /** Where the new slot goes, when it was asked for on a folder. */ folder?: string | undefined; ask: Ask; add: (name: string, own?: OwnPart) => void; close: () => void }) {
-  const [own, setOwn] = useState<OwnPart>({ name: "", palette: (doc.palettes.find((m) => m.id === "own") ?? doc.palettes[0]!).id, many: false, canBeEmpty: true, group: folder ?? "" });
-  const name = own.name.trim();
+export function NewPart({ doc, add, folder, close }: {
+  doc: Doc;
+  folder?: string | undefined;
+  add: (name: string, own: OwnPart) => void;
+  close: () => void;
+}) {
+  const [value, setValue] = useState("");
+  const name = value.trim();
   const taken = doc.parts.some((p) => p.name.toLowerCase() === name.toLowerCase());
-  const usual = USUAL_PARTS.filter((u) => !doc.parts.some((p) => p.name === u.name));
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <form className="window" role="dialog" aria-label={COPY.addPart} onSubmit={(e) => { e.preventDefault(); if (name && !taken) add(name, { ...own, name }); }}>
-        <div className="heading"><span>{COPY.addPart}</span><button type="button" className="small" onClick={close}>{COPY.cancel}</button></div>
-        {usual.length > 0 && (
-          <div className="wrap">
-            {usual.map((u) => <button type="button" key={u.name} className="small" onClick={() => add(u.name)}>{u.name}</button>)}
-          </div>
-        )}
-        <div className="heading">{COPY.ownPart}</div>
+      <form className="window" role="dialog" aria-label={COPY.addPart} onSubmit={(e) => {
+        e.preventDefault();
+        if (name && !taken) add(name, { name, palette: "", many: false, canBeEmpty: false, group: folder ?? "" });
+      }}>
+        <div className="heading"><span>{COPY.addPart}</span><CloseButton onClick={close} /></div>
         <label className="row two">
           <span>{COPY.name}</span>
-          <input type="text" value={own.name} aria-invalid={taken} onChange={(e) => setOwn({ ...own, name: e.target.value })} />
+          <input autoFocus type="text" value={value} aria-invalid={taken} onChange={(e) => setValue(e.target.value)} />
         </label>
-        <FolderPick doc={doc} value={own.group || undefined} ask={ask} pick={(to) => setOwn({ ...own, group: to ?? "" })} />
-        <label className="row two">
-          <span>{COPY.material}</span>
-          <select value={own.palette} title={materialAbout(doc.palettes.find((m) => m.id === own.palette)!)} onChange={(e) => setOwn({ ...own, palette: e.target.value })}>
-            {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
-          </select>
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={own.many} onChange={(e) => setOwn({ ...own, many: e.target.checked })} />
-          {COPY.many}
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={own.many || own.canBeEmpty} disabled={own.many} onChange={(e) => setOwn({ ...own, canBeEmpty: e.target.checked })} />
-          {COPY.canBeEmpty}
-        </label>
-        <button type="submit" disabled={!name || taken}>{COPY.createPart}</button>
+        <button type="submit" className="primary" disabled={!name || taken}>{COPY.createPart}</button>
       </form>
     </div>
   );

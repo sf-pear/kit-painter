@@ -1,9 +1,10 @@
+import { drawingMaterial } from "./lists";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GREY, baseAt } from "./paint/ramp";
 import { Surface } from "./paint/surface";
 import { commonGrey, fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
 import { layerRamp } from "./lists";
-import { USUAL_PARTS, materialOf, pictureKey, toggled, withKeep, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
+import { USUAL_PARTS, pictureKey, toggled, withKeep, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
 import { guessAll, partOfPlace, placeKey, pruned, remembered, settle, withOption, withPart, type Incoming, type Place } from "./import-names";
 import type { Ask } from "./Ask";
 import { LevelsPanel } from "./LevelsPanel";
@@ -19,7 +20,7 @@ const SMALL = 200;
 function autoLevelFor(draft: Doc, place: Place | undefined, greys: Float64Array): { levelMode: "auto" | "raw"; levels: Levels | undefined } {
   const layer = place && partOfPlace(draft, place)?.layers.find((l) => l.id === place.layerId);
   if (!layer || layer.keep || layer.mask) return { levelMode: "raw" as const, levels: undefined };
-  const base = baseAt(materialOf(draft, layer)), common = commonGrey(greys);
+  const base = baseAt(drawingMaterial(draft, layer)), common = commonGrey(greys);
   if (common !== undefined && Math.abs(common - base * 255) > 8) {
     const fitted = fitLevels(greys, base);
     if (fitted) return { levelMode: "auto" as const, levels: fitted };
@@ -190,7 +191,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
   const autoAll = () => setItems((all) => all?.map((x) => {
     const l = x.place && partOfPlace(draft, x.place)?.layers.find((y) => y.id === x.place!.layerId);
     if (!l || l.keep || l.mask) return x;
-    const fitted = fitLevels(x.greys, baseAt(materialOf(draft, l)));
+    const fitted = fitLevels(x.greys, baseAt(drawingMaterial(draft, l)));
     return fitted ? { ...x, levelMode: "auto", levels: fitted } : x;
   }));
   const rawAll = () => setItems((all) => all?.map((x) => (x.place ? { ...x, levelMode: "raw", levels: undefined } : x)));
@@ -217,7 +218,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
       const mine = used.find((u) => p.layers.some((l) => l.id === u.layerId));
       if (mine && !wornOf(character, p).some((o) => o.id === mine.optionId)) character = p.many ? toggled(character, p, mine.optionId) : withPick(character, p.id, mine.optionId);
     }
-    await done({ doc: { ...next, character, levels, imports, partId: first.id, layerId: used[0]!.layerId }, files: placed.map((x) => ({ file: x.file, key: placeKey(x.place!), keep: keeps(x.place!) })) });
+    await done({ doc: { ...next, character, levels, imports, partId: first.id, optionId: used[0]!.optionId, layerId: used[0]!.layerId }, files: placed.map((x) => ({ file: x.file, key: placeKey(x.place!), keep: keeps(x.place!) })) });
   };
 
   const partChoices = (
@@ -298,6 +299,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
                         <label className="row two">
                           <span>{COPY.material}</span>
                           <select value={layer.palette} onChange={(e) => editLayer(layer, { palette: e.target.value })}>
+                            <option value="">{COPY.featureColour}</option>
                             {draft.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
                           </select>
                         </label>
@@ -307,11 +309,11 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
                         <LevelsPanel
                           levels={item.levels}
                           greys={item.greys}
-                          base={baseAt(materialOf(draft, layer))}
+                          base={baseAt(drawingMaterial(draft, layer))}
                           mode={item.levelMode}
                           onAuto={() => setItems((all) => all?.map((x, i) => {
                             if (i !== picked) return x;
-                            const fitted = fitLevels(x.greys, baseAt(materialOf(draft, layer)));
+                            const fitted = fitLevels(x.greys, baseAt(drawingMaterial(draft, layer)));
                             return fitted ? { ...x, levelMode: "auto", levels: fitted } : x;
                           }))}
                           onRaw={() => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levelMode: "raw", levels: undefined } : x)))}

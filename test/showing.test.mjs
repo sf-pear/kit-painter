@@ -75,8 +75,6 @@ test("Show only a slot, then again: everything is back", () => {
 test("an eye adds to what shows alone: Eyelids, then Eyeball, without the eyelashes; and takes it away", () => {
   const d = at("Eyelids"), on = showing.justThis(id("Eyelids")), more = showing.withEyes(d, on, [id("Eyeball")]);
   assert.deepEqual(seen(d, more), [...BASE, "Eyeball", "Eyelids"].sort());
-  assert.deepEqual(seen(at("Eyeball"), showing.drawingOn(doc, more, id("Eyeball"))), [...BASE, "Eyeball", "Eyelids"].sort(), "drawing on one of them keeps them");
-  assert.deepEqual(seen(at("Hair"), showing.drawingOn(doc, more, id("Hair"))), [...BASE, "Hair"].sort());
   assert.deepEqual(seen(d, showing.withEyes(d, more, [id("Eyeball")])), [...BASE, "Eyelids"].sort());
 });
 test("Show only a folder: all of it, on the base, drawn on one of its slots", () => {
@@ -103,9 +101,9 @@ test("what is kept showing can be hidden and shown, alone or on the whole charac
 });
 test("kept showing but hidden, it stays hidden from slot to slot, but the one being drawn shows", () => {
   const d = at("Hair"), bare = showing.withKeptEyes(d, showing.justThis(id("Hair")));
-  assert.deepEqual(seen(at("Nose"), showing.drawingOn(doc, bare, id("Nose"))), ["Nose"]);
+  assert.deepEqual(seen(at("Nose"), showing.justThis(id("Nose"), doc, bare)), ["Nose"]);
   assert.deepEqual(seen(at("Iris"), showing.showOnly(d, bare, "Eyes")), d.parts.filter((p) => p.group === "Eyes").map((p) => p.name).sort());
-  const face = showing.drawingOn(doc, bare, id("Face"));
+  const face = showing.justThis(id("Face"), doc, bare);
   assert.deepEqual(seen(at("Face"), face), ["Face"]);
   assert.deepEqual(seen(at("Face"), showing.withKeptEyes(at("Face"), face)), BASE);
 });
@@ -120,7 +118,5 @@ test("a slot kept showing by itself, and one shown with another", () => {
   const d = { ...kit.withShownWith(doc, id("Hair"), id("Eyebrows")), partId: id("Hair") }, on = showing.justThis(id("Hair"), d);
   assert.deepEqual(seen(d, on), [...BASE, "Eyebrows", "Hair"].sort());
   assert.ok(showing.isJustThis(on, id("Hair"), d));
-  // Going to draw on what only came along shows that one by itself.
-  assert.deepEqual(seen({ ...d, partId: id("Eyebrows") }, showing.drawingOn(d, on, id("Eyebrows"))), [...BASE, "Eyebrows"].sort());
   assert.equal(kit.withShownWith(d, id("Hair"), id("Eyebrows")).parts.find((p) => p.name === "Hair").with, undefined);
 });

@@ -49,9 +49,6 @@ export type MenuActs = {
   moveFolder: (name: string, by: -1 | 1) => void;
   addSlot: (folder: string) => void;
   ungroup: (name: string) => void;
-  importTo: (p: Part, l: Layer) => void;
-  exportFrom: (p: Part, l: Layer) => void;
-  levels: (p: Part, l: Layer) => void;
   clear: (p: Part, l: Layer) => void;
   guide: (p: Part, o: Option) => void;
   compare: (o?: Option) => void;
@@ -119,14 +116,11 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
     case "layer": {
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === on.id)), l = p?.layers.find((x) => x.id === on.id);
       if (!p || !l) return [];
-      const none = !wornOf(doc.character, p).length;
+      const none = !wornOf(doc.character, p).length && p.id !== drawn.id;
       return [
         // A cutout never shows; what is being drawn always does.
         eye(s.unseen.has(l.id), none || !!l.mask || (p.id === drawn.id && l.id === doc.layerId), () => act.hideLayer(l.id)),
         "-",
-        { name: COPY.importShort, disabled: none, pick: () => act.importTo(p, l) },
-        { name: COPY.exportIt, disabled: none, pick: () => act.exportFrom(p, l) },
-        { name: COPY.levels, disabled: none || (!!l.keep && !l.mask), pick: () => act.levels(p, l) },
         { name: COPY.clearShort, disabled: none, pick: () => act.clear(p, l) },
         "-",
         ...(l.mask ? [] : [{ name: COPY.switchLayer, on: !!l.optional, pick: () => act.switchLayer(p, l) }]),

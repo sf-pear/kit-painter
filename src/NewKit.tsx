@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CANVASES, MAX_SIDE, MIN_SIDE, SIMPLE_ORDER, SIMPLE_START, newKit, type Doc } from "./kit";
+import { CANVASES, MAX_SIDE, MIN_SIDE, blankKit, type Doc } from "./kit";
 import { COPY } from "./copy";
 
 /** What happens to the drawings when the canvas changes size. */
@@ -46,12 +46,12 @@ export function NewKit({ first, create, readyMade, importKit, close }: {
   const [width, setWidth] = useState(String(CANVASES[0]!.width));
   const [height, setHeight] = useState(String(CANVASES[0]!.height));
   const [name, setName] = useState("");
-  const [parts, setParts] = useState<readonly string[]>(SIMPLE_START);
+  const [feature, setFeature] = useState("");
   const choose = (c: (typeof CANVASES)[number]) => { setCanvas(c.id); setWidth(String(c.width)); setHeight(String(c.height)); };
-  const w = Number(width), h = Number(height), ok = sideOk(w) && sideOk(h) && parts.length > 0;
+  const w = Number(width), h = Number(height), ok = sideOk(w) && sideOk(h) && !!feature.trim();
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <form className="window wide" role="dialog" aria-label={COPY.newKit} onSubmit={(e) => { e.preventDefault(); if (ok) create(newKit(w, h, parts, name.trim())); }}>
+      <form className="window wide" role="dialog" aria-label={COPY.newKit} onSubmit={(e) => { e.preventDefault(); if (ok) create(blankKit(w, h, feature.trim(), name.trim())); }}>
         <div className="heading"><span>{first ? COPY.welcome : COPY.newKit}</span><button type="button" className="small" onClick={close}>{first ? COPY.skip : COPY.cancel}</button></div>
         <label className="row two">
           <span>{COPY.kitName}</span>
@@ -76,12 +76,10 @@ export function NewKit({ first, create, readyMade, importKit, close }: {
         </div>
         <Sides width={width} height={height} set={(a, b) => { setWidth(a); setHeight(b); setCanvas("own"); }} />
 
-        <div className="heading">{COPY.startWith}</div>
-        <div className="wrap">
-          {SIMPLE_ORDER.map((n) => (
-            <label key={n} className="check chip"><input type="checkbox" checked={parts.includes(n)} onChange={() => setParts(parts.includes(n) ? parts.filter((x) => x !== n) : [...parts, n])} />{n}</label>
-          ))}
-        </div>
+        <label className="row two">
+          <span>{COPY.firstFeature}</span>
+          <input type="text" value={feature} onChange={(e) => setFeature(e.target.value)} />
+        </label>
         <p className="about">{COPY.startWithAbout}</p>
 
         <button type="button" className="small" onClick={readyMade} title={COPY.readyMadeAbout}>{COPY.openSample}</button>

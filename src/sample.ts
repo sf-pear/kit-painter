@@ -4,5 +4,5 @@ import { FORMAT, readKitFile, type KitFile } from "./kit";
 export const readSampleKit = async (): Promise<KitFile | undefined> => {
   const file = await fetch(`./kits/sample.kit.json?v=${FORMAT}`, { cache: "no-store" }).catch(() => undefined);
   const kit = file?.ok ? readKitFile(await file.text()) : undefined;
-  return kit === "other" ? undefined : kit;
+  return kit;
 };

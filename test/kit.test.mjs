@@ -67,11 +67,11 @@ test("file names find the eye's parts, whatever they are called", () => {
   assert.equal(names.guessAll(now, files)[3].layer, "Cutout");
 });
 
-test("a kit of another format is refused, and what this one doesn't know is kept", () => {
+test("what is no kit is refused, and what this one doesn't know is kept", () => {
   const doc = usualKit(kit, 768, 768, ["Face"]), file = (more) => JSON.stringify({ kit: kit.FORMAT, doc, pictures: {}, ...more });
-  for (const format of [kit.FORMAT + 1, kit.FORMAT - 1, undefined]) assert.equal(kit.readKitFile(file({ doc: { ...doc, format } })), "other");
+  assert.ok(kit.readKitFile(file({})));
+  assert.equal(kit.readKitFile(file({ doc: { ...doc, format: undefined } })), undefined);
   assert.equal(kit.readKitFile("{}"), undefined);
-  assert.equal(kit.readDoc({ ...doc, format: kit.FORMAT + 1 }), undefined);
   const more = again({ ...doc, rules: [1], character: { ...doc.character, sliders: { a: 2 } }, palettes: doc.palettes.map((m) => ({ ...m, glow: 1 })), parts: doc.parts.map((p) => ({ ...p, odds: "rare" })) });
   assert.deepEqual([more.rules, more.character.sliders, more.palettes[0].glow, more.parts[0].odds], [[1], { a: 2 }, 1, "rare"]);
 });
@@ -129,36 +129,21 @@ test("Build lists folders in its own order: kept ones first until one is moved",
   assert.ok(kit.buildOrderOf(kit.renamedFolder(moved, "Hair", "Hairdo")).includes("Hairdo"));
 });
 
-test("a new kit has the simple parts ticked, and only the palettes they use", () => {
-  const doc = kit.newKit(768, 768, ["Face", "Hair", "Eyes", "Nose", "Mouth"]);
-  assert.deepEqual(doc.parts.map((p) => p.name), ["Face", "Eyes", "Nose", "Mouth", "Hair"]);
-  assert.deepEqual(doc.parts.find((p) => p.name === "Eyes").layers.map((l) => l.name), ["White", "Iris", "Pupil"]);
-  assert.deepEqual(doc.palettes.map((m) => m.id).sort(), ["eyes", "hair", "lips", "pupil", "shadow", "skin", "whites"]);
-  assert.ok(!doc.parts.some((p) => p.canBeEmpty));
-  assert.deepEqual(kit.buildOrderOf(doc), ["Base", "Face", "Hair"]);
-  assert.ok(again(doc));
-  // Hair alone: nothing needs a skin.
-  const hair = kit.newKit(768, 768, ["Hair"]);
-  assert.deepEqual(hair.palettes.map((m) => m.id), ["hair"]);
-  assert.ok(kit.stackOf(hair, hair.character, kit.skinOf(hair, hair.character)).length >= 0);
-});
-
 test("what the player can change: options, colours and switches, counted", () => {
-  let doc = kit.newKit(768, 768, ["Face", "Hair", "Eyes", "Nose", "Mouth"]);
+  let doc = usualKit(kit, 768, 768, ["Face", "Hair", "Iris"]);
   const hair = doc.parts.find((p) => p.name === "Hair"), face = doc.parts.find((p) => p.name === "Face");
-  // One option each: only the colours count. Skin, hair and iris are the player's; eye white and pupil are not.
+  // One option each, but the hair can be none. Every palette with several colours offers a choice.
   assert.deepEqual(kit.playerAxes(doc).sort(), ["eyes", "hair", "skin"]);
-  assert.equal(kit.charactersOf(doc), 4 * 4 * 4);
-  doc = { ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { ...m, player: false } : m)), parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, options: [...p.options, { id: "long", name: "Long" }] } : p)) };
-  assert.equal(kit.charactersOf(doc), 2 * 4 * 4);
+  assert.equal(kit.charactersOf(doc), 2 * 4 ** 3);
+  doc = { ...doc, parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, options: [...p.options, { id: "long", name: "Long" }] } : p)) };
+  assert.equal(kit.charactersOf(doc), 3 * 4 ** 3);
   assert.ok(!kit.playerPicks(face));
   // A switch doubles it, and a layer turned off is not drawn.
   const front = hair.layers.at(-1);
   doc = { ...doc, parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, layers: p.layers.map((l) => (l.id === front.id ? { ...l, optional: true } : l)) } : p)) };
-  assert.equal(kit.charactersOf(doc), 64);
+  assert.equal(kit.charactersOf(doc), 6 * 4 ** 3);
   const read = again(doc), layer = layerOf(read, "Hair", "Front");
   assert.equal(layer.optional, true);
-  assert.equal(read.palettes.find((m) => m.id === "skin").player, false);
   const on = read.character, off = kit.withSwitch(on, layer.id, false), drawn = (c) => kit.stackOf(read, c, "#c89068").length;
   assert.equal(drawn(off), drawn(on) - 1);
   assert.deepEqual(again({ ...read, character: off }).character.off, [layer.id]);
@@ -166,7 +151,7 @@ test("what the player can change: options, colours and switches, counted", () =>
 });
 
 test("a layer only one option has: drawn for it alone, copied with it, gone with it", () => {
-  let doc = kit.newKit(768, 768, ["Face", "Hair"]);
+  let doc = usualKit(kit, 768, 768, ["Face", "Hair"]);
   const hair = doc.parts.find((p) => p.name === "Hair"), short = hair.options[0];
   doc = { ...doc, parts: doc.parts.map((p) => (p.id === hair.id ? { ...p, options: [...p.options, { id: "long", name: "Long" }] } : p)) };
   doc = kit.withNewLayer(doc, hair.id, "clip", "Hair clip", short.id);
@@ -185,9 +170,9 @@ test("a layer only one option has: drawn for it alone, copied with it, gone with
 });
 
 test("the brush follows the active layer and colour while Grey keeps the same shade values", () => {
-  const doc = kit.newKit(768, 768, ["Face", "Hair", "Eyes"]);
+  const doc = usualKit(kit, 768, 768, ["Face", "Hair", "Iris"]);
   const front = layerOf(doc, "Hair", "Front"), back = layerOf(doc, "Hair", "Back");
-  const iris = layerOf(doc, "Eyes", "Iris");
+  const iris = layerOf(doc, "Iris", "Iris");
   const grey = kit.brushRamp(doc, front, true);
   const brown = kit.brushRamp(doc, front, false);
   const blonde = lists.listFor(doc, "hair").colours.find((c) => c.name === "Blonde");
@@ -227,9 +212,10 @@ test("Layers shows a custom item's preview and layers before equipped parts and 
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { BuilderPanel } = await server.ssrLoadModule("/src/BuilderPanel.tsx");
-  const doc = kit.newKit(512, 512, ["Face", "Hair"]);
+  const doc = usualKit(kit, 512, 512, ["Face", "Hair"]);
   const [base, part] = doc.parts;
   base.name = "Unused part";
+  base.canBeEmpty = true;
   doc.character = kit.withPick(doc.character, base.id, null);
   part.name = "Wands";
   part.options[0].name = "Oak";

@@ -1,13 +1,12 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { artworkLayers, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { artworkParts, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import type { MenuOn } from "./menus";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, LayersIcon, MaskIcon, MoreIcon, OnlyIcon, PinIcon, PlusIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, MaskIcon, MoreIcon, OnlyIcon, PinIcon, PlusIcon } from "./icons";
 import { canHide, folderKey } from "./showing";
 
 export type BuilderActions = {
   fold: () => void;
-  layerOrder: () => void;
   swap: (p: Part, from: Option, to: Option) => void;
   /** Goes to a slot, to draw on it; on one of its layers, or the front one. */
   choose: (p: Part, o: Option, l?: Layer) => void;
@@ -18,12 +17,13 @@ export type BuilderActions = {
   /** Shows only this slot, or folder, by name; or everything again. */
   only: (what: Part | string) => void;
   /** A layer only the option being drawn has. */
-  newLayer: () => void;
+  newLayer: (newPart?: boolean) => void;
+  renamePart: (id: string) => void;
   /** Opens a menu: where the pointer is, or under the button pressed. */
   menu: (e: MouseEvent, on: MenuOn) => void;
   keepFolder: (name: string) => void;
   toFolder: (partId: string, folder: string) => void;
-  /** Reorders a slot (and its drawn layers in `doc.stack`) to another slot's position, in that slot's folder. */
+  /** Reorders a slot to another slot's position, in that slot's folder. */
   reorder: (fromPartId: string, toPartId: string) => void;
 };
 
@@ -50,6 +50,7 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
   act: BuilderActions;
 }) {
   const c = doc.character;
+  const groups = option ? artworkParts(doc, part, option) : [];
   const [dragId, setDragId] = useState<string>();
   const [overId, setOverId] = useState<string>();
 
@@ -134,9 +135,12 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
           <header className="partbar">
             <span className="barname">{COPY.layers}</span>
             {tool(COPY.partSettings(part.name), <GearIcon />, act.settings)}
-            {tool(COPY.newLayerOn(option.name), <PlusIcon />, act.newLayer)}
+            <button className="small" onClick={() => act.newLayer(true)}>{COPY.newArtPart}</button>
+            {tool(COPY.newLayerOn(option.name), <PlusIcon />, () => act.newLayer())}
           </header>
-          {artworkLayers(doc, part, option).map((l) => {
+          {groups.map((group) => <div key={group.id ?? ""}>
+            {groups.length > 1 && group.id && <button className="small" title={COPY.renameArtPart} onClick={() => act.renamePart(group.id!)}>{group.name}</button>}
+            {group.layers.map((l) => {
             const here = l.id === layer.id, gone = unseen.has(l.id);
             return <div key={l.id} className={`layerline${here ? " on" : ""}${gone ? " off" : ""}`}>
               {l.mask ? <span className="noeye" /> : eye(l.name, gone, false, () => act.hideLayer(l.id), here ? COPY.drawnAlways(l.name) : undefined)}
@@ -147,13 +151,13 @@ export function BuilderPanel({ tabs, doc, part, layer, option, open, setOpen, fo
               {l.keep && !l.mask && <span className="palettepick kept">{COPY.keptShort}</span>}
               {more(l.name, { kind: "layer", id: l.id })}
             </div>;
-          })}
+            })}
+          </div>)}
         </div> : <p className="about">{COPY.chooseEquipped}</p>}
       </section>
       <section className="panelpart slotspart">
         <header className="partbar">
           <span className="barname">{COPY.onCanvas}</span>
-          {tool(COPY.layerOrder, <LayersIcon />, act.layerOrder)}
         </header>
         <div className="layerlist">
           {/* Front on top, back on bottom — matching Photoshop/Procreate and Layer Order. Slots in no folder come before the folders. */}

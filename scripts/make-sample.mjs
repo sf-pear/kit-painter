@@ -1,3 +1,4 @@
+import { sampleColours } from "./sample-colours.mjs";
 /**
  * Builds public/kits/sample.kit.json (format 9) directly from a folder of painted PNG layers.
  *   node scripts/make-sample.mjs <layers-folder> [out-path]
@@ -18,7 +19,7 @@ if (!folder) {
 }
 const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/sample.kit.json", import.meta.url));
 
-const FORMAT = 10;
+const FORMAT = 1;
 const SIDE = 768;
 const EYE_LEFT = 318;
 const EYE_RIGHT = 450;
@@ -703,6 +704,7 @@ const doc = {
   },
 };
 
+sampleColours(doc);
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, JSON.stringify({ kit: FORMAT, doc, pictures }));
 console.log(`Wrote ${out} (${expectedKeys.length} pictures, ${parts.length} parts, ${stack.length} layers)`);

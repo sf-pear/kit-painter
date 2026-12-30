@@ -1,12 +1,12 @@
 import { CloseButton } from "./CloseButton";
 import type { Dispatch, SetStateAction } from "react";
 import { withLayerPalette } from "./lists";
-import { folderOf, inFolder, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
+import { canDeleteLayer, folderOf, inFolder, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
 import { Fragment, useEffect, useRef } from "react";
 import type { Ask } from "./Ask";
 import { FolderPick } from "./FolderPick";
 import { LayerBlend } from "./LayerBlend";
-import { LayersIcon, SlidersIcon } from "./icons";
+import { SlidersIcon } from "./icons";
 import { COPY, materialAbout, materialName } from "./copy";
 
 /** Among the materials: the layer is an opening, not a picture. */
@@ -18,7 +18,7 @@ const NEW_LIST = "new:";
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
  * left off, the layers it is drawn on (and how each is coloured), and where those layers sit among all the others.
  */
-export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, forget, deleteSlot, ask, openOrder, openMaterials, ownPalette, close }: {
+export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, forget, deleteSlot, ask, fixed, openMaterials, ownPalette, close }: {
   doc: Doc;
   part: Part;
   setDoc: Dispatch<SetStateAction<Doc>>;
@@ -34,8 +34,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
   forget: (keys: string[]) => void;
   /** Asks before something is deleted, and for names. */
   ask: Ask;
-  /** Opens the list of what is in front of what. */
-  openOrder: () => void;
+  fixed: (layer: Layer) => void;
   /** Gives a layer a new palette of its own. */
   ownPalette: (p: Part, l: Layer) => void;
   /** Opens the materials, on a layer's. */
@@ -46,24 +45,12 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
   const editLayer = (id: string, change: Partial<Layer>) => edit((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, ...change } : l)) }));
   /** Every opening of the kit, for layers to be cut by. */
   const openings = doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: `${p.name} · ${l.name}` })));
-  const addLayer = () => {
-    const id = crypto.randomUUID();
-    setDoc((d) => ({
-      ...d,
-      parts: d.parts.map((p) => (p.id === part.id ? { ...p, layers: [...p.layers, { id, name: COPY.newLayer(p.layers.length + 1), palette: (d.palettes.find((m) => m.id === "plain") ?? d.palettes.find((m) => m.id === p.layers.at(-1)?.palette) ?? d.palettes[0]!).id }] } : p)),
-      // In front of the part's front-most layer.
-      stack: (() => {
-        const at = Math.max(...part.layers.map((l) => d.stack.indexOf(l.id)));
-        return [...d.stack.slice(0, at + 1), id, ...d.stack.slice(at + 1)];
-      })(),
-    }));
-  };
   const deleteLayer = async (l: Layer) => {
-    if (part.layers.length < 2 || !(await ask.confirm(COPY.deleteLayer(l.name), COPY.remove))) return;
+    if (!canDeleteLayer(part, l) || !(await ask.confirm(COPY.deleteLayer(l.name), COPY.remove))) return;
     forget(part.options.map((o) => pictureKey(o, l)));
     setDoc((d) => ({
       ...d,
-      parts: d.parts.map((p) => (p.id === part.id ? { ...p, layers: p.layers.filter((x) => x.id !== l.id) } : p)),
+      parts: d.parts.map((p) => (p.id === part.id ? { ...p, layers: p.layers.filter((x) => x.id !== l.id), components: p.components?.filter((c) => p.layers.some((x) => x.id !== l.id && x.partId === c.id)) } : p)),
       stack: d.stack.filter((id) => id !== l.id),
       layerId: d.layerId === l.id ? part.layers.find((x) => x.id !== l.id)!.id : d.layerId,
     }));
@@ -79,6 +66,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
       <div className="window" role="dialog" aria-label={COPY.partSettings(part.name)}>
         <div className="heading"><span>{COPY.partSettings(part.name)}</span><CloseButton onClick={close} /></div>
 
+        {!at && <>
         <label className="row two">
           <span>{COPY.name}</span>
           <input type="text" value={part.name} onChange={(e) => edit((p) => ({ ...p, name: e.target.value }))} />
@@ -98,17 +86,20 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
         </label>
         <FolderPick doc={doc} value={folderOf(part)} ask={ask} pick={(to) => setDoc((d) => inFolder(d, part.id, to))} />
 
-        <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
-        {part.layers.map((l) => (
+        </>}
+        <div className="heading"><span>{COPY.layers}</span></div>
+        {part.layers.filter((l) => !at || l.id === at).map((l) => (
           <Fragment key={l.id}>
           <div ref={l.id === at ? row : undefined} className={`layerrow${l.keep && !l.mask ? " kept" : ""}${l.id === at ? " asked" : ""}`}>
             <input type="text" aria-label={COPY.name} value={l.name} onChange={(e) => editLayer(l.id, { name: e.target.value })} />
-            {(!l.keep || l.mask) && <select aria-label={COPY.material} title={l.mask ? COPY.openingAbout : materialAbout(materialOf(doc, l))} value={l.mask ? OPENING : l.palette} onChange={(e) => { const to = e.target.value; if (to === NEW_LIST) ownPalette(part, l); else if (to === OPENING) editLayer(l.id, { palette: "plain", mask: true, clip: undefined, keep: undefined }); else changeColours((d) => withLayerPalette(d, { ...l, mask: undefined }, to)); if (to !== OPENING && to !== NEW_LIST && l.mask) editLayer(l.id, { mask: undefined }); }}>
+            {(!l.keep || l.mask) && <select aria-label={COPY.material} title={l.mask ? COPY.openingAbout : materialAbout(materialOf(doc, l))} value={l.mask ? OPENING : l.palette} onChange={(e) => { const to = e.target.value; if (to === "fixed:") fixed(l); else if (to === NEW_LIST) ownPalette(part, l); else if (to === OPENING) editLayer(l.id, { palette: "plain", mask: true, clip: undefined, keep: undefined }); else changeColours((d) => withLayerPalette(d, { ...l, mask: undefined }, to)); if (to !== OPENING && to !== NEW_LIST && l.mask) editLayer(l.id, { mask: undefined }); }}>
+              <option value="">{COPY.featureColour}</option>
               {doc.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
+              {!l.mask && <option value="fixed:">{COPY.fixedColour}</option>}
               {!l.mask && <option value={NEW_LIST}>{COPY.ownList}</option>}
               <option value={OPENING}>{COPY.openingLayer}</option>
             </select>}
-            <button className="small" disabled={part.layers.length < 2} onClick={() => void deleteLayer(l)}>{COPY.remove}</button>
+            <button className="small" disabled={!canDeleteLayer(part, l)} onClick={() => void deleteLayer(l)}>{COPY.remove}</button>
           </div>
           {!l.mask && (
             <label className="row two">
@@ -119,6 +110,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
               </select>
             </label>
           )}
+          {!l.mask && !l.keep && materialOf(doc, l).id && <button className="small withicon" onClick={() => openMaterials(materialOf(doc, l).id)}><SlidersIcon /><span>{COPY.fineTune}</span></button>}
           {!l.mask && l.keep && (
             <LayerBlend doc={doc} layer={l} change={setDoc} />
           )}
@@ -149,10 +141,7 @@ export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, 
           </Fragment>
         ))}
 
-        <button className="small withicon" disabled={part.layers.every((l) => l.keep)} onClick={() => openMaterials((part.layers.find((l) => l.id === doc.layerId && !l.keep) ?? part.layers.find((l) => !l.keep)!).palette)}><SlidersIcon /><span>{COPY.materialsOpen}</span></button>
-        <button className="small withicon" onClick={openOrder}><LayersIcon /><span>{COPY.layerOrderOpen}</span></button>
-
-        <button className="small danger" disabled={doc.parts.length < 2} onClick={() => void deletePart()}>{COPY.deleteThisPart(part.name)}</button>
+        {!at && <button className="small danger" disabled={doc.parts.length < 2} onClick={() => void deletePart()}>{COPY.deleteThisPart(part.name)}</button>}
       </div>
     </div>
   );

@@ -138,7 +138,7 @@ test("palettes are kept in the kit as they are, and nonsense in them isn't", () 
   const doc = tune(tune(sample(), "skin", undefined, "core", "value", 0.25), "skin", "deep", "base", "temperature", -1);
   const skin = (d) => d.palettes.find((m) => m.id === "skin");
   assert.deepEqual(skin(again(doc)), skin(doc));
-  assert.deepEqual(again(sample()).palettes, JSON.parse(JSON.stringify(ramp.DEFAULT_MATERIALS)), "the sample kit has the palettes a kit starts with");
+  assert.deepEqual(again(sample()).palettes, JSON.parse(JSON.stringify(ramp.DEFAULT_MATERIALS.filter(m => !["brows","beard"].includes(m.id)))), "the sample kit has the palettes a kit starts with");
   const odd = again({ ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { ...m, tune: { all: { core: { value: 9, saturation: "x" }, nowhere: { value: 1 }, base: {} }, colours: { deep: 3 } } } : m)) });
   assert.deepEqual(skin(odd).tune, { all: { core: { value: 1, saturation: 0, temperature: 0 } } });
   // Shades without an id or a grey are left out, the same id counts once, a base that is no shade is put right, and nine is the most.
@@ -149,9 +149,6 @@ test("palettes are kept in the kit as they are, and nonsense in them isn't", () 
   assert.equal(read.shades[2].light, 1, "a colour that can't be read: the picked colour as it is");
   assert.equal(own([{ id: "a", at: 0, fixed: "#000000" }]), undefined, "one shade is no palette");
   assert.equal(own(Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, at: i / 11, fixed: "#808080" })), "s0").shades.length, 9);
-  // A palette as kits kept it before format 10 is not read: the default comes back in its place.
-  const old = again({ ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { id: "skin", base: 0.86, opacity: 1, steps: [{ at: 0, fixed: "#000000" }, { at: 1, fixed: "#ffffff" }], places: {} } : m)) });
-  assert.deepEqual(skin(old), JSON.parse(JSON.stringify(material("skin"))));
 });
 test("a copy of a colour, or a list of a layer's own, is tuned as the first; a deleted colour leaves nothing", () => {
   let doc = tune(sample(), "skin", "deep", "core", "value", 0.5);
@@ -219,12 +216,13 @@ test("the coloured pictures have the app's colours, tuned for all and for one", 
 });
 test("the exports follow a palette's two settings as the app does", () => {
   const base = sample();
+  const withPalette = (id, its) => ({ ...base, palettes: base.palettes.map((m) => (m.id === id ? { ...m, ...its } : m)) });
   const kits = {
-    "hair, a colour for each layer": lists.withEach(base, "hair", true),
-    "brows with colours of their own": lists.withColoursFrom(base, "brows", "own"),
-    "lipstick following hair": lists.withColoursFrom(base, "lipstick", "hair"),
-    "whites with one look": lists.withColoursFrom(base, "whites", "none"),
-    "makeup, one colour for the whole character": lists.withEach(base, "makeup", false),
+    "eyes, a colour for each layer": withPalette("eyes", { each: true }),
+    "brows with colours of their own": lists.withFeaturePalette(base, "brows", "fabric"),
+    "lipstick following hair": withPalette("lipstick", { colours: undefined, follows: "hair" }),
+    "whites with one look": withPalette("whites", { colours: undefined, follows: undefined }),
+    "makeup, one colour for the whole character": withPalette("makeup", { each: undefined }),
   };
   const greys = () => { const data = new Uint8ClampedArray(256 * 4); for (let g = 0; g < 256; g++) data.set([g, g, g, 255], g * 4); return { data, width: 256, height: 1 }; };
   const painting = { w: 256, h: 1, has: () => true, layer: () => ({ bounds: () => ({ x: 0, y: 0, w: 256, h: 1 }), snapshot: greys }) };

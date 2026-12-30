@@ -112,17 +112,6 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
   );
 }
 
-/** A colour as a little ball that opens its picker. */
-export function ColourDot({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
-  const [by, setBy] = useState<DOMRect>();
-  return (
-    <>
-      <button type="button" className="dot" style={{ background: value }} aria-label={label} title={label} onClick={(e) => setBy(e.currentTarget.getBoundingClientRect())} />
-      {by && <ColourPanel value={value} onChange={onChange} label={label} by={by} close={() => setBy(undefined)} />}
-    </>
-  );
-}
-
 /** A colour as a wide bar that opens its picker: the colour painted with. */
 export function ColourBar({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
   const [by, setBy] = useState<DOMRect>();

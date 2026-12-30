@@ -16,6 +16,8 @@ export { hasOwnColour, materialOf } from "./lists";
  */
 /** `palette`: the id of one of the kit's palettes, which says what its grey means and which colours it can have. */
 export type Layer = {
+  /** A part groups surfaces for editing. Its position comes solely from the global stack. */
+  partId?: string | undefined;
   /** The options that have this layer, by id (a coat's buttons). Absent: every option has it. */
   only?: string[] | undefined;
   /** A switch: the player can turn it off (untidy hairs on an eyebrow). Absent: it always shows. */
@@ -45,9 +47,14 @@ export type Layer = {
 /** `drawnOn`: for a layer that snaps, the option of the opening's part (the eye shape) it was drawn on; absent: that part's first. */
 export type Option = { id: string; name: string; drawnOn?: string | undefined };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
-export type Part = { id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined; /** False: the player doesn't pick which option, the game always shows the same. Absent: the player picks. */ player?: false | undefined; /** Stays showing while something else is shown alone, as a folder kept showing does. */ keep?: true | undefined; /** The slots shown with it when only it shows, by id (for eye makeup: the eyes). */ with?: string[] | undefined };
+export type Part = {
+  components?: { id: string; name: string }[] | undefined;
+  optionName?: string | undefined;
+  /** Empty layer palette IDs inherit the feature's palette. */
+  palette?: string | undefined;
+  id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined; /** Stays showing while something else is shown alone, as a folder kept showing does. */ keep?: true | undefined; /** The slots shown with it when only it shows, by id (for eye makeup: the eyes). */ with?: string[] | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours: by the palette they are in, or by the layer where every layer has its own. */
-export type Character = { picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined; /** The switches turned off, by layer id. */ off?: string[] | undefined };
+export type Character = { links?: string[][]; picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined; /** The switches turned off, by layer id. */ off?: string[] | undefined };
 export type Saved = Character & { id: string; name: string };
 /** Normalized vertical band (0–1 from top) where the Build neck/shoulder warp ramps from 0 to full. */
 export type BuildBand = { start: number; end: number };
@@ -59,17 +66,15 @@ export const clampBuild = (v: unknown): number => {
 };
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
-/** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
-export const FORMAT = 10;
+/** The number of what a kit stores (docs/kit-format.md). */
+export const FORMAT = 1;
 /** A named way for a layer that keeps its colours to sit on what is under it: tuned once, used by any layer. */
 export type BlendPreset = { id: string; name: string; blend: Blend; /** How solid, 0–1. */ opacity: number };
 /** What a kit starts with: ink that settles into the skin, pale or dark. */
 export const START_BLENDS: readonly BlendPreset[] = [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }];
-/** Whether something is a kit, of another format than this app's. */
-export const otherFormat = (v: unknown): boolean => isObj(v) && Array.isArray(v["parts"]) && v["format"] !== FORMAT;
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
-const CHARACTER_FIELDS = ["picks", "fades", "build", "name", "colours", "off", "id"];
+const CHARACTER_FIELDS = ["links", "picks", "fades", "build", "name", "colours", "off", "id"];
 const DOC_FIELDS = ["buildOrder", "format", "name", "width", "height", "palettes", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 /** `keep`: its slots stay showing while something else is shown alone. */
 export type Folder = { name: string; keep?: true | undefined };
@@ -92,6 +97,7 @@ export type Doc = {
   /** Every layer's id, back to front. */
   stack: string[];
   partId: string;
+  optionId?: string | undefined;
   layerId: string;
   /** The character on the canvas. */
   character: Character;
@@ -142,41 +148,23 @@ export const USUAL_PARTS: readonly UsualPart[] = [
   { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", palette: "hair", back: true, warpsWithBuild: true }, { name: "Front", palette: "hair", warpsWithBuild: true }] },
   { name: "Headwear", one: "headwear", group: "Hair", canBeEmpty: true, layers: [{ name: "Colour", palette: "headwear" }] },
 ];
-/**
- * What a new kit is started from: a face's parts at their simplest, back to front. One layer where that is enough;
- * the eyes are one part with the white, the iris and the pupil as layers, each with its colours.
- */
-export const SIMPLE_PARTS: readonly UsualPart[] = [
-  { name: "Ears", one: "ears", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
-  { name: "Face", one: "face shape", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
-  { name: "Eyes", one: "eyes", group: "Face", layers: [{ name: "White", palette: "whites" }, { name: "Iris", palette: "eyes" }, { name: "Pupil", palette: "pupil" }] },
-  { name: "Nose", one: "nose", group: "Face", layers: [{ name: "Shadow", palette: "shadow" }] },
-  { name: "Mouth", one: "mouth", group: "Face", layers: [{ name: "Lips", palette: "lips" }] },
-  { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", palette: "brows" }] },
-  { name: "Hair", one: "hairstyle", group: "Hair", layers: [{ name: "Back", palette: "hair", back: true }, { name: "Front", palette: "hair" }] },
-];
-/** The simple parts in the order they are offered, and the ones ticked to begin with. */
-export const SIMPLE_ORDER = ["Face", "Hair", "Eyes", "Nose", "Mouth", "Eyebrows", "Ears"] as const;
-export const SIMPLE_START: readonly string[] = ["Face", "Hair", "Eyes", "Nose", "Mouth"];
-/** The usual part one is, by its name. */
-const usualPart = (part: Part) => [...USUAL_PARTS, ...SIMPLE_PARTS].find((u) => u.name.toLowerCase() === part.name.trim().toLowerCase());
 /** What one option of a part is called: "face shape", "tattoo"; a part of your own, its name. */
-export const oneOf = (part: Part): string => usualPart(part)?.one ?? part.name.trim().toLowerCase();
+export const oneOf = (part: Part): string => part.optionName ?? part.name.trim().toLowerCase();
 
 /** A part of your own: its name and the three things asked about it. */
 export type OwnPart = { name: string; palette: string; many: boolean; canBeEmpty: boolean; group?: string };
 
-/** A new part with one empty option, and where its layers go in the stack: a usual one by name (or `as` given), or one of your own. */
-export function newPart(doc: Doc, name: string, own?: OwnPart, as?: UsualPart): Doc {
-  const usual = as ?? (own ? undefined : USUAL_PARTS.find((u) => u.name === name));
-  const layers: readonly UsualLayer[] = usual?.layers ?? [{ name: MATERIAL_LAYER[own?.palette ?? "plain"] ?? "Colour", palette: own?.palette ?? "plain" }];
+/** A new part with one empty option, and where its layers go in the stack: a usual one by name, or one of your own. */
+export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
+  const usual = own ? undefined : USUAL_PARTS.find((u) => u.name === name);
+  const layers: readonly UsualLayer[] = usual?.layers ?? [{ name: own?.palette === "" ? "Layer 1" : MATERIAL_LAYER[own?.palette ?? "plain"] ?? "Colour", palette: own?.palette ?? "plain" }];
   const drawn = layers.map((l) => ({ ...l, id: crypto.randomUUID() }));
   // The cutout its group has already (or the first cutout in the kit for cross-group layers like Blush/Eyelashes), or the one it brings.
   const opening = doc.parts.filter((p) => usual?.group && p.group === usual.group).flatMap((p) => p.layers).find((l) => l.mask)
     ?? doc.parts.flatMap((p) => p.layers).find((l) => l.mask);
   const brings = drawn.find((l) => l.mask);
   const others = !brings ? doc.parts : doc.parts.map((p) => {
-    const was = USUAL_PARTS.find((u) => u.name === p.name);
+    const was = USUAL_PARTS.find((u) => u.one === p.optionName);
     const sameGroup = !!p.group && p.group === usual?.group;
     return was ? {
       ...p,
@@ -188,7 +176,10 @@ export function newPart(doc: Doc, name: string, own?: OwnPart, as?: UsualPart): 
       })),
     } : p;
   });
+  const component = { id: crypto.randomUUID(), name: "Part 1" };
   const part: Part = {
+    components: [component],
+    optionName: usual?.one,
     id: crypto.randomUUID(),
     name,
     canBeEmpty: usual?.canBeEmpty ?? (own?.canBeEmpty || undefined),
@@ -198,6 +189,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart, as?: UsualPart): 
     layers: drawn.map(({ id, name: n, palette, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, clipToHead, keep, blendId }) => ({
       id,
       name: n,
+      partId: component.id,
       palette,
       ...(mask ? { mask } : {}),
       ...(clipped && opening ? { clip: opening.id } : {}),
@@ -211,13 +203,19 @@ export function newPart(doc: Doc, name: string, own?: OwnPart, as?: UsualPart): 
     })),
     options: [{ id: crypto.randomUUID(), name: `${name} 1` }],
   };
+  if (usual && drawn.some((l) => l.back)) {
+    const back = { id: crypto.randomUUID(), name: "Back" };
+    component.name = "Front";
+    part.components?.push(back);
+    part.layers.forEach((l, i) => { if (drawn[i]?.back) l.partId = back.id; });
+  }
   const isBack = (l: (typeof drawn)[number]) => l.back === true;
   const stack = [...drawn.filter(isBack).map((l) => l.id), ...doc.stack, ...drawn.filter((l) => !isBack(l)).map((l) => l.id)];
   // Its first option is worn at once, so there is something to draw on.
   const character = withPicks(doc.character, part, [part.options[0]!.id]);
   // A blend one of its layers sits with comes along, if the kit lost it.
   const blends = [...doc.blends, ...START_BLENDS.filter((b) => layers.some((l) => l.blendId === b.id) && !doc.blends.some((x) => x.id === b.id))];
-  return { ...doc, blends, parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, layerId: part.layers[part.layers.length - 1]!.id };
+  return { ...doc, blends, parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, optionId: part.options[0]!.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
 const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", makeup: "Makeup", own: "Colour", brows: "Brows", beard: "Hair", whites: "White", pupil: "Pupil" };
@@ -251,18 +249,10 @@ export const START: Doc = {
   saved: [],
 };
 
-/** A new kit: a canvas of a size and the simple parts named, stacked back to front, with only the palettes they use. */
-export function newKit(width: number, height: number, names: readonly string[], name = ""): Doc {
-  let doc: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], folders: [], stack: [], character: { picks: {} } };
-  for (const u of SIMPLE_PARTS) if (names.includes(u.name)) doc = newPart(doc, u.name, undefined, u);
-  if (!doc.parts.length) doc = newPart(doc, "Face", undefined, SIMPLE_PARTS.find((u) => u.name === "Face"));
-  // The palettes its layers have, and the ones those follow.
-  const used = new Set(doc.parts.flatMap((p) => p.layers.map((l) => l.palette)));
-  for (let grew = true; grew;) { grew = false; for (const m of doc.palettes) if (used.has(m.id) && m.follows && !used.has(m.follows)) { used.add(m.follows); grew = true; } }
-  const first = doc.parts.find((p) => p.name === "Face") ?? doc.parts[0]!;
-  // Chosen in: what all is drawn on, the face, then the rest.
-  const buildOrder = ["Base", "Face", "Hair"].filter((n) => doc.folders.some((f) => f.name === n));
-  return { ...doc, palettes: doc.palettes.filter((m) => used.has(m.id)), buildOrder, partId: first.id, layerId: first.layers[first.layers.length - 1]!.id };
+/** The first named feature is immediately paintable, even with no palettes. */
+export function blankKit(width: number, height: number, feature: string, name = ""): Doc {
+  const empty: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], palettes: [], folders: [], stack: [], character: { picks: {} } };
+  return newPart(empty, feature, { name: feature, palette: "", many: false, canBeEmpty: false });
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
@@ -296,13 +286,17 @@ export function readDoc(v: unknown): Doc | undefined {
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
-  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(palettes.some((m) => m.id === l.palette) ? l : { ...l, palette: "own" }, blends)) }));
+  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(!l.palette || palettes.some((m) => m.id === l.palette) ? l : { ...l, palette: "" }, blends)) }));
   if (!parts.length) return undefined;
   // A layer only some options have: the ones that are still there. One that no option has is gone, unless it is the last.
   for (const p of parts) {
+    if (p.palette && !palettes.some((m) => m.id === p.palette)) return undefined;
+    if (p.components && (!Array.isArray(p.components) || p.components.some((x) => !x || typeof x.id !== "string" || typeof x.name !== "string"))) return undefined;
+    if (p.layers.some((l) => l.partId && !p.components?.some((x) => x.id === l.partId))) return undefined;
     const ids = new Set(p.options.map((o) => o.id));
     const read = p.layers.map((l) => (Array.isArray(l.only) ? { ...l, only: l.only.filter((id) => ids.has(id)) } : l)).filter((l) => !l.only || l.only.length > 0);
     if (read.length) p.layers = read;
+    if (p.options.some((o) => !layersOf(p, o).length)) return undefined;
   }
   // A cut or snap by an opening that is gone, or that is no opening any more, is cleared.
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));
@@ -325,6 +319,7 @@ export function readDoc(v: unknown): Doc | undefined {
     const build = x.build !== undefined ? clampBuild(x.build) : 0;
     return {
       ...others(x, CHARACTER_FIELDS),
+      links: Array.isArray(x.links) ? x.links.filter(g => Array.isArray(g) && g.length > 1 && g.every(a => typeof a === "string")) : undefined,
       picks: isObj(x.picks) ? x.picks : {},
       fades: isObj(x.fades) ? Object.fromEntries(Object.entries(x.fades).flatMap(([id, n]) => (typeof n === "number" && n >= 0 && n <= 1 ? [[id, n]] : []))) : undefined,
       ...(build ? { build } : {}),
@@ -349,8 +344,9 @@ export function readDoc(v: unknown): Doc | undefined {
     parts,
     folders: readFolders(v["folders"], parts),
     ...(Array.isArray(v["buildOrder"]) ? { buildOrder: (v["buildOrder"] as unknown[]).filter((n): n is string => typeof n === "string") } : {}),
-    stack: [...kept, ...layerIds.filter((id) => !kept.includes(id))],
+    stack: [...new Set(kept), ...layerIds.filter((id) => !kept.includes(id))],
     partId: part.id,
+    optionId: part.options.find((o) => o.id === v["optionId"])?.id,
     layerId: (part.layers.find((l) => l.id === v["layerId"]) ?? part.layers[0]!).id,
     character: character(c),
     ...(cast && people[cast.on] ? { cast: { people, on: cast.on } } : {}),
@@ -372,11 +368,15 @@ export function wornOf(c: Character, part: Part): Option[] {
   const ids = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
   const found = part.options.filter((o) => ids.includes(o.id));
   if (part.many) return found;
-  if (v === null) return [];
+  if (v === null && part.canBeEmpty) return [];
   return [found[0] ?? part.options[0]!];
 }
 /** The option a part shows on a character, if any (worn several at once: the last of them). */
 export const pickOf = (c: Character, part: Part): Option | undefined => wornOf(c, part).at(-1);
+/** The brush stays on its own option when equipment changes in Build. */
+export const drawingOption = (doc: Doc, feature: Part) =>
+  feature.options.find((o) => o.id === doc.optionId) ?? pickOf(doc.character, feature) ?? feature.options[0];
+
 export const withPick = (c: Character, partId: string, optionId: string | null): Character => ({ ...c, picks: { ...c.picks, [partId]: optionId } });
 /** The character wearing exactly this one option of a part. */
 export const wearingOnly = (c: Character, part: Part, optionId: string): Character => withPicks(c, part, [optionId]);
@@ -405,19 +405,62 @@ export const artworkLayers = (doc: Doc, part: Part, option: Option | undefined) 
   layersOf(part, option).sort((a, b) => doc.stack.indexOf(b.id) - doc.stack.indexOf(a.id));
 export function artworkLayer(doc: Doc, part: Part, option: Option | undefined) {
   const available = artworkLayers(doc, part, option);
-  return available.find((l) => l.id === doc.layerId) ?? available.find((l) => !l.mask) ?? available[0];
+  return available.find((l) => l.id === doc.layerId) ?? available.find((l) => !l.mask && !isOff(doc.character ?? { picks: {} }, l)) ?? available[0];
 }
 /**
  * A new layer on a part, in front of its front-most one, coloured like that one. With an option: only that option
  * has it (a coat's buttons).
  */
-export function withNewLayer(doc: Doc, partId: string, id: string, name: string, optionId?: string): Doc {
+export function withNewLayer(doc: Doc, partId: string, id: string, name: string, optionId?: string, newPart = false): Doc {
   const part = doc.parts.find((p) => p.id === partId);
   if (!part) return doc;
-  const front = part.layers.reduce((a, b) => (doc.stack.indexOf(b.id) > doc.stack.indexOf(a.id) ? b : a)), at = doc.stack.indexOf(front.id);
-  const layer: Layer = { id, name, palette: [...part.layers].reverse().find((l) => !l.mask)?.palette ?? front.palette, ...(optionId ? { only: [optionId] } : {}) };
-  return { ...doc, parts: doc.parts.map((p) => (p.id === partId ? { ...p, layers: [...p.layers, layer] } : p)), stack: [...doc.stack.slice(0, at + 1), id, ...doc.stack.slice(at + 1)] };
+  const option = part.options.find((o) => o.id === optionId);
+  const front = artworkLayers(doc, part, option)[0] ?? part.layers[0]!;
+  const anchor = option && part.layers.find((l) => l.id === doc.layerId && hasLayer(l, option)) || front;
+  const at = doc.stack.indexOf(anchor.id);
+  const components = part.components ?? [];
+  let number = 1;
+  while (components.some((x) => x.name === `Part ${number}`)) number++;
+  const component = newPart ? { id: crypto.randomUUID(), name: `Part ${number}` } : undefined;
+  const layer: Layer = { id, name, partId: component?.id ?? anchor.partId, palette: anchor.mask || part.palette ? "" : anchor.palette, ...(optionId ? { only: [optionId] } : {}) };
+  return {
+    ...doc,
+    parts: doc.parts.map((p) => p.id === partId ? { ...p, components: component ? [...components, component] : p.components, layers: [...p.layers, layer] } : p),
+    stack: [...doc.stack.slice(0, at + 1), id, ...doc.stack.slice(at + 1)],
+  };
 }
+
+/** A new option starts with a single independent surface, in the same neighbourhood in the stack. */
+export function withBlankOption(doc: Doc, featureId: string, option: Option): Doc {
+  const feature = doc.parts.find((p) => p.id === featureId);
+  if (!feature) return doc;
+  const component = { id: crypto.randomUUID(), name: "Part 1" };
+  const layer: Layer = { id: crypto.randomUUID(), name: "Layer 1", palette: "", partId: component.id, only: [option.id] };
+  const at = Math.max(...feature.layers.map((l) => doc.stack.indexOf(l.id))) + 1;
+  const previous = feature.options.map((o) => o.id);
+  const layers = feature.layers.map((l) => l.only ? l : { ...l, only: previous });
+  return {
+    ...doc,
+    parts: doc.parts.map((p) => p === feature ? { ...p, components: [...(p.components ?? []), component], options: [...p.options, option], layers: [...layers, layer] } : p),
+    stack: [...doc.stack.slice(0, at), layer.id, ...doc.stack.slice(at)],
+    partId: featureId, optionId: option.id, layerId: layer.id,
+    character: feature.many ? toggled(doc.character, feature, option.id) : withPick(doc.character, featureId, option.id),
+  };
+}
+
+export function artworkParts(doc: Doc, feature: Part, option: Option) {
+  const groups = new Map<string | undefined, Layer[]>();
+  for (const layer of artworkLayers(doc, feature, option)) {
+    const layers = groups.get(layer.partId) ?? [];
+    layers.push(layer);
+    groups.set(layer.partId, layers);
+  }
+  return [...groups].map(([id, layers]) => ({ id, name: feature.components?.find((x) => x.id === id)?.name, layers }));
+}
+
+export const canDeleteLayer = (feature: Part, layer: Layer) =>
+  feature.options.every((o) => !hasLayer(layer, o) || layersOf(feature, o).some((l) => l !== layer));
+
 /** An option taken out of a part, with the layers only it had. */
 export function withoutOption(doc: Doc, partId: string, optionId: string): Doc {
   const part = doc.parts.find((p) => p.id === partId);
@@ -426,8 +469,9 @@ export function withoutOption(doc: Doc, partId: string, optionId: string): Doc {
   const layers = part.layers.filter((l) => !gone.has(l.id)).map((l) => (l.only?.includes(optionId) ? { ...l, only: l.only.filter((id) => id !== optionId) } : l));
   return {
     ...doc,
-    parts: doc.parts.map((p) => (p.id === partId ? { ...p, options: p.options.filter((o) => o.id !== optionId), layers } : p)),
+    parts: doc.parts.map((p) => (p.id === partId ? { ...p, options: p.options.filter((o) => o.id !== optionId), layers, components: p.components?.filter((x) => layers.some((l) => l.partId === x.id)) } : p)),
     stack: doc.stack.filter((id) => !gone.has(id)),
+    optionId: doc.optionId === optionId ? undefined : doc.optionId,
     layerId: gone.has(doc.layerId) ? layers[layers.length - 1]!.id : doc.layerId,
   };
 }
@@ -442,9 +486,9 @@ export const withSwitch = (c: Character, layerId: string, on: boolean): Characte
 /** How many ways a part can be worn: its options, and nothing where it can be left off; any of them together where several can be worn. */
 export const choicesOf = (p: Part): number => (p.many ? 2 ** p.options.length : p.options.length + (p.canBeEmpty ? 1 : 0));
 /** Whether the player picks a part's option: it is theirs to pick, and there is more than one way. */
-export const playerPicks = (p: Part): boolean => p.player !== false && choicesOf(p) > 1;
+export const playerPicks = (p: Part): boolean => choicesOf(p) > 1;
 /** The colour choices the player has: not what follows another palette, nor a palette that is not theirs to pick, nor one colour alone. */
-export const playerAxes = (doc: Doc): string[] => axesOf(doc).filter((a) => !canLock(doc, a) && paletteFor(doc, a)?.player !== false && listFor(doc, a).colours.length > 1);
+export const playerAxes = (doc: Doc): string[] => axesOf(doc).filter((a) => !canLock(doc, a) && listFor(doc, a).colours.length > 1);
 /** How many different characters a player can make: every option, colour and switch that is theirs, multiplied. */
 export function charactersOf(doc: Doc): number {
   const options = doc.parts.filter(playerPicks).reduce((n, p) => n * choicesOf(p), 1);
@@ -659,17 +703,20 @@ export function randomCharacter(doc: Doc): Character {
     return [p.id, isLip ? 0 : isMakeup ? (Math.random() < 0.35 ? Math.round(25 + Math.random() * 20) / 100 : 0) : Math.round(30 + Math.random() * 70) / 100];
   }));
   const build = hasBuildWarp(doc) ? Math.floor(Math.random() * 29) - 10 : 0;
-  return { colours, picks, fades, ...(build ? { build } : {}) };
+  const links = doc.character.links;
+  for (const group of links ?? []) {
+    const first = group.find(a => colours[a]);
+    if (first) for (const a of group) if (paletteFor(doc, a) === paletteFor(doc, first)) colours[a] = colours[first]!;
+  }
+  return { links, colours, picks, fades, ...(build ? { build } : {}) };
 }
 
 /** A kit as one file: everything about it and every grey picture, to keep, move to another device or share. */
 export type KitFile = { kit: typeof FORMAT; doc: Doc; pictures: Record<string, string> };
-/** `"other"`: it is a kit, of another format than this app's. */
-export function readKitFile(text: string): KitFile | "other" | undefined {
+export function readKitFile(text: string): KitFile | undefined {
   try {
     const v: unknown = JSON.parse(text);
     if (!isObj(v) || !isObj(v["pictures"])) return undefined;
-    if (otherFormat(v["doc"])) return "other";
     const doc = readDoc(v["doc"]);
     return doc ? { kit: FORMAT, doc, pictures: v["pictures"] as Record<string, string> } : undefined;
   } catch {

@@ -8,7 +8,18 @@
  */
 import { isBlend, type Blend } from "./blend";
 
-export type Tone = { id: string; name: string; colour: string };
+export type ColourRamp = { shades: Shade[]; base: string };
+export type Tone = { id: string; name: string; colour: string; ramp?: ColourRamp | undefined };
+
+export function seedRamp(template: ColourRamp): ColourRamp {
+  return { base: template.base, shades: template.shades.map((s) => ({ ...s })) };
+}
+
+/** A colour owns its stops. The palette template seeds new colours only. */
+export function rampMaterial(material: Material, id?: string): Material {
+  const ramp = material.colours?.find((c) => c.id === id)?.ramp;
+  return ramp ? { ...material, ...ramp } : material;
+}
 /**
  * The source colour changed, in OKLab. Lightness becomes `light` times what it was, then `white` of the way to
  * white. Its colourfulness follows the lightness, at most `limit` times up, times `chroma`; its hue turns by
@@ -46,8 +57,6 @@ export type Palette = {
   each?: true | undefined;
   /** Most characters have its first colour (the white of an eye): Random picks another only now and then. */
   usual?: true | undefined;
-  /** False: the player doesn't pick its colour, the game always shows the same. Absent: the player picks. */
-  player?: false | undefined;
   /** Dark to light. Colours between two shades are mixed; before the first and after the last, the colour stays. */
   shades: Shade[];
   /** The id of the shade that is the picked colour itself: the grey painting starts on. */
@@ -61,8 +70,6 @@ export type Palette = {
 };
 /** The older word, still used all over: a palette's shades were a material. */
 export type Material = Palette;
-/** Whether it is shown in a colour that is chosen. */
-export const takesColour = (m: Palette): boolean => !!m.colours?.length || !!m.follows;
 export const isFixed = (s: Shade): s is Shade & { fixed: string } => "fixed" in s;
 /** The grey the picked colour itself sits on. */
 export const baseAt = (m: Palette): number => (m.shades.find((s) => s.id === m.base) ?? m.shades[0]!).at;
@@ -228,7 +235,7 @@ const HAIR = {
   opacity: 1,
 };
 /** The palettes every kit starts with. A shade's grey is what that grey means in a drawing, so it is given once and stays. */
-export const DEFAULT_MATERIALS: readonly Material[] = [
+const templates: readonly Material[] = [
   {
     id: "skin", colours: START.skin, base: "base", opacity: 1,
     shades: shades(["occlusion", 0, shift(0.2, 0.9, -28)], ["line", 0.32, shift(0.35, 1.1, -22)], ["core", 0.55, shift(0.58, 1.2, -14)], ["shadow", 0.7, shift(0.79, 1.18, -8)], ["halftone", 0.79, shift(0.9, 1.1, -4)], ["base", 0.86, PICKED], ["highlight", 0.94, shift(1.06, 0.9, 8, 0.16)]),
@@ -253,12 +260,12 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
   },
   {
     // The white of the eye: mostly light greys, which stay near the picked colour, so a black or amber one is shaded too.
-    id: "whites", colours: START.eyeball, usual: true, player: false, base: "base", opacity: 1,
+    id: "whites", colours: START.eyeball, usual: true, base: "base", opacity: 1,
     shades: shades(["occlusion", 0, shift(0.3, 1.1, -6)], ["core", 0.4, shift(0.62, 1.2, -6)], ["halftone", 0.72, shift(0.84, 1.15, -4)], ["base", 0.9, PICKED], ["highlight", 1, shift(1.04, 0.9, 0, 0.12)]),
   },
   {
     // The pupil: near black as it is, with room above for a glow.
-    id: "pupil", colours: START.pupil, usual: true, player: false, base: "base", opacity: 1,
+    id: "pupil", colours: START.pupil, usual: true, base: "base", opacity: 1,
     shades: shades(["occlusion", 0, shift(0.4, 0.9, -8)], ["base", 0.3, PICKED], ["light", 0.65, shift(1.2, 1.1, 4, 0.12, 1.5)], ["highlight", 1, shift(1.3, 0.8, 8, 0.4)]),
   },
   { id: "own", colours: START.clothes, each: true, ...HAIR },
@@ -307,6 +314,9 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
  * What a layer that keeps its pictures' own colours is shown as, in place of a material: no colour is looked up, only
  * these say how solid it is and how it is mixed with what is under it. Never among a kit's materials.
  */
+export const DEFAULT_MATERIALS: readonly Material[] = templates.map((m) =>
+  m.colours ? { ...m, colours: m.colours.map((c) => ({ ...c, ramp: seedRamp(m) })) } : m,
+);
 export const KEPT: Material = { id: "keep", base: "base", opacity: 1, shades: shades(["black", 0, fixed("#000000")], ["base", 0.2], ["white", 1, fixed("#ffffff")]) };
 export const keptAs = (blend: Blend = "normal", opacity = 1): Material => (blend === "normal" && opacity === 1 ? KEPT : { ...KEPT, blend, opacity });
 export const blendOf = (m: Material): Blend => m.blend ?? "normal";
@@ -333,9 +343,9 @@ export function readTune(v: unknown): Material["tune"] {
   return all || colours.length ? { ...(all ? { all } : {}), ...(colours.length ? { colours: Object.fromEntries(colours) } : {}) } : undefined;
 }
 /** A saved palette's colours, or what it follows: colours that can't be read are left out, and the same id twice is once. */
-function rows(m: Partial<Palette>): Pick<Palette, "colours" | "follows" | "each" | "usual" | "player"> {
+function rows(m: Partial<Palette>): Pick<Palette, "colours" | "follows" | "each" | "usual"> {
   const colours = (Array.isArray(m.colours) ? m.colours : []).filter((c, i, all) => !!c && typeof c.id === "string" && !!c.id && typeof c.colour === "string" && HEX.test(c.colour) && all.findIndex((x) => x?.id === c.id) === i).map((c) => ({ id: c.id, name: String(c.name ?? ""), colour: c.colour }));
-  return { ...(colours.length ? { colours } : typeof m.follows === "string" && m.follows && m.follows !== m.id ? { follows: m.follows } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}), ...(m.player === false ? { player: false } : {}) };
+  return { ...(colours.length ? { colours } : typeof m.follows === "string" && m.follows && m.follows !== m.id ? { follows: m.follows } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}) };
 }
 /** Saved palettes, made whole: what can't be read is left out, and every default that is missing is put back. */
 export function readMaterials(v: unknown): Material[] {
@@ -351,12 +361,19 @@ export function readMaterials(v: unknown): Material[] {
     const base = shades.find((s) => s.id === m.base)?.id ?? shades[Math.floor(shades.length / 2)]!.id;
     // What was tuned on a shade that is gone means nothing.
     const kept = (c: Changes | undefined) => Object.fromEntries(Object.entries(c ?? {}).filter(([id]) => shades.some((s) => s.id === id)));
-    const was = readTune(m.tune), tune = was && readTune({ all: kept(was.all), colours: Object.fromEntries(Object.entries(was.colours ?? {}).map(([id, c]) => [id, kept(c)])) });
+    const was = readTune(m.tune), tune = was && readTune({ all: kept(was.all), colours: Object.fromEntries(Object.entries(was.colours ?? {}).map(([id, c]) => [id, c])) });
+    const choices = rows(m);
+    if (choices.colours) {
+      choices.colours = choices.colours.map((c) => {
+        const raw = m.colours?.find((x) => x?.id === c.id)?.ramp;
+        const validated = raw && readMaterials([{ id: c.id, shades: raw.shades, base: raw.base }])[0];
+        return { ...c, ramp: seedRamp(validated ?? { shades, base }) };
+      });
+    }
     const more = Object.fromEntries(Object.entries(m).filter(([k]) => !FIELDS.includes(k)));
-    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), ...rows(m), shades, base, opacity: num(m.opacity, 0, 1, 1), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), ...(tune ? { tune } : {}) }];
+    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), ...choices, shades, base, opacity: num(m.opacity, 0, 1, 1), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), ...(tune ? { tune } : {}) }];
   });
-  const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
-  return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];
+  return read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
 }
 
 /** Grey shown as it is kept: the "ramp" of the plain grey view. */
@@ -366,12 +383,13 @@ export const GREY = build([[0, [0, 0, 0]], [1, [255, 255, 255]]]);
 const cache = new WeakMap<Material, Map<string, Uint8Array>>();
 /** The ramp a material is shown through, in a colour (nothing: it takes none). `id`: its colour's, for what is tuned on that one only. Never change a material in place: a changed one is a new object. */
 export function rampOf(material: Material, colour = "", id?: string): Uint8Array {
-  const its = id !== undefined && material.tune?.colours?.[id] ? id : undefined;
+  const its = id !== undefined && (material.tune?.colours?.[id] || material.colours?.some((c) => c.id === id && c.ramp)) ? id : undefined;
   const key = its === undefined ? colour : `${colour} ${its}`;
   let known = cache.get(material);
   if (!known) cache.set(material, (known = new Map()));
   let r = known.get(key);
   if (!r) {
+    material = rampMaterial(material, id);
     const base = colour ? hexRgb(colour) : ([0, 0, 0] as Rgb);
     if (known.size >= 300) known.clear();
     // Every shade is a stop of its own: its colour, moved along the strip by Value, then muted or warmed.
@@ -391,12 +409,6 @@ export function rampCss(ramp: Uint8Array, grey: number): string {
   const i = Math.min(255, Math.max(0, Math.round(grey))) * 4;
   return `rgb(${ramp[i]},${ramp[i + 1]},${ramp[i + 2]})`;
 }
-
-/** One colour of a ramp, as "#rrggbb". */
-export const rampHex = (ramp: Uint8Array, grey: number): string => {
-  const i = Math.min(255, Math.max(0, Math.round(grey))) * 4;
-  return `#${[ramp[i]!, ramp[i + 1]!, ramp[i + 2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-};
 
 /** The whole ramp as a CSS gradient, left = shadow. `--end`, where it is set: how far in from the sides black and white are. */
 export function rampGradient(ramp: Uint8Array): string {

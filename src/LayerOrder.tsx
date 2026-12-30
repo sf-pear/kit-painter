@@ -1,14 +1,14 @@
-import { CloseButton } from "./CloseButton";
+
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Doc } from "./kit";
 import { COPY } from "./copy";
-import { GripIcon } from "./icons";
+import { EyeIcon, EyeOffIcon, GripIcon } from "./icons";
 
-/**
- * What is in front of what: every layer of every category in one list, front on top, dragged by its handle.
- * A window of its own, because the order is about the whole character (a top over the body, hair's back behind it).
- */
-export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: Dispatch<SetStateAction<Doc>>; /** The category being worked on: its layers stand out. */ partId: string; close: () => void }) {
+export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
+  doc: Doc; setDoc: Dispatch<SetStateAction<Doc>>;
+  small: (key:string) => (el:HTMLCanvasElement|null) => void;
+  hidden:Set<string>; toggle:(id:string)=>void;
+}) {
   /** Puts a layer at a place in the list as shown (front on top). */
   const isOpening = (d: Doc, id: string) => d.parts.some((p) => p.layers.some((l) => l.id === id && l.mask));
   /** What is shown at all: an opening only cuts, so where it is says nothing. */
@@ -35,15 +35,16 @@ export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: D
     return { part: p, layer: p.layers.find((l) => l.id === id)! };
   };
   return (
-    <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <div className="window" role="dialog" aria-label={COPY.layerOrder}>
-        <div className="heading"><span>{COPY.layerOrder}</span><CloseButton onClick={close} /></div>
+    <div className="kitorder">
         <div className="status">{COPY.front}</div>
         <div className="order" ref={order}>
           {shownIds.map((id, shown) => {
-            const n = named(id), name = `${n.part.name}${n.part.layers.filter((l) => !l.mask).length > 1 ? ` · ${n.layer.name}` : ""}`;
+            const n = named(id);
+            const component = n.part.components?.find((x) => x.id === n.layer.partId);
+            const options = n.layer.only && n.part.options.filter((o) => n.layer.only?.includes(o.id)).map((o) => o.name).join(", ");
+            const name = [...new Set([n.part.name, options, (n.part.components?.length ?? 0) > 1 && component?.name, n.part.layers.length > 1 && n.layer.name].filter(Boolean))].join(" · ");
             return (
-              <div className={`orderrow${n.part.id === partId ? " mine" : ""}${dragging === id ? " dragging" : ""}`} key={id}>
+              <div className={`orderrow${!hidden.has(id) ? " mine" : ""}${dragging === id ? " dragging" : ""}`} key={id}>
                 <button
                   className="grip"
                   aria-label={COPY.dragLayer(name)}
@@ -58,13 +59,14 @@ export function LayerOrder({ doc, setDoc, partId, close }: { doc: Doc; setDoc: D
                     if (e.key === "ArrowDown") { e.preventDefault(); place(id, shown + 1); }
                   }}
                 ><GripIcon /></button>
+                <button className="bare" aria-label={"Show "+name} aria-pressed={!hidden.has(id)} onClick={() => toggle(id)}>{hidden.has(id) ? <EyeOffIcon/> : <EyeIcon/>}</button>
+                <canvas className="mini" width={80} height={80} ref={small("layer:"+id)} />
                 <span>{name}</span>
               </div>
             );
           })}
         </div>
         <div className="status">{COPY.back2}</div>
-      </div>
     </div>
   );
 }

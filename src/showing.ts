@@ -10,11 +10,23 @@ export type Showing = {
   /** Only these slots show, with the folders kept showing; absent: the whole character. `by`: the slot's id, or the folder, it was asked for on. */
   alone?: { by: string; ids: ReadonlySet<string> } | undefined;
 };
+export type Preview = "character" | "focus" | "base" | "isolate";
+
+/** Temporary canvas filters. The eyes keep their state even when a preview excludes an item. */
+export function previewOf(doc: Doc, showing: Showing, preview: Preview): Showing {
+  if (preview === "character" || preview === "focus") return showing;
+  const hidden = new Set(showing.hidden);
+  for (const p of doc.parts) {
+    if (p.id !== doc.partId && (preview === "isolate" || !keepsShowing(doc, p))) hidden.add(p.id);
+  }
+  return { hidden };
+}
+
 export const WHOLE_CHARACTER: Showing = { hidden: new Set() };
 /** A folder, told apart from a slot's id. */
 export const folderKey = (name: string) => `folder:${name}`;
 /** The slots kept showing that are hidden: they stay so while going from slot to slot, until they are shown or the whole character is. */
-const keptHidden = (doc: Doc, s?: Showing): ReadonlySet<string> => new Set(doc.parts.filter((p) => keepsShowing(doc, p) && s?.hidden.has(p.id)).map((p) => p.id));
+const keptHidden = (_doc: Doc, s?: Showing): ReadonlySet<string> => s?.hidden ?? new Set();
 /** The slots a slot is shown with, of those the kit still has. */
 const withOf = (doc: Doc | undefined, id: string): string[] => (doc?.parts.find((p) => p.id === id)?.with ?? []).filter((x) => doc!.parts.some((p) => p.id === x));
 /** Only a slot shows, with the slots it is shown with. `doc` and `was`, what shows now: what is kept showing but hidden there stays hidden. */
@@ -28,7 +40,7 @@ const drawnOf = (doc: Doc) => (doc.parts.find((p) => p.id === doc.partId) ?? doc
 export function unseenOf(doc: Doc, s: Showing): ReadonlySet<string> {
   const drawn = drawnOf(doc), out = new Set<string>();
   for (const p of doc.parts) {
-    const off = s.alone && !keepsShowing(doc, p) ? !s.alone.ids.has(p.id) : s.hidden.has(p.id);
+    const off = s.hidden.has(p.id) || !!(s.alone && !keepsShowing(doc, p) && !s.alone.ids.has(p.id));
     if (off && p.id !== drawn.id) out.add(p.id);
     for (const l of p.layers) if (s.hidden.has(l.id) && !(p.id === drawn.id && l.id === doc.layerId)) out.add(l.id);
   }
@@ -59,12 +71,10 @@ export function withLayerEye(s: Showing, id: string): Showing {
 /** Show only a slot, or a folder; asked for again, everything is back. */
 export function showOnly(doc: Doc, s: Showing, what: Part | string): Showing {
   const by = typeof what === "string" ? folderKey(what) : what.id;
-  if (s.alone?.by === by) return WHOLE_CHARACTER;
+  if (s.alone?.by === by) return { hidden: s.hidden };
   const ids = typeof what === "string" ? doc.parts.filter((p) => folderOf(p) === what).map((p) => p.id) : [what.id];
   return { hidden: keptHidden(doc, s), alone: { by, ids: new Set(ids) } };
 }
-/** Another slot to draw on: what shows alone stays when the slot is among it (but not what only came along with another slot). Otherwise only that slot shows. */
-export const drawingOn = (doc: Doc, s: Showing, id: string): Showing => (s.alone?.ids.has(id) && !withOf(doc, s.alone.by).length ? s : justThis(id, doc, s));
 /** The slot to draw on when only a folder is to show: the one already drawn if it is in there, or the front one worn. */
 export function drawnIn(doc: Doc, folder: string): Part | undefined {
   const its = doc.parts.filter((p) => folderOf(p) === folder).reverse();

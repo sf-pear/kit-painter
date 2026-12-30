@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_MATERIALS, SLIDERS, blendOf, isFixed, rampHex, rampOf, takesColour, type Material, type Shade } from "./paint/ramp";
 import { changeOf, isTuned, untuned, withChange, type Slider, type Who } from "./paint/tuning";
 import type { ColourActions } from "./ColourLists";
-import { canFollow, coloursFor, coloursFrom, listFor, rowsOf, withColour, withColoursFrom, withEach, withoutPalette, type Colour } from "./lists";
-import { materialOf, wearingOnly, wornOf, type Character, type Doc } from "./kit";
+import { SKIN, canFollow, coloursFor, coloursFrom, listFor, lockedTo, rowsOf, withColour, withColoursFrom, withEach, withoutPalette, type Colour } from "./lists";
+import { materialOf, oneOf, wearingOnly, wornOf, type Character, type Doc, type Part } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
 import { DiceIcon, RedoIcon, UndoIcon } from "./icons";
@@ -14,14 +14,50 @@ import { COPY, materialAbout, materialName, shadeName } from "./copy";
 export type Shown = { key: string; character: Character; grey?: true };
 /** How many of the colours the picture for All shows. */
 const FEW = 4;
-/** The window's characters: one in each colour the material is had in, and one in grey. */
-export function lineupOf(doc: Doc, as: Character, materialId: string): Shown[] {
+/** What the window's pictures are seen on: every option of what the palette colours, every skin tone, or whole characters. */
+export type SeeOn = "options" | "skin" | "whole";
+/** How many pictures a colour by itself is seen in, at most. */
+const MOST = 12;
+/** The slots a palette colours, the ones coloured after it too (a beard after the hair). */
+const slotsOf = (doc: Doc, m: Material): Part[] => doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && (l.palette === m.id || lockedTo(doc, l.palette)?.id === m.id)));
+/** The slot whose options the palette is seen on: its own one with the most options. */
+export const seenSlot = (doc: Doc, m: Material): Part | undefined => {
+  const its = doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && l.palette === m.id));
+  return [...its].sort((a, b) => b.options.length - a.options.length)[0];
+};
+/** What a colour by itself is seen on, each by name: the options of its slot, or the skin tones. */
+export function seenOn(doc: Doc, m: Material, on: SeeOn): { id: string; name: string }[] {
+  if (on === "options") return (seenSlot(doc, m)?.options ?? []).slice(0, MOST).map((o) => ({ id: o.id, name: o.name }));
+  if (on === "skin" && m.id !== SKIN) return listFor(doc, SKIN).colours.slice(0, MOST).map((c) => ({ id: c.id, name: c.name }));
+  return [];
+}
+/**
+ * The window's characters: one in each colour the palette is had in, the colour picked by itself on every option
+ * or skin tone (`on`), and one in grey. Unless whole characters are asked for, they have only what the palette
+ * colours and what every character has: no clothes, marks or makeup to look past.
+ */
+export function lineupOf(doc: Doc, as: Character, materialId: string, on: SeeOn = "whole", who?: string): Shown[] {
   const m = doc.palettes.find((x) => x.id === materialId) ?? doc.palettes[0]!;
   const its = doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && l.palette === m.id));
   // Nothing of it is on: the first thing there is goes on, or there would be nothing to see.
-  const one = its.some((p) => wornOf(as, p).length) ? as : its[0] ? wearingOnly(as, its[0], its[0].options[0]!.id) : as;
-  const shown = coloursFor(doc, m).map(({ colour, axes }): Shown => ({ key: colour.id, character: axes.reduce((c, axis) => withColour(c, axis, colour.id), one) }));
-  return [...(shown.length ? shown : [{ key: "one", character: one }]), { key: "grey", character: one, grey: true }];
+  const worn = its.some((p) => wornOf(as, p).length) ? as : its[0] ? wearingOnly(as, its[0], its[0].options[0]!.id) : as;
+  const keeps = new Set(slotsOf(doc, m).map((p) => p.id));
+  // What can be left off, or is worn several at once, is an extra; the rest every character has.
+  const plain = (c: Character): Character => ({ ...c, picks: { ...c.picks, ...Object.fromEntries(doc.parts.filter((p) => !keeps.has(p.id) && (p.canBeEmpty || p.many)).map((p) => [p.id, p.many ? [] : null])) } });
+  const one = on === "whole" ? worn : plain(worn);
+  const slot = seenSlot(doc, m), each = seenOn(doc, m, on);
+  /** A character on one of what the colours are seen on. */
+  const seenAs = (c: Character, i: number): Character => {
+    const it = each.length ? each[i % each.length]! : undefined;
+    return !it ? c : on === "skin" ? withColour(c, SKIN, it.id) : slot ? wearingOnly(c, slot, it.id) : c;
+  };
+  const colours = coloursFor(doc, m);
+  const inColour = ({ colour, axes }: (typeof colours)[number], c = one) => axes.reduce((x, axis) => withColour(x, axis, colour.id), c);
+  const shown = colours.map((x, i): Shown => ({ key: x.colour.id, character: seenAs(inColour(x), i) }));
+  const alone = colours.find((x) => x.colour.id === who) ?? (colours.length ? undefined : null);
+  // One colour by itself, or a palette with one look: on each of them.
+  const spread = alone === undefined ? [] : each.map((_, i): Shown => ({ key: `on:${i}`, character: seenAs(alone ? inColour(alone) : one, i) }));
+  return [...(shown.length ? shown : [{ key: "one", character: one }]), ...spread, { key: "grey", character: one, grey: true }];
 }
 
 const percent = (v: number) => COPY.percent(Math.round(v * 100));
@@ -32,12 +68,18 @@ const settled = (v: number) => (Math.abs(v) < 4 ? 0 : v / 100);
  * How each palette turns grey into colour. What is picked is what changes: a shade, for every colour or
  * for one, with three sliders. It edits the kit's own data, so what is seen here is what is kept, painted and exported.
  */
-export function Materials({ doc, change, colourActs, undo, redo, id, choose, ask, small, ratio, reroll, zoomed, setZoomed, close }: {
+export function Materials({ doc, change, colourActs, see, setSee, only, setOnly, undo, redo, id, choose, ask, small, ratio, reroll, zoomed, setZoomed, close }: {
   doc: Doc;
   /** Changes with the same key are undone together. */
   change: (change: (d: Doc) => Doc, key?: string) => void;
   /** A colour itself is changed, and another added, as everywhere else. */
   colourActs: Pick<ColourActions, "add" | "edit">;
+  /** What the pictures are seen on. */
+  see: SeeOn;
+  setSee: (on: SeeOn) => void;
+  /** The colour that changes by itself, by id; absent: all of them. */
+  only: string | undefined;
+  setOnly: (id: string | undefined) => void;
   /** Absent: the last thing done wasn't done here. */
   undo: (() => void) | undefined;
   redo: (() => void) | undefined;
@@ -62,7 +104,6 @@ export function Materials({ doc, change, colourActs, undo, redo, id, choose, ask
 
   // ----- what is picked: a shade, and who changes -----
   const [picked, setPicked] = useState("core");
-  const [only, setOnly] = useState<string>();
   const colours = coloursFor(doc, m).map((c) => c.colour);
   /** The choice these colours are of: where another is added, and the list they are changed in. */
   const axis = coloursFor(doc, m)[0]?.axes[0];
@@ -146,7 +187,15 @@ export function Materials({ doc, change, colourActs, undo, redo, id, choose, ask
           </select>
           <button className="small" onClick={() => void newMaterial()}>{COPY.newMaterial}</button>
           <span className="gap" />
-          <button className="small withicon" onClick={reroll}><DiceIcon /><span>{COPY.random}</span></button>
+          <label className="check">
+            <span>{COPY.seeOn}</span>
+            <select value={see} onChange={(e) => setSee(e.target.value as SeeOn)}>
+              {seenSlot(doc, m) && <option value="options">{COPY.everyOne(oneOf(seenSlot(doc, m)!))}</option>}
+              {m.id !== SKIN && <option value="skin">{COPY.everySkin}</option>}
+              <option value="whole">{COPY.wholeCharacters}</option>
+            </select>
+          </label>
+          {see === "whole" && <button className="small withicon" onClick={reroll}><DiceIcon /><span>{COPY.random}</span></button>}
           <button className="small" aria-pressed={!zoomed} onClick={() => setZoomed(false)}>{COPY.wholeCharacter}</button>
           <button className="small" aria-pressed={zoomed} disabled={!used} onClick={() => setZoomed(true)}>{COPY.closeUp}</button>
         </div>
@@ -190,6 +239,11 @@ export function Materials({ doc, change, colourActs, undo, redo, id, choose, ask
           {!colours.length && <div className="only">{picture("one", 240)}<span>{COPY.inColour}</span></div>}
           <div className="only">{picture("grey", 240)}<span>{COPY.inGrey}</span></div>
         </div>
+        {(one || !colours.length) && seenOn(doc, m, see).length > 1 && (
+          <div className="who seenon" role="group" aria-label={COPY.seeOn}>
+            {seenOn(doc, m, see).map((x, i) => <div className="only" key={x.id}>{picture(`on:${i}`, 240)}<span>{x.name}</span></div>)}
+          </div>
+        )}
 
         <div className="tunetitle">
           <span aria-live="polite">{title}</span>

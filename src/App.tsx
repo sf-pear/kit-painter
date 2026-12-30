@@ -50,7 +50,7 @@ import { menuRows, type MenuOn } from "./menus";
 import { WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, lockedTo, newColourName, steppedBack, withColour, withColours, withCopy, withLayerPalette, withLock, withOwnPalette, withPicked, withoutColour, type ColourList } from "./lists";
 import { download } from "./download";
-import { Materials, lineupOf } from "./Materials";
+import { Materials, lineupOf, type SeeOn } from "./Materials";
 import { keepPencilDragging } from "./pencil";
 import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LockIcon, UnlockIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
@@ -148,6 +148,9 @@ export function App() {
   const [tuning, setTuning] = useState<string>();
   const [tuneAs, setTuneAs] = useState<Character>(doc.character);
   const [tuneClose, setTuneClose] = useState(false);
+  /** What the Palettes window's pictures are seen on, and the colour changed by itself there. */
+  const [tuneOn, setTuneOn] = useState<SeeOn>("options");
+  const [tuneOnly, setTuneOnly] = useState<string>();
   const openMaterials = (id: string) => { setSettings(false); setTuneAs(doc.character); setTuneClose(false); setTuning(id); };
   const [ordering, setOrdering] = useState(false);
   const [askWindow, ask] = useAsk();
@@ -234,8 +237,8 @@ export function App() {
   /** What shows on the canvas while drawing: at first only the slot being drawn, on the base. */
   const [showing, setShowing] = useState<Showing>(WHOLE_CHARACTER);
   const unseen = useMemo(() => unseenOf(doc, showing), [doc, showing]);
-  const now = useRef({ ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests, closeView: WHOLE });
-  now.current = { ...now.current, ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, comparing, guests };
+  const now = useRef({ ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, tuneOn, tuneOnly, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, tuneOn, tuneOnly, comparing, guests };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const character = doc.character;
@@ -377,7 +380,7 @@ export function App() {
       // The Materials window's characters.
       if (now.current.tuning) {
         const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => x.palette === now.current.tuning && !x.keep)) : undefined;
-        for (const one of lineupOf(d, now.current.tuneAs, now.current.tuning)) {
+        for (const one of lineupOf(d, now.current.tuneAs, now.current.tuning, now.current.tuneOn, now.current.tuneOnly)) {
           const cards = [smalls.current.get(`tune:${one.key}`), smalls.current.get(`tune:few:${one.key}`)].filter((x) => x !== undefined);
           if (!cards.length) continue;
           const seen = stackOf(d, one.character, skinOf(d, one.character)).map((x) => (one.grey ? { ...x, ramp: greyRamp(d, x.id) } : x));
@@ -412,7 +415,7 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tuneAs, tuneClose, panelOpen, slotOpen, foldedGroups, sideTab]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tuneAs, tuneClose, tuneOn, tuneOnly, panelOpen, slotOpen, foldedGroups, sideTab]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -1940,7 +1943,7 @@ export function App() {
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
-          doc={doc} change={(to, key) => changeColours(to, key, COPY.ramp)} colourActs={colourActions} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
+          doc={doc} change={(to, key) => changeColours(to, key, COPY.ramp)} colourActs={colourActions} see={tuneOn} setSee={setTuneOn} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
           undo={lastDone?.label === COPY.ramp ? undo : undefined} redo={nextUndone?.label === COPY.ramp ? redo : undefined}
           reroll={() => setTuneAs(randomCharacter(doc))} zoomed={tuneClose} setZoomed={setTuneClose} close={() => setTuning(undefined)}
         />

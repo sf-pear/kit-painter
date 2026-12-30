@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_MATERIALS, PLACES, SLIDERS, isFixed, placesOf, rampCss, rampGradient, rampHex, rampOf, takesColour, type Material, type Shift, type Step } from "./paint/ramp";
 import { addStep, changeOf, isTuned, movePlace, moveStep, nameStep, removeStep, untuned, withChange, type Slider, type Who } from "./paint/tuning";
-import { canFollow, coloursFor, coloursFrom, rowsOf, withColour, withColoursFrom, withEach, type Colour } from "./lists";
+import { canFollow, coloursFor, coloursFrom, rowsOf, withColour, withColoursFrom, withEach, withoutPalette, type Colour } from "./lists";
 import { materialOf, wearingOnly, wornOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
@@ -105,7 +105,7 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
     const back = (doc.palettes.find((x) => x.id === start?.id) ?? doc.palettes.find((x) => x.id !== m.id))?.id;
     if (!back) return;
     pickMaterial(back);
-    change((d) => ({ ...d, palettes: d.palettes.filter((x) => x.id !== m.id).map((x) => { if (x.follows !== m.id) return x; const { follows: _gone, ...rest } = x; return rest; }), parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.palette === m.id ? { ...l, palette: back } : l)) })) }));
+    change((d) => withoutPalette(d, m.id, back));
   };
   const reset = () => { if (start) edit((x) => ({ ...start, id: x.id, name: x.name, from: x.from })); };
 

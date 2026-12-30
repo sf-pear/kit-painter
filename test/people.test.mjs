@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
 
-let server, kit, people, doc;
+let server, kit, people, lists, doc;
 before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   kit = await server.ssrLoadModule("/src/kit.ts");
   people = await server.ssrLoadModule("/src/people.ts");
+  lists = await server.ssrLoadModule("/src/lists.ts");
   doc = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8")).doc;
 });
 after(() => server.close());
@@ -69,4 +70,28 @@ test("someone from the comparison takes the place of a person who isn't pinned",
   assert.equal(next.character.name, "Guest");
   assert.equal(next.cast.on, 2);
   assert.deepEqual(people.castOf(next).people[0].character, d.character);
+});
+test("a palette's settings changed: the test characters go on showing the colours they did", () => {
+  const d = withCast(), layers = d.parts.flatMap((p) => p.layers).filter((l) => !l.mask && !l.keep);
+  /** Every test character's colour on every layer, as it shows. */
+  const shown = (x) => x.cast.people.map((p) => layers.map((l) => { const a = lists.axisOf(x, l); return a ? lists.colourOf(x, p.character, a).colour.toLowerCase() : ""; }));
+  const was = shown(d);
+  // One colour for the whole character, off and on again.
+  const each = lists.withEach(d, "hair", true);
+  assert.deepEqual(shown(each), was);
+  assert.deepEqual(shown(lists.withEach(each, "hair", false)), was);
+  // Follows another, let go: the brows keep the hair colour each person had.
+  const own = lists.withColoursFrom(d, "brows", "own");
+  assert.deepEqual(shown(own), was);
+  for (const p of own.cast.people) assert.ok(p.character.colours.brows, "a choice of its own now");
+  // And following again, a kept person stays kept.
+  const kept = lists.withColoursFrom(people.withKept(own, 1), "brows", "hair");
+  assert.deepEqual(shown(kept), was);
+  assert.equal(kept.cast.people[1].kept, true);
+  // Undone, the test characters step back too.
+  assert.deepEqual(lists.steppedBack(own, own, d).cast, d.cast);
+  // A colour taken away: who wore it wears the one given.
+  const [first, second] = d.palettes.find((m) => m.id === "hair").colours;
+  const gone = lists.withoutColour(d, "hair", first.id, second.id);
+  for (const p of gone.cast.people) assert.notEqual(p.character.colours.hair, first.id);
 });

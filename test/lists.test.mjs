@@ -144,3 +144,21 @@ test("one colour for the whole character, or one a layer: nobody changes colour"
   assert.equal(lists.withEach(whole, "fabric", true).character.colours.coat, "clothes-123456");
   assert.equal(lists.withEach(doc, "fabric", true), doc);
 });
+test("a palette deleted: its layers go back, everyone keeps their colour, and what followed it keeps its own", () => {
+  const doc = made(), coat = doc.parts.flatMap((p) => p.layers).find((l) => l.id === "coat");
+  const shown = (d, c, id) => { const l = d.parts.flatMap((p) => p.layers).find((x) => x.id === id), a = lists.axisOf(d, l); return a ? lists.colourOf(d, c, a).colour.toLowerCase() : ""; };
+  // A palette of its own for the coat, worn in its third colour, then deleted: the coat is back in Fabric, in that colour.
+  const own = lists.withOwnPalette(doc, coat, "mine", "Mine"), third = own.palettes.find((m) => m.id === "mine").colours[2];
+  const worn = { ...own, character: lists.withColour(own.character, "coat", third.id) };
+  const back = lists.withoutPalette(worn, "mine", "fabric");
+  assert.equal(back.palettes.some((m) => m.id === "mine"), false);
+  assert.equal(back.parts.flatMap((p) => p.layers).find((l) => l.id === "coat").palette, "fabric");
+  assert.equal(shown(back, back.character, "coat"), third.colour.toLowerCase());
+  assert.equal(shown(back, back.saved[0], "coat"), shown(worn, worn.saved[0], "coat"));
+  // Hair deleted while the brows follow it: they keep the hair colours as their own, and show what they did.
+  const was = shown(doc, doc.character, "brows"), less = lists.withoutPalette(doc, "hair", "skin");
+  assert.equal(shown(less, less.character, "brows"), was);
+  assert.equal(less.palettes.find((m) => m.id === "brows").follows, undefined);
+  assert.equal(less.character.colours.hair, undefined);
+  assert.equal(lists.withoutPalette(doc, "hair", "hair"), doc);
+});

@@ -114,7 +114,13 @@ export const editColour = (doc: Doc, listId: string, id: string, patch: Partial<
 /** A colour's copy, right after it, tuned as it is. */
 export const withCopy = (doc: Doc, listId: string, id: string, copy: { id: string; name: string }): Doc =>
   withPalettes(withColours(doc, listId, (all) => all.flatMap((c) => (c.id === id ? [c, { ...c, ...copy }] : [c]))), (m) => tunedAs(m, id, copy.id));
-const everyCharacter = (doc: Doc, change: (c: Character) => Character): Doc => ({ ...doc, character: change(doc.character), saved: doc.saved.map((s) => ({ ...change(s), id: s.id, name: s.name })) });
+/** Everyone the kit keeps: the one on the canvas, the presets and the test characters. */
+const everyCharacter = (doc: Doc, change: (c: Character) => Character): Doc => ({
+  ...doc,
+  character: change(doc.character),
+  saved: doc.saved.map((s) => ({ ...change(s), id: s.id, name: s.name })),
+  ...(doc.cast ? { cast: { ...doc.cast, people: doc.cast.people.map((p) => ({ ...p, character: change(p.character) })) } } : {}),
+});
 /** Every choice made from a palette's colours, whether or not a layer shows it now. */
 const choicesFrom = (doc: Doc, listId: string) => [...new Set([...doc.palettes.filter((m) => !m.each).map((m) => m.id), ...axesOf(doc)])].filter((a) => listFor(doc, a).id === listId);
 /** How many characters show a colour: the presets, and the one on the canvas unless it is one of them. */
@@ -148,6 +154,21 @@ export function withOwnPalette(doc: Doc, layer: Layer, id: string, name: string)
   const own: Palette = { ...rest, id, name, from: m.from ?? m.id, ...(colours.length ? { colours, each: true as const } : {}) };
   return withLayerPalette({ ...doc, palettes: [...doc.palettes, own] }, layer, id);
 }
+
+/**
+ * The kit without a palette. Its layers go to `back`, each character keeping its colour where that palette has it too;
+ * what followed it gets its colours as its own, so nothing else looks different.
+ */
+export function withoutPalette(doc: Doc, id: string, back: string): Doc {
+  if (id === back || !doc.palettes.some((m) => m.id === id) || !doc.palettes.some((m) => m.id === back)) return doc;
+  const freed = doc.palettes.filter((m) => m.follows === id).reduce((d, m) => withColoursFrom(d, m.id, "own"), doc);
+  const moved = itsLayersOf(freed, id).reduce((d, l) => withLayerPalette(d, l, back), freed);
+  const gone = itsLayersOf(doc, id).map((l) => l.id);
+  // A choice made for the palette itself is nobody's now; one made for a layer stays only where the layer still has its own.
+  const stale = [id, ...gone.filter((a) => !moved.parts.some((p) => p.layers.some((l) => l.id === a && axisOf(moved, l) === a)))];
+  return everyCharacter({ ...moved, palettes: moved.palettes.filter((m) => m.id !== id) }, (c) => without(c, stale));
+}
+const itsLayersOf = (doc: Doc, id: string) => doc.parts.flatMap((p) => p.layers).filter((l) => l.palette === id);
 
 /** Things by id, stepped back: the ones the change touched are as they were, the others stay. */
 function backTo<T extends { id: string }>(now: readonly T[], after: readonly T[], before: readonly T[]): T[] {
@@ -184,6 +205,7 @@ export function steppedBack(now: Doc, after: Doc, before: Doc): Doc {
     })),
     character: back(now.character, after.character, before.character),
     saved: now.saved.map((s) => ({ ...back(s, after.saved.find((x) => x.id === s.id), before.saved.find((x) => x.id === s.id)), id: s.id, name: s.name })),
+    ...(now.cast ? { cast: { ...now.cast, people: now.cast.people.map((p, i) => ({ ...p, character: back(p.character, after.cast?.people[i]?.character, before.cast?.people[i]?.character) })) } } : {}),
   };
 }
 
@@ -237,8 +259,11 @@ export function withEach(doc: Doc, id: string, each: boolean): Doc {
   const next: Doc = { ...doc, palettes: doc.palettes.map((x) => (x.id === id ? to : x)) };
   const from = itsAxes(doc, m), axes = itsAxes(next, to);
   if (!rowsOf(doc, m) || !from.length) return next;
+  // What follows this palette has nothing to go with once every layer has its own: it keeps the colour it shows.
+  const led = doc.palettes.filter((x) => x.id !== id && !x.each && rowsOf(doc, x)?.id === rowsOf(doc, m)?.id).map((x) => x.id);
   return everyCharacter(next, (c) => {
     const had = colourOf(doc, c, from[0]!).id, free = without(c, [...from, ...axes]);
-    return axes.reduce((x, a) => (colourOf(next, x, a).id === had ? x : withColour(x, a, had)), free);
+    const own = axes.reduce((x, a) => (colourOf(next, x, a).id === had ? x : withColour(x, a, had)), free);
+    return led.reduce((x, a) => { const was = colourOf(doc, c, a).id; return colourOf(next, x, a).id === was ? x : withColour(x, a, was); }, own);
   });
 }

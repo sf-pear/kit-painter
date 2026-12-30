@@ -187,3 +187,26 @@ test("the coloured pictures have the app's colours, tuned for all and for one", 
   }
   assert.ok(seen > 40);
 });
+test("the exports follow a palette's two settings as the app does", () => {
+  const base = sample();
+  const kits = {
+    "hair, a colour for each layer": lists.withEach(base, "hair", true),
+    "brows with colours of their own": lists.withColoursFrom(base, "brows", "own"),
+    "lipstick following hair": lists.withColoursFrom(base, "lipstick", "hair"),
+    "whites with one look": lists.withColoursFrom(base, "whites", "none"),
+    "makeup, one colour for the whole character": lists.withEach(base, "makeup", false),
+  };
+  const greys = () => { const data = new Uint8ClampedArray(256 * 4); for (let g = 0; g < 256; g++) data.set([g, g, g, 255], g * 4); return { data, width: 256, height: 1 }; };
+  const painting = { w: 256, h: 1, has: () => true, layer: () => ({ bounds: () => ({ x: 0, y: 0, w: 256, h: 1 }), snapshot: greys }) };
+  for (const [what, doc] of Object.entries(kits)) {
+    assert.notEqual(doc, base, what);
+    const { ramps, rampFile } = godot.rampsFor(doc), { pictures } = images.planPngs(doc, painting);
+    for (const layer of drawn(doc)) {
+      const m = kit.materialOf(doc, layer), all = inEach(doc, layer);
+      for (const { colour, character } of all) assert.deepEqual(ramps.get(rampFile(m, colour)), lists.layerRamp(doc, character, layer), `${what}: Godot, ${m.id} ${colour?.name}`);
+      // As many coloured pictures of a layer as it has colours in the app, by the same ids.
+      const made = [...pictures.values()].filter((j) => j.layer.id === layer.id).map((j) => j.shade?.id);
+      assert.deepEqual([...new Set(made)].sort(), [...new Set(all.map((x) => x.colour?.id))].sort(), `${what}: pictures of ${layer.id}`);
+    }
+  }
+});

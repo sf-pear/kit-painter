@@ -34,6 +34,7 @@ import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { KitPanel } from "./KitPanel";
+import { ColourBar } from "./ColourDot";
 import { COPY, materialName } from "./copy";
 import { RampStrip, marksOf } from "./RampStrip";
 import { readSampleKit } from "./sample";
@@ -1551,7 +1552,7 @@ export function App() {
           </div>
           {keeps ? <div className="group">
             <div className="heading"><span>{COPY.inkColour}</span><span className="status plain">{ink}</span></div>
-            <label className="inkpick"><input type="color" aria-label={COPY.inkColour} value={ink} onChange={(e) => { setInk(e.target.value); setTool((t) => ({ ...t, use: "paint" })); }} /><span style={{ background: ink }} /></label>
+            <ColourBar label={COPY.inkColour} value={ink} onChange={(hex) => { setInk(hex); setTool((t) => ({ ...t, use: toPaint(t.use) })); }} />
             <p className="about">{COPY.keptAbout}</p>
             <LayerBlend doc={doc} layer={layer} change={setDoc} />
           </div> : <div className="group">

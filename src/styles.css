@@ -159,10 +159,20 @@ input[aria-invalid="true"] { border-color: #c45555; }
 .tonecard .dot { position: absolute; top: 10px; right: 10px; }
 .dot.own { border-style: dashed; }
 .veil.clear { background: none; display: block; padding: 0; }
-.colourpanel { position: fixed; width: 280px; box-shadow: 0 8px 30px #000a; }
-.colourslider { -webkit-appearance: none; appearance: none; height: 14px; border-radius: 7px; border: 1px solid #0008; }
-.colourslider::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 2px solid #222; }
-.colourslider::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid #222; }
+.colourpanel { position: fixed; width: 300px; max-width: calc(100vw - 16px); box-shadow: 0 8px 30px #000a; }
+.colourfield { position: relative; height: 200px; border-radius: 8px; cursor: crosshair; touch-action: none; }
+.huebar { position: relative; height: 28px; margin: 8px 0; border-radius: 14px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: ew-resize; touch-action: none; }
+/* The bar is 28 high to look at and 44 to press. */
+.huebar::before { content: ""; position: absolute; inset: -8px 0; }
+.colourfield > i, .huebar > i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0009, 0 1px 4px #0008; pointer-events: none; }
+.huebar > i { top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.colourfield:focus-visible, .huebar:focus-visible { outline: 2px solid #8fa3d9; outline-offset: 2px; }
+.colourwas { display: flex; align-items: stretch; height: 44px; }
+.colourwas > button, .colourwas > span { flex: none; width: 44px; padding: 0; border: 1px solid #4a4a54; }
+.colourwas > button { border-right: 0; border-radius: 8px 0 0 8px; }
+.colourwas > span { border-radius: 0 8px 8px 0; }
+.colourwas > input { flex: 1; min-width: 0; margin-left: 8px; font-family: ui-monospace, monospace; }
+.colourbar { display: block; width: 100%; height: 44px; padding: 0; border: 1px solid #4a4a54; border-radius: 8px; }
 .stage { position: relative; }
 .hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 12px; border-radius: 8px; background: #000c; color: #fff; font-size: 13px; pointer-events: none; white-space: nowrap; }
 /* The tools as one row of small squares. */
@@ -656,7 +666,3 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .kitdots, .kitfollows { flex-basis: 100%; }
 .kitchecks { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .kitpart .check { font-size: 12px; color: #c9c7cf; }
-.inkpick { position: relative; display: block; height: 36px; border: 1px solid #4a4a54; border-radius: 8px; overflow: hidden; cursor: pointer; }
-.inkpick > span { position: absolute; inset: 0; pointer-events: none; }
-.inkpick > input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.inkpick:has(input:focus-visible) { outline: 2px solid #8fa3d9; outline-offset: 1px; }

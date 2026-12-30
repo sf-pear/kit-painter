@@ -101,6 +101,8 @@ export const COPY = {
   blendShared: "Shared by every layer that uses it.",
   keptAbout: "Keeps its colours: painted in the colour picked here, not in shades. Dodge, burn and liquify don't work here.",
   inkColour: "Colour",
+  colourField: "Richer to the right, lighter to the top",
+  colourBefore: "The colour before: tap to go back to it",
   nameLayerOn: (option: string) => `Name the new layer of ${option}`,
   newLayerOn: (option: string) => `New layer, only on ${option}`,
   onlyOn: (options: string) => `Only on ${options}`,

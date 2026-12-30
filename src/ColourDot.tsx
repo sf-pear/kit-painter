@@ -1,27 +1,26 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { COPY } from "./copy";
 
-// Hue 0–360, saturation and lightness 0–100, to and from "#rrggbb".
-function toHsl(hex: string): [number, number, number] {
+// Hue 0–360, saturation and value 0–1, to and from "#rrggbb".
+function toHsv(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
-  if (!d) return [0, 0, l * 100];
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h * 60, s * 100, l * 100];
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  const h = !d ? 0 : max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, max ? d / max : 0, max];
 }
-function toHex(h: number, s0: number, l0: number): string {
-  const s = s0 / 100, l = l0 / 100, a = s * Math.min(l, 1 - l);
+function toHex(h: number, s: number, v: number): string {
   const part = (n: number) => {
-    const k = (n + h / 30) % 12;
-    return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))).toString(16).padStart(2, "0");
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))).toString(16).padStart(2, "0");
   };
-  return `#${part(0)}${part(8)}${part(4)}`;
+  return `#${part(5)}${part(3)}${part(1)}`;
 }
+const within = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
- * A colour's picker: hue, saturation and value sliders and the colour's code. The app's own panel, placed by what
- * opened it (`by`) so it is always whole inside the window (the browser's colour dialog was cut off at the window's edge).
+ * A colour's picker: one field to tap or drag in (richer to the right, lighter to the top), the hue as a bar under
+ * it, and the colour's code. For a finger and a Pencil as much as a mouse. The app's own panel, placed by what opened
+ * it (`by`) so it is always whole inside the window.
  */
 export function ColourPanel({ value, onChange, label, by, close, before, after }: {
   value: string;
@@ -29,50 +28,75 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
   label: string;
   by: DOMRect;
   close: () => void;
-  /** More about the colour, over and under the sliders. */
+  /** More about the colour, over and under the field. */
   before?: ReactNode;
   after?: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ left: 0, top: 0 });
-  // The sliders keep their own numbers: a grey has no hue to read back, so the hue slider would jump otherwise.
-  const [hsl, setHsl] = useState<[number, number, number]>(() => toHsl(value));
+  // The field keeps its own numbers: a grey has no hue to read back, so the hue would jump otherwise.
+  const [hsv, setHsv] = useState<[number, number, number]>(() => toHsv(value));
   const [text, setText] = useState(value);
+  /** The colour it was opened on, to compare with and to go back to. */
+  const [was] = useState(value);
   useLayoutEffect(() => {
     if (!panel.current) return;
     const p = panel.current.getBoundingClientRect(), below = by.bottom + 6;
     const left = Math.max(8, Math.min(window.innerWidth - p.width - 8, by.right - p.width));
-    setAt({ left, top: below + p.height + 8 > window.innerHeight ? Math.max(8, by.top - p.height - 6) : below });
+    setAt({ left, top: below + p.height + 8 > window.innerHeight ? Math.max(8, Math.min(by.top - p.height - 6, window.innerHeight - p.height - 8)) : below });
   }, [by]);
-  const set = (next: [number, number, number]) => { setHsl(next); const hex = toHex(...next); setText(hex); onChange(hex); };
-  const [h, s, l] = hsl;
-  const slider = (name: string, v: number, max: number, background: string, to: (v: number) => [number, number, number]) => (
-    <label className="row">
-      <span>{name}</span>
-      <input type="range" className="colourslider" style={{ background }} min={0} max={max} value={Math.round(v)} onChange={(e) => set(to(Number(e.target.value)))} />
-      <span className="num">{Math.round(v)}</span>
-    </label>
-  );
+  const set = (next: [number, number, number]) => { setHsv(next); const hex = toHex(...next); setText(hex); onChange(hex); };
+  const [h, s, v] = hsv;
+  /** A tap or a drag inside something, as how far across and down it is, 0 to 1. */
+  const dragged = (to: (x: number, y: number) => void) => ({
+    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const r = e.currentTarget.getBoundingClientRect();
+      to(within((e.clientX - r.left) / r.width), within((e.clientY - r.top) / r.height));
+    },
+    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
+      if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+      const r = e.currentTarget.getBoundingClientRect();
+      to(within((e.clientX - r.left) / r.width), within((e.clientY - r.top) / r.height));
+    },
+  });
+  /** Arrow keys, for the field and the bar. */
+  const keys = (e: KeyboardEvent<HTMLDivElement>, hue: boolean) => {
+    const dx = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0, dy = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    set(hue ? [Math.min(360, Math.max(0, h + (dx || dy) * 3)), s, v] : [h, within(s + dx * 0.02), within(v + dy * 0.02)]);
+  };
   return (
     <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={panel} className="window colourpanel" role="dialog" aria-label={label} style={at}>
         <div className="heading"><span>{label}</span><button type="button" className="small" onClick={close}>{COPY.done}</button></div>
         {before}
-        {slider(COPY.hue, h, 360, "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)", (v) => [v, s, l])}
-        {slider(COPY.saturation, s, 100, `linear-gradient(to right, ${toHex(h, 0, l)}, ${toHex(h, 100, l)})`, (v) => [h, v, l])}
-        {slider(COPY.value, l, 100, `linear-gradient(to right, #000, ${toHex(h, s, 50)}, #fff)`, (v) => [h, s, v])}
-        <label className="row two">
-          <span>{COPY.code}</span>
+        <div
+          className="colourfield" role="slider" tabIndex={0} aria-label={COPY.colourField} aria-valuetext={text}
+          style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${toHex(h, 1, 1)})` }}
+          {...dragged((x, y) => set([h, x, 1 - y]))} onKeyDown={(e) => keys(e, false)}
+        >
+          <i style={{ left: `${s * 100}%`, top: `${(1 - v) * 100}%`, background: toHex(h, s, v) }} />
+        </div>
+        <div
+          className="huebar" role="slider" tabIndex={0} aria-label={COPY.hue} aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(h)}
+          {...dragged((x) => set([x * 360, s, v]))} onKeyDown={(e) => keys(e, true)}
+        >
+          <i style={{ left: `${(h / 360) * 100}%`, background: toHex(h, 1, 1) }} />
+        </div>
+        <div className="colourwas">
+          <button type="button" style={{ background: was }} title={COPY.colourBefore} aria-label={COPY.colourBefore} onClick={() => { setHsv(toHsv(was)); setText(was); onChange(was); }} />
+          <span style={{ background: toHex(h, s, v) }} />
           <input
-            type="text"
-            value={text}
+            type="text" aria-label={COPY.code} value={text} spellCheck={false}
             onChange={(e) => {
               setText(e.target.value);
               const hex = e.target.value.trim().replace(/^#?/, "#").toLowerCase();
-              if (/^#[0-9a-f]{6}$/.test(hex)) { setHsl(toHsl(hex)); onChange(hex); }
+              if (/^#[0-9a-f]{6}$/.test(hex)) { setHsv(toHsv(hex)); onChange(hex); }
             }}
           />
-        </label>
+        </div>
         {after}
       </div>
     </div>
@@ -85,6 +109,17 @@ export function ColourDot({ value, onChange, label }: { value: string; onChange:
   return (
     <>
       <button type="button" className="dot" style={{ background: value }} aria-label={label} title={label} onClick={(e) => setBy(e.currentTarget.getBoundingClientRect())} />
+      {by && <ColourPanel value={value} onChange={onChange} label={label} by={by} close={() => setBy(undefined)} />}
+    </>
+  );
+}
+
+/** A colour as a wide bar that opens its picker: the colour painted with. */
+export function ColourBar({ value, onChange, label }: { value: string; onChange: (hex: string) => void; label: string }) {
+  const [by, setBy] = useState<DOMRect>();
+  return (
+    <>
+      <button type="button" className="colourbar" style={{ background: value }} aria-label={label} title={label} onClick={(e) => setBy(e.currentTarget.getBoundingClientRect())} />
       {by && <ColourPanel value={value} onChange={onChange} label={label} by={by} close={() => setBy(undefined)} />}
     </>
   );

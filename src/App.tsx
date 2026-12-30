@@ -3,7 +3,7 @@ import { BrushPicker } from "./BrushPicker";
 import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, blendOf, hexRgb, isKept, placesOf, rampCss } from "./paint/ramp";
+import { GREY, baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
@@ -33,7 +33,7 @@ import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { COPY, materialName } from "./copy";
-import { RampStrip, swatchesOf } from "./RampStrip";
+import { RampStrip, marksOf } from "./RampStrip";
 import { readSampleKit } from "./sample";
 import { exportForGodot } from "./export";
 import { LayerBlend } from "./LayerBlend";
@@ -70,9 +70,9 @@ const MAX_ZOOM = 16;
 /** Quick-Mask tint ramp (soft purple) shown over the character while editing a Cutout mask. */
 const MASK_TINT = Uint8Array.from({ length: 256 * 4 }, (_, i) => [148, 118, 224, 255][i & 3]!);
 /** The grey a layer is started with: where its material shows the picked colour itself. */
-const baseShade = (doc: Doc, l: Layer) => Math.round(materialOf(doc, l).base * 255);
+const baseShade = (doc: Doc, l: Layer) => Math.round(baseAt(materialOf(doc, l)) * 255);
 /** The grey the brush starts with on a layer. Lines along the eye (eyelashes, liner) start on the darkest: the material's own colour can be as pale as the face. */
-const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(Math.min(...placesOf(materialOf(doc, l)).map((p) => p.at)) * 255) : baseShade(doc, l));
+const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(materialOf(doc, l).shades[0]!.at * 255) : baseShade(doc, l));
 /** What a drag on the canvas does. */
 type Use = Brush["kind"] | "lasso" | "move" | "dropper";
 /** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
@@ -259,7 +259,7 @@ export function App() {
   const ramp = GREY;
   const greys = useMemo(() => (levelsOpen && target && painting.has(target) ? greysOf(painting.layer(target).snapshot()) : levelsOpen ? new Float64Array(256) : undefined), [levelsOpen, target, painting, edits, ready]);
   /** The places marked on what is being drawn. The one the brush is on, by name. */
-  const marks = swatchesOf(material);
+  const marks = marksOf(material);
   const strength = tool[strengthOf(tool.use)];
   const shadeless = tool.use === "erase" || strengthOf(tool.use) !== "strength";
   const shadeOn = shadeless ? undefined : marks.find((x) => Math.abs(tool.shade - Math.round(x.at * 255)) < 2);
@@ -1900,7 +1900,7 @@ export function App() {
       {mode === "draw" && levelsOpen && !keeps && target && greys && (
         <Beside button={levelsButton} label={COPY.levels}>
           <div className="heading"><span>{COPY.levels}</span><button className="small" onClick={() => setLevelsOpen(false)}>{COPY.done}</button></div>
-          <LevelsPanel levels={levels} greys={greys} base={material.base} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
+          <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
         </Beside>
       )}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}

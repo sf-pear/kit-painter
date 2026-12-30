@@ -21,56 +21,62 @@ const sample = () => kit.readKitFile(readFileSync(new URL("../public/kits/sample
 const tune = (doc, id, ...change) => ({ ...doc, palettes: doc.palettes.map((m) => (m.id === id ? tuning.withChange(m, ...change) : m)) });
 const again = (doc) => kit.readDoc(JSON.parse(JSON.stringify(doc)));
 
-test("untouched, every material looks as it did before there was tuning", () => {
-  // Taken from the ramps of the version before it, byte for byte.
+test("untouched, every palette looks as it did when its shades became a list", () => {
+  // Taken once, when the halftones between two points became shades of their own: at most 4 of 255 from the ramps before.
   const h = createHash("sha256");
-  // Makeup had one colour then; it has shades since. The palettes made from another came later.
-  for (const m of ramp.DEFAULT_MATERIALS.filter((x) => x.id !== "makeup" && !x.from)) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
-  assert.equal(h.digest("hex"), "472eda13202ce6ac64c33b477c6352a132b5bd9b9c00ca4685fc5f0183de79ba");
+  for (const m of ramp.DEFAULT_MATERIALS) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
+  assert.equal(h.digest("hex"), "1dae4234b00ad7cd5b014c3e474fef1be25711ac471ec7ca6ba5273f095cacb1");
 });
-test("makeup has shades, and its own colour is just the one picked", () => {
+test("a palette is 2 to 9 shades, dark to light, each with an id; Base is one of them and is the picked colour", () => {
+  for (const m of ramp.DEFAULT_MATERIALS) {
+    assert.ok(m.shades.length >= ramp.MIN_SHADES && m.shades.length <= ramp.MAX_SHADES, m.id);
+    assert.ok(m.shades.every((s, i) => s.at >= 0 && s.at <= 1 && (!i || s.at > m.shades[i - 1].at)), `${m.id} in order`);
+    assert.equal(new Set(m.shades.map((s) => s.id)).size, m.shades.length, `${m.id} ids`);
+    assert.ok(m.shades.some((s) => s.id === m.base), `${m.id} base`);
+    assert.ok(!("steps" in m) && !("places" in m) && !("multiply" in m), m.id);
+  }
+  assert.deepEqual(material("skin").shades.map((s) => s.id), ["occlusion", "line", "core", "shadow", "halftone", "base", "highlight"]);
+  assert.deepEqual(material("ink").shades.map((s) => [s.id, s.at]), [["black", 0], ["base", 0.2], ["white", 1]]);
+  assert.equal(ramp.blendOf(material("ink")), "multiply");
+  assert.equal(ramp.baseAt(material("skin")), 0.86);
+  for (const id of ["skin", "hair", "eyes", "fabric", "makeup"]) assert.deepEqual(at(of(material(id), "#a65152"), ramp.baseAt(material(id))), [0xa6, 0x51, 0x52], id);
   const m = material("makeup"), r = of(m, "#a65152");
-  assert.deepEqual(ramp.placesOf(m).map((p) => p.place), [...ramp.PLACES]);
-  assert.deepEqual(at(r, m.base), [0xa6, 0x51, 0x52]);
-  assert.ok(sum(at(r, 0.28)) < sum(at(r, m.base)) - 60 && sum(at(r, 0.84)) > sum(at(r, m.base)) + 40);
+  assert.ok(sum(at(r, 0.28)) < sum(at(r, 0.6)) - 60 && sum(at(r, 0.84)) > sum(at(r, 0.6)) + 40);
 });
-test("places are in order, five on skin, and the base is where the picked colour is", () => {
-  assert.deepEqual(ramp.placesOf(material("skin")).map((p) => p.place), [...ramp.PLACES]);
-  for (const m of ramp.DEFAULT_MATERIALS) { const places = ramp.placesOf(m); assert.deepEqual(places.map((p) => p.place), ramp.PLACES.filter((p) => places.some((x) => x.place === p)), m.id); }
-  assert.deepEqual(ramp.placesOf(material("ink")).map((p) => p.place), ["base"]);
-});
-test("a change is strongest at its place, fades to the next ones, and leaves the rest alone", () => {
+test("a change is on its shade: it fades to the shades beside it, and they stay as they were", () => {
   const skin = material("skin"), was = of(skin), is = of(tuning.withChange(skin, undefined, "core", "value", 1));
   const more = (v) => sum(at(is, v)) - sum(at(was, v));
-  assert.ok(more(0.55) > 60 && more(0.7) > 5 && more(0.7) < more(0.55) && more(0.32) > 5, "Line and the point between move with it");
-  for (const v of [0, 0.79, 0.86, 0.94, 1]) assert.ok(Math.abs(more(v)) <= 3, `${v}`);
+  assert.ok(more(0.55) > 60 && more(0.62) > 5 && more(0.62) < more(0.55) && more(0.45) > 5);
+  for (const s of skin.shades) if (s.id !== "core") assert.ok(Math.abs(more(s.at)) <= 1, s.id);
+  assert.equal(tuning.withChange(skin, undefined, "nowhere", "value", 1), skin, "no such shade");
 });
-test("Base changes only what is round it, and the ends go on past the last places", () => {
+test("past the last shade the colour stays, tuned or not", () => {
   const skin = material("skin"), was = of(skin);
-  const base = of(tuning.withChange(skin, undefined, "base", "value", -1));
-  assert.ok(sum(at(base, 0.86)) < sum(at(was, 0.86)) - 60);
-  assert.deepEqual(at(base, 0.55), at(was, 0.55));
+  assert.deepEqual(at(was, 0.94), at(was, 1));
   const high = of(tuning.withChange(skin, undefined, "highlight", "temperature", -1));
   assert.deepEqual(at(high, 0.94), at(high, 1));
   assert.notDeepEqual(at(high, 1), at(was, 1));
 });
-test("each slider does what it says, on every material and place", () => {
-  for (const m of ramp.DEFAULT_MATERIALS) for (const { place, at: v } of ramp.placesOf(m)) {
-    // White, black and greys have nowhere to go some ways: a middle colour, and not the darkest place.
-    if (place === "occlusion" || m.id === "ink") continue;
-    const go = (slider, to) => at(of(tuning.withChange(m, undefined, place, slider, to)), v), spread = (c) => Math.max(...c) - Math.min(...c), warm = (c) => c[0] - c[2];
-    assert.ok(sum(go("value", -1)) < sum(go("value", 0)), `${m.id} ${place} value`);
-    assert.ok(sum(go("value", 1)) >= sum(go("value", 0)), `${m.id} ${place} value up`);
-    assert.ok(spread(go("saturation", -1)) <= 2, `${m.id} ${place} grey`);
-    assert.ok(warm(go("temperature", 1)) > warm(go("temperature", -1)), `${m.id} ${place} temperature`);
+test("each slider does what it says, on every palette and shade", () => {
+  for (const m of ramp.DEFAULT_MATERIALS) for (const { id, at: v } of m.shades) {
+    // White, black and greys have nowhere to go some ways: a middle colour, and not the ends.
+    if (v === 0 || v === 1 || m.id === "ink") continue;
+    const go = (slider, to) => at(of(tuning.withChange(m, undefined, id, slider, to)), v), spread = (c) => Math.max(...c) - Math.min(...c), warm = (c) => c[0] - c[2];
+    assert.ok(sum(go("value", -1)) < sum(go("value", 0)), `${m.id} ${id} value`);
+    assert.ok(sum(go("value", 1)) >= sum(go("value", 0)), `${m.id} ${id} value up`);
+    assert.ok(spread(go("saturation", -1)) <= 2, `${m.id} ${id} grey`);
+    assert.ok(warm(go("temperature", 1)) > warm(go("temperature", -1)), `${m.id} ${id} temperature`);
   }
 });
 test("a warm shadow on dark skin is warm, not red", () => {
   const [r, g, b] = at(of(tuning.withChange(material("skin"), undefined, "core", "temperature", 1), "#45271b"), 0.55);
   assert.ok(g > r * 0.3 && g > b, `${r} ${g} ${b}`);
 });
-test("the white catchlight in an iris is nobody's to tune", () => {
-  assert.deepEqual(at(of(tuning.withChange(material("eyes"), undefined, "highlight", "value", -1)), 1), [255, 255, 255]);
+test("a shade with a fixed colour is tuned like any other", () => {
+  const eyes = material("eyes");
+  assert.deepEqual(at(of(eyes), 1), [255, 255, 255]);
+  assert.deepEqual(at(of(tuning.withChange(eyes, undefined, "highlight", "value", -1)), 1), [255, 255, 255], "its neighbour's change is not its own");
+  assert.ok(sum(at(of(tuning.withChange(eyes, undefined, "catchlight", "value", -1)), 1)) < 3 * 250);
 });
 test("one colour is tuned on top of all of them, and a later change to all still reaches it", () => {
   let m = tuning.withChange(material("skin"), "deep", "core", "value", 0.5);
@@ -93,12 +99,24 @@ test("clearing a tuned colour makes it the same as the others; taking it all bac
   assert.deepEqual(tuning.untuned(cleared, undefined), skin);
   assert.deepEqual(tuning.withChange(tuning.withChange(skin, undefined, "core", "value", 0.4), undefined, "core", "value", 0), skin);
 });
-test("tuning is kept in the kit, and nonsense in it isn't", () => {
+test("palettes are kept in the kit as they are, and nonsense in them isn't", () => {
   const doc = tune(tune(sample(), "skin", undefined, "core", "value", 0.25), "skin", "deep", "base", "temperature", -1);
   const skin = (d) => d.palettes.find((m) => m.id === "skin");
   assert.deepEqual(skin(again(doc)), skin(doc));
+  assert.deepEqual(again(sample()).palettes, JSON.parse(JSON.stringify(ramp.DEFAULT_MATERIALS)), "the sample kit has the palettes a kit starts with");
   const odd = again({ ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { ...m, tune: { all: { core: { value: 9, saturation: "x" }, nowhere: { value: 1 }, base: {} }, colours: { deep: 3 } } } : m)) });
   assert.deepEqual(skin(odd).tune, { all: { core: { value: 1, saturation: 0, temperature: 0 } } });
+  // Shades without an id or a grey are left out, the same id counts once, a base that is no shade is put right, and nine is the most.
+  const own = (shades, base = "b") => again({ ...doc, palettes: [...doc.palettes, { id: "mine", name: "Mine", opacity: 1, base, shades }] }).palettes.find((m) => m.id === "mine");
+  const read = own([{ id: "b", at: 0.5, fixed: "#102030" }, { id: "a", at: 0, fixed: "#000000" }, { at: 0.2, fixed: "#111111" }, { id: "a", at: 0.9, fixed: "#ffffff" }, { id: "c", at: 1, fixed: "nope" }], "gone");
+  assert.deepEqual(read.shades.map((s) => s.id), ["a", "b", "c"]);
+  assert.ok(read.shades.some((s) => s.id === read.base));
+  assert.equal(read.shades[2].light, 1, "a colour that can't be read: the picked colour as it is");
+  assert.equal(own([{ id: "a", at: 0, fixed: "#000000" }]), undefined, "one shade is no palette");
+  assert.equal(own(Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, at: i / 11, fixed: "#808080" })), "s0").shades.length, 9);
+  // A palette as kits kept it before format 10 is not read: the default comes back in its place.
+  const old = again({ ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { id: "skin", base: 0.86, opacity: 1, steps: [{ at: 0, fixed: "#000000" }, { at: 1, fixed: "#ffffff" }], places: {} } : m)) });
+  assert.deepEqual(skin(old), JSON.parse(JSON.stringify(material("skin"))));
 });
 test("a copy of a colour, or a list of a layer's own, is tuned as the first; a deleted colour leaves nothing", () => {
   let doc = tune(sample(), "skin", "deep", "core", "value", 0.5);
@@ -114,42 +132,19 @@ test("a copy of a colour, or a list of a layer's own, is tuned as the first; a d
   assert.deepEqual(lists.layerRamp(own, own.character, mine), lists.layerRamp(doc, doc.character, layer));
   assert.ok(own.palettes.find((m) => m.id === "mine").tune.colours["mine-1"]);
 });
-test("undoing a change to a material leaves the other materials as they are now", () => {
+test("undoing a change to a palette leaves the other palettes as they are now", () => {
   const before = sample(), after = tune(before, "skin", undefined, "core", "value", 1), now = tune(after, "hair", undefined, "base", "value", 1);
   const back = lists.steppedBack(now, after, before);
   assert.equal(back.palettes.find((m) => m.id === "skin"), before.palettes.find((m) => m.id === "skin"));
   assert.equal(back.palettes.find((m) => m.id === "hair"), now.palettes.find((m) => m.id === "hair"));
-});
-test("moving a point takes its place along; taking it out leaves the place", () => {
-  const skin = material("skin"), i = skin.steps.findIndex((s) => s.at === 0.55), moved = tuning.moveStep(skin, i, 0.5);
-  assert.equal(moved.places.core, 0.5);
-  assert.equal(tuning.removeStep(skin, i).places.core, 0.55);
-  assert.equal(tuning.moveStep(skin, skin.steps.findIndex((s) => s.at === 0.86), 0.84).base, 0.84);
-});
-
-test("a place is dragged with its colour, for every material: what is on both sides is spread, and places never cross", () => {
-  for (const m of ramp.DEFAULT_MATERIALS) for (const { place, at: was } of ramp.placesOf(m)) for (const to of [-1, was - 0.07, was + 0.05, 2]) {
-    const moved = tuning.movePlace(m, place, to), now = ramp.placesOf(moved), here = now.find((p) => p.place === place).at, name = `${m.id} ${place} to ${to}`;
-    assert.deepEqual(now.map((p) => p.place), ramp.placesOf(m).map((p) => p.place), name);
-    assert.ok(moved.steps.every((s, i) => s.at >= 0 && s.at <= 1 && (!i || s.at > moved.steps[i - 1].at)), name);
-    for (const p of now) if (p.place !== place) assert.equal(p.at, ramp.placesOf(m).find((x) => x.place === p.place).at, name);
-    // Ink's Base lies between two fixed points: only the mark moves.
-    if (m.steps.some((s) => Math.abs(s.at - was) < 1e-6)) assert.ok(at(of(moved), here).every((v, i) => Math.abs(v - at(of(m), was)[i]) <= 12), `${name}: ${at(of(m), was)} is ${at(of(moved), here)}`);
-  }
-});
-test("dragged away and back in one go, a place leaves the ramp as it was; its tuning goes along", () => {
-  const skin = material("skin"), away = tuning.movePlace(skin, "core", 0.4), back = tuning.movePlace(away, "core", 0.55);
-  assert.ok(of(back).every((v, i) => Math.abs(v - of(skin)[i]) <= 1));
-  const t = tuning.withChange(skin, undefined, "core", "value", 1);
-  assert.ok(at(of(tuning.movePlace(t, "core", 0.4)), 0.4).every((v, i) => Math.abs(v - at(of(t), 0.55)[i]) <= 4));
 });
 
 /** A kit tuned for all and for one, on a material of every kind of source. */
 const tuned = () => {
   let doc = sample();
   for (const [i, m] of doc.palettes.entries()) {
-    const places = ramp.placesOf(m), { place } = places[i % places.length], one = lists.coloursFor(doc, m)[1]?.colour.id;
-    doc = tune(doc, m.id, undefined, place, "value", 0.6);
+    const shade = m.shades[i % m.shades.length].id, one = lists.coloursFor(doc, m)[1]?.colour.id;
+    doc = tune(doc, m.id, undefined, shade, "value", 0.6);
     doc = tune(doc, m.id, undefined, "base", "temperature", -0.5);
     if (one) doc = tune(doc, m.id, one, "base", "saturation", 0.8);
   }

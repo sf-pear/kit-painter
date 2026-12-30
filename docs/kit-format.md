@@ -5,7 +5,7 @@ For anyone who reads or writes a kit: this app, Pixel Forge, a game. Every step 
 **Rules**
 - An id never changes and is never shown. A name is for people. Everything points at other things by id.
 - A field an app doesn't know is kept as it is and written back.
-- `format` is now 9. It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted, and one kept in the browser is taken away. The sample kit is then made again.
+- `format` is now 10 (10: a palette's shades are one list, each with an id; 9: palettes). It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted, and one kept in the browser is taken away. The sample kit is then made again.
 
 ## The kit file (`.kit.json`)
 
@@ -19,10 +19,11 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 |---|---|
 | `format` | the number of this format |
 | `name`, `width`, `height` | the kit's name and its canvas in pixels |
-| `palettes` | what a layer's grey means and the colours it can have: `{ id, name?, from?, colours?, follows?, each?, usual?, steps, base, places, tune?, opacity, multiply?, blend? }`. `colours`: its own, each `{ id, name, colour }`. `follows`: the id of the palette whose colours it takes, with its own shades; a character has the same choice there until it has one of its own for this palette (eyebrows after the hair, lips after the skin). Neither: it has one look. `each`: every layer in it has a choice of its own (a coat and a hat); absent: one choice for the whole character. `usual`: most characters have its first colour. The sums are in `src/paint/ramp.ts` |
-| `palettes[].steps` | the points of the ramp, dark to light: `{ at, name? }` with a shift of the picked colour (`light`, `white`, `chroma`, `hue`, `limit`) or a `fixed` colour. `at`: 0 (black) to 1 (white). A `name` is marked on the ramp; `line`, `shine` and `catchlight` are the app's own words |
-| `palettes[].places` | where the named places are, 0 to 1: `occlusion`, `core`, `halftone`, `highlight`; the fifth, Base, is `base`. One that means nothing on the material is absent. |
-| `palettes[].tune` | what was changed on top of the steps: `{ all?, colours? }`. `all` is for every colour; `colours` is by colour id, and is added to `all` for that colour. Each has changes by place (`base` too): `{ value, saturation, temperature }`, -1 to 1. Absent: nothing was changed, and the ramp is just its steps |
+| `palettes` | what a layer's grey means and the colours it can have: `{ id, name?, from?, colours?, follows?, each?, usual?, shades, base, tune?, opacity, blend? }`. `colours`: its own, each `{ id, name, colour }`. `follows`: the id of the palette whose colours it takes, with its own shades; a character has the same choice there until it has one of its own for this palette (eyebrows after the hair, lips after the skin). Neither: it has one look. `each`: every layer in it has a choice of its own (a coat and a hat); absent: one choice for the whole character. `usual`: most characters have its first colour. The sums are in `src/paint/ramp.ts` |
+| `palettes[].shades` | its shades, dark to light, 2 to 9 of them: `{ id, name?, at }` with a shift of the picked colour (`light`, `white`, `chroma`, `hue`, `limit`) or a `fixed` colour. `at`: the grey it is painted with, 0 (black) to 1 (white). Colours between two shades are mixed; before the first and after the last the colour stays. Without a `name`, the app has the word for these ids: `occlusion`, `line`, `core`, `shadow`, `halftone`, `base`, `light`, `highlight`, `shine`, `catchlight`, `black`, `white` |
+| `palettes[].base` | the id of the shade that is the picked colour itself: the grey painting starts on |
+| `palettes[].blend` | how it is mixed with what is under it, as in `blends`; absent: normal. Ink has `multiply` |
+| `palettes[].tune` | what was changed on top of the shades: `{ all?, colours? }`. `all` is for every colour; `colours` is by colour id, and is added to `all` for that colour. Each has changes by shade id: `{ value, saturation, temperature }`, -1 to 1. Absent: nothing was changed |
 | `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades? }`. `group`: the name of the folder it is listed in; without one it is listed outside the folders |
 | `blends` | `{ id, name, blend, opacity }[]`: the named blends a layer that keeps its colours can sit with, tuned once for every layer that uses one. `blend`: `normal`, `multiply`, `overlay`, `soft-light`, `skin-ink` or `skin-makeup` (the sums are in `src/paint/blend.ts`). `opacity`: 0 to 1. A kit starts with one, Tattoo |
 | `folders` | the folders slots are listed in, in that order: `{ name, keep? }`. `keep`: its slots stay showing while drawing with something else shown alone. One can be empty. A folder a slot names that is not here is added |

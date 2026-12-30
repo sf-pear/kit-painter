@@ -18,7 +18,7 @@ if (!folder) {
 }
 const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/sample.kit.json", import.meta.url));
 
-const FORMAT = 9;
+const FORMAT = 10;
 const SIDE = 768;
 const EYE_LEFT = 318;
 const EYE_RIGHT = 450;
@@ -202,7 +202,8 @@ function splitIrisDetail(name) {
 
 /** Generates a soft white-RGB + smooth elliptical radial-gradient-alpha mask PNG (exact prototype falloff, zero stray pixels). */
 /** The grey that is makeup's own colour. */
-const MAKEUP_BASE = Math.round(MATERIALS.find((m) => m.id === "makeup").base * 255);
+const MAKEUP = MATERIALS.find((m) => m.id === "makeup");
+const MAKEUP_BASE = Math.round(MAKEUP.shades.find((s) => s.id === MAKEUP.base).at * 255);
 function makeSoftMaskPng(blobs) {
   const alpha = new Float32Array(SIDE * SIDE);
   for (const [cx, cy, rx, ry, rotRad, strength] of blobs) {

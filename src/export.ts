@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from "fflate";
-import { blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } from "./paint/ramp";
+import { baseAt, blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material, type Shade } from "./paint/ramp";
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axesOf, axisOf, colourOf, listFor, type Colour, type ColourList } from "./lists";
@@ -282,7 +282,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
-    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: m.base, opacity: m.opacity, multiply: !!m.multiply, steps: m.steps.map((x) => (isFixed(x) ? { at: x.at, colour: x.fixed } : x)) })),
+    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
     slots: doc.parts.map((p) => ({
       id: p.id,
       name: p.name,

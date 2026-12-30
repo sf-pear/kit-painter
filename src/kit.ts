@@ -56,7 +56,7 @@ export const clampBuild = (v: unknown): number => {
 /** A kit kept in this browser, as the list of kits shows it. */
 export type KitEntry = { id: string; name: string; width: number; height: number };
 /** The number of what a kit stores (docs/kit-format.md). A kit with any other number isn't opened: there is no reading of old ones. */
-export const FORMAT = 9;
+export const FORMAT = 10;
 /** A named way for a layer that keeps its colours to sit on what is under it: tuned once, used by any layer. */
 export type BlendPreset = { id: string; name: string; blend: Blend; /** How solid, 0–1. */ opacity: number };
 /** What a kit starts with: ink that settles into the skin, pale or dark. */

@@ -1,26 +1,14 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { placesOf, rampCss, rampGradient, type Material } from "./paint/ramp";
-import { COPY, pointName } from "./copy";
+import { rampCss, rampGradient, type Material } from "./paint/ramp";
+import { shadeName } from "./copy";
 
 /** A place on the ramp with a name. `at`: 0 to 1 along the greys. */
 export type Mark = { id: string; name: string; at: number };
-/** What is marked on a material's ramp: its places, and the points with a name that aren't on one (skin's Line, metal's Shine). */
-export function marksOf(m: Material): Mark[] {
-  const places = placesOf(m).map((p): Mark => ({ id: p.place, name: COPY.places[p.place], at: p.at }));
-  const points = m.steps.flatMap((s, i): Mark[] => (s.name && !places.some((p) => Math.abs(p.at - s.at) < 1e-6) ? [{ id: `point-${i}`, name: pointName(s.name), at: s.at }] : []));
-  return [...places, ...points].sort((a, b) => a.at - b.at);
-}
+/** What is marked on a palette's ramp: its shades, dark to light. */
+export const marksOf = (m: Material): Mark[] => m.shades.map((s) => ({ id: s.id, name: shadeName(s), at: s.at }));
 
-/** Marks that can be dragged. `take`: one is taken hold of, and picked. */
-export type MoveMark = { take: (id: string) => void; to: (id: string, at: number) => void };
-/** The shades Draw has swatches for: what is marked, and on a material with hardly any marks (ink) its other points too. */
-export function swatchesOf(m: Material): Mark[] {
-  const marks = marksOf(m);
-  if (marks.length > 2) return marks;
-  const more = m.steps.flatMap((s, i): Mark[] => (marks.some((x) => Math.abs(x.at - s.at) < 1e-6) ? [] : [{ id: `step-${i}`, name: COPY.pointAt(COPY.greyNumber(s.at)), at: s.at }]));
-  return [...marks, ...more].sort((a, b) => a.at - b.at);
-}
-
+/** Marks that are picked, and dragged where `to` is given. `take`: one is taken hold of, and picked. */
+export type MoveMark = { take: (id: string) => void; to?: (id: string, at: number) => void };
 /** How near a mark a tap counts as on it, and how far a finger may slip and still be tapping, in pixels. */
 const NEAR = 9, SLIP = 4, REACH = 22;
 const GREYS = "linear-gradient(to right, #000 var(--end), #fff calc(100% - var(--end)))";
@@ -65,7 +53,7 @@ export function RampStrip({ ramps, marks, on, at, pick, move, bare, label, child
       const h = held.current;
       if (!h || !e.currentTarget.hasPointerCapture(e.pointerId) || (!h.far && Math.abs(e.clientX - h.x) < SLIP)) return;
       h.far = true;
-      move.to(h.id, along(e.clientX) + h.off);
+      move.to?.(h.id, along(e.clientX) + h.off);
     },
     onPointerUp: () => { held.current = undefined; },
   };
@@ -129,14 +117,14 @@ export function MarkButtons({ ramps, marks, on, move }: { ramps: readonly Uint8A
     <div className="markbuttons" role="group" ref={box} style={{ "--rows": rows } as object}>
       {marks.map((m, i) => (
         <button
-          key={m.id} type="button" aria-pressed={m.id === on} title={COPY.dragPlace(m.name)} style={{ left: spots[i]?.left ?? 0, "--row": spots[i]?.row ?? 0 } as object}
+          key={m.id} type="button" aria-pressed={m.id === on} title={m.name} style={{ left: spots[i]?.left ?? 0, "--row": spots[i]?.row ?? 0 } as object}
           onClick={() => { if (m.id !== on) move.take(m.id); }}
           onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); held.current = { at: m.at, x: e.clientX, far: false }; move.take(m.id); }}
           onPointerMove={(e) => {
             const h = held.current;
             if (!h || !e.currentTarget.hasPointerCapture(e.pointerId) || (!h.far && Math.abs(e.clientX - h.x) < SLIP)) return;
             h.far = true;
-            move.to(m.id, h.at + (e.clientX - h.x) / box.current!.clientWidth);
+            move.to?.(m.id, h.at + (e.clientX - h.x) / box.current!.clientWidth);
           }}
           onPointerUp={() => { held.current = undefined; }}
           onKeyDown={(e) => {
@@ -144,7 +132,7 @@ export function MarkButtons({ ramps, marks, on, move }: { ramps: readonly Uint8A
             if (!by) return;
             e.preventDefault();
             if (!e.repeat) move.take(m.id);
-            move.to(m.id, m.at + (by * (e.shiftKey ? 10 : 1)) / 255);
+            move.to?.(m.id, m.at + (by * (e.shiftKey ? 10 : 1)) / 255);
           }}
         >
           <span className="its">{ramps.map((r, n) => <i key={n} style={{ background: rampCss(r, m.at * 255) }} />)}</span>

@@ -51,10 +51,9 @@ export const COPY = {
   lassoMoveTo: "Move to…",
   lassoCopyTo: "Copy to…",
   shade: "Shade",
-  pointNames: { line: "Line", shine: "Shine", catchlight: "Catchlight" },
   shades: "Shades",
-  dragPlace: (place: string) => `${place}: drag to move`,
-  places: { occlusion: "Occlusion shadow", core: "Core shadow", halftone: "Halftone", base: "Base", highlight: "Highlight" },
+  /** The shades every kit starts with, until renamed. */
+  shadeNames: { occlusion: "Occlusion shadow", line: "Line", core: "Core shadow", shadow: "Shadow", halftone: "Halftone", base: "Base", light: "Light", highlight: "Highlight", shine: "Shine", catchlight: "Catchlight", black: "Black", white: "White" },
   askDelete: (name: string) => `Delete ${name}?`,
   askClear: (name: string) => `Clear what is drawn on ${name}?`,
   dragLayer: (layer: string) => `Drag ${layer} to reorder`,
@@ -363,14 +362,9 @@ export const COPY = {
   resetAll: "Reset all",
   tuners: { value: { name: "Value", low: "Dark", high: "Light" }, saturation: { name: "Saturation", low: "Muted", high: "Vivid" }, temperature: { name: "Temperature", low: "Cool", high: "Warm" } },
   more: "More",
-  point: "Point",
-  pointAt: (grey: string) => `Point at ${grey}`,
-  addPoint: "Add point",
-  removePoint: "Delete point",
-  position: "Position",
-  pointsWarn: "Moving or deleting a point changes finished drawings.",
   resetMaterial: "Reset palette",
   fixedColour: "Fixed colour",
+  fixedColourOf: (shade: string) => `${shade} is always the same colour`,
   source: "Colour from",
   sources: { skin: "Skin tone", hair: "Hair colour", eyes: "Eye colour", brows: "Eyebrow colour", beard: "Beard colour", own: "A colour list", none: "None, fixed colours" },
   opacity: "Opacity",
@@ -430,4 +424,4 @@ const MATERIAL_ABOUT: Record<string, string> = {
 export const materialName = (m: Material): string => m.name ?? MATERIAL_NAMES[m.id] ?? m.id;
 export const materialAbout = (m: Material): string | undefined => MATERIAL_ABOUT[m.id];
 /** A point's name in words; one a person gave is shown as it is. */
-export const pointName = (name: string): string => (COPY.pointNames as Record<string, string>)[name] ?? name;
+export const shadeName = (s: { id: string; name?: string | undefined; at: number }): string => s.name ?? (COPY.shadeNames as Record<string, string>)[s.id] ?? COPY.shadeAt(COPY.greyNumber(s.at));

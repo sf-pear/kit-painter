@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MATERIALS, PLACES, SLIDERS, isFixed, placesOf, rampCss, rampGradient, rampHex, rampOf, takesColour, type Material, type Shift, type Step } from "./paint/ramp";
-import { addStep, changeOf, isTuned, movePlace, moveStep, nameStep, removeStep, untuned, withChange, type Slider, type Who } from "./paint/tuning";
+import { DEFAULT_MATERIALS, SLIDERS, blendOf, isFixed, rampHex, rampOf, takesColour, type Material, type Shade } from "./paint/ramp";
+import { changeOf, isTuned, untuned, withChange, type Slider, type Who } from "./paint/tuning";
 import { canFollow, coloursFor, coloursFrom, rowsOf, withColour, withColoursFrom, withEach, withoutPalette, type Colour } from "./lists";
 import { materialOf, wearingOnly, wornOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
 import { DiceIcon, RedoIcon, UndoIcon } from "./icons";
 import { MarkButtons, RampStrip, marksOf, type MoveMark } from "./RampStrip";
-import { COPY, materialAbout, materialName, pointName } from "./copy";
+import { COPY, materialAbout, materialName, shadeName } from "./copy";
 
 /** One of the window's characters, by the canvas it is on. `grey`: shown without its colours. */
 export type Shown = { key: string; character: Character; grey?: true };
@@ -28,7 +28,7 @@ const percent = (v: number) => COPY.percent(Math.round(v * 100));
 const settled = (v: number) => (Math.abs(v) < 4 ? 0 : v / 100);
 
 /**
- * How each material turns grey into colour. What is picked is what changes: a place on the ramp, for every colour or
+ * How each palette turns grey into colour. What is picked is what changes: a shade, for every colour or
  * for one, with three sliders. It edits the kit's own data, so what is seen here is what is kept, painted and exported.
  */
 export function Materials({ doc, change, undo, redo, id, choose, ask, small, ratio, reroll, zoomed, setZoomed, close }: {
@@ -57,22 +57,19 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
   const drag = useRef(0);
   const hold = { onPointerDown: () => { drag.current++; }, onFocus: () => { drag.current++; } };
 
-  // ----- what is picked: a place, and who changes -----
-  const [placed, setPlaced] = useState("core");
+  // ----- what is picked: a shade, and who changes -----
+  const [picked, setPicked] = useState("core");
   const [only, setOnly] = useState<string>();
   const colours = coloursFor(doc, m).map((c) => c.colour);
   const who: Who = colours.some((c) => c.id === only) ? only : undefined;
-  const places = placesOf(m), marks = marksOf(m).filter((x) => places.some((p) => p.place === x.id));
-  const place = places.find((p) => p.place === placed)?.place ?? "base";
-  const by = changeOf(m, who, place);
-  /** Where a place is, is the same for every colour. */
-  const movePlaces: MoveMark = {
-    take: (its) => { drag.current++; setPlaced(its); },
-    to: (its, at) => { const p = PLACES.find((x) => x === its); if (p) edit((x) => movePlace(x, p, at), `place:${p}`); },
-  };
+  const marks = marksOf(m);
+  const shade = m.shades.find((s) => s.id === picked) ?? m.shades.find((s) => s.id === m.base) ?? m.shades[0]!;
+  const by = changeOf(m, who, shade.id);
+  /** A shade's grey is given once: the boxes are picked, not moved. */
+  const pickShade: MoveMark = { take: (its) => { drag.current++; setPicked(its); } };
   const nameOf = (c: Colour) => c.name || COPY.unnamedColour;
   const one = colours.find((c) => c.id === who);
-  const title = [COPY.places[place], ...(one ? [COPY.onlyColour(nameOf(one))] : colours.length ? [COPY.everyColour] : [])].join(" · ");
+  const title = [shadeName(shade), ...(one ? [COPY.onlyColour(nameOf(one))] : colours.length ? [COPY.everyColour] : [])].join(" · ");
   const rampIn = (c: Colour | undefined, of = m) => rampOf(of, c?.colour ?? "", c?.id);
   const ramps = one ? [rampIn(one)] : colours.length ? colours.map((c) => rampIn(c)) : [rampIn(undefined)];
 
@@ -88,7 +85,7 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
   }, [undo, redo]);
 
   // ----- the material itself -----
-  const pickMaterial = (next: string) => { choose(next); setOnly(undefined); setPoint(0); };
+  const pickMaterial = (next: string) => { choose(next); setOnly(undefined); };
   const newMaterial = async () => {
     const name = await ask.name(COPY.nameMaterial, COPY.materialCopy(materialName(m)));
     if (!name) return;
@@ -109,27 +106,16 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
   };
   const reset = () => { if (start) edit((x) => ({ ...start, id: x.id, name: x.name, from: x.from })); };
 
-  // ----- its points, under More -----
-  const [point, setPoint] = useState(0);
-  const at = Math.min(point, m.steps.length - 1), step = m.steps[at]!;
-  /** The ramp before anything is tuned: a point's own colour. */
-  const own = rampIn(one ?? colours[0], { ...m, tune: undefined }), hexAt = (v: number) => rampHex(own, v * 255);
-  const onPlace = places.find((p) => Math.abs(p.at - step.at) < 1e-6);
-  const stepName = (s: Step) => { const its = places.find((p) => Math.abs(p.at - s.at) < 1e-6); return its ? COPY.places[its.place] : s.name ? pointName(s.name) : COPY.pointAt(COPY.greyNumber(s.at)); };
-  const editStep = (next: Step, key?: string) => edit((x) => ({ ...x, steps: x.steps.map((s, i) => (i === at ? next : s)) }), key);
-  const putStep = () => {
-    // Halfway to the next point (or the one before, from the last), with values halfway between the two.
-    const i = at < m.steps.length - 1 ? at : at - 1, a = m.steps[i]!, b = m.steps[i + 1]!;
-    const where = (a.at + b.at) / 2, half = (k: keyof Shift) => ((a as Shift)[k] + (b as Shift)[k]) / 2;
-    edit((x) => addStep(x, i + 1, isFixed(a) || isFixed(b) ? { at: where, fixed: hexAt(where) } : { at: where, light: half("light"), white: half("white"), chroma: half("chroma"), hue: half("hue"), limit: half("limit") }));
-    setPoint(i + 1);
-  };
+  /** The picked shade's own colour, before anything is tuned. */
+  const hexNow = () => rampHex(rampIn(one ?? colours[0], { ...m, tune: undefined }), shade.at * 255);
+  const editShade = (next: Shade, key?: string) => edit((x) => ({ ...x, shades: x.shades.map((s) => (s.id === next.id ? next : s)) }), key);
+  const its = { id: shade.id, name: shade.name, at: shade.at };
 
   const tuner = (s: Slider) => (
     <label className="tuner" key={s}>
       <b>{COPY.tuners[s].name}</b>
       <span>{COPY.tuners[s].low}</span>
-      <input type="range" min={-100} max={100} step={1} value={Math.round(by[s] * 100)} aria-label={COPY.tuners[s].name} {...hold} onChange={(e) => { const to = settled(Number(e.target.value)); edit((x) => withChange(x, who, place, s, to), `${who ?? ""}:${place}:${s}`); }} />
+      <input type="range" min={-100} max={100} step={1} value={Math.round(by[s] * 100)} aria-label={COPY.tuners[s].name} {...hold} onChange={(e) => { const to = settled(Number(e.target.value)); edit((x) => withChange(x, who, shade.id, s, to), `${who ?? ""}:${shade.id}:${s}`); }} />
       <span>{COPY.tuners[s].high}</span>
     </label>
   );
@@ -175,8 +161,8 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
           </label>
         </div>
 
-        <RampStrip ramps={ramps} marks={marks} on={place} move={movePlaces}>
-          <MarkButtons ramps={ramps} marks={marks} on={place} move={movePlaces} />
+        <RampStrip ramps={ramps} marks={marks} on={shade.id} move={pickShade}>
+          <MarkButtons ramps={ramps} marks={marks} on={shade.id} move={pickShade} />
         </RampStrip>
 
         <div className="who" role="group" aria-label={COPY.whoChanges}>
@@ -207,32 +193,16 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
           {materialAbout(m) && <p className="about">{materialAbout(m)}</p>}
           <div className="morecols">
             <div>
-              <div className="strips">
-                <div className="strip" style={{ background: rampGradient(own) }}>
-                  {m.steps.map((s, i) => <button key={i} className="stepmark" aria-pressed={i === at} aria-label={stepName(s)} title={stepName(s)} style={{ left: `${s.at * 100}%`, background: rampCss(own, s.at * 255) }} onClick={() => setPoint(i)} />)}
-                </div>
-                <div className="strip" style={{ background: "linear-gradient(to right, #000, #fff)" }} />
-              </div>
-              <label className="row two">
-                <span>{COPY.point}</span>
-                {onPlace ? <span>{COPY.places[onPlace.place]}</span> : <input type="text" key={at} value={step.name ? pointName(step.name) : ""} placeholder={stepName(step)} {...hold} onChange={(e) => { const name = e.target.value; edit((x) => nameStep(x, at, name), `name:${at}`); }} />}
-              </label>
-              {row(COPY.position, step.at, COPY.greyNumber(step.at), (v) => edit((x) => moveStep(x, at, v), `move:${at}`))}
               <label className="check">
-                <input type="checkbox" checked={isFixed(step)} disabled={!takesColour(m)} onChange={(e) => editStep(e.target.checked ? { at: step.at, name: step.name, fixed: hexAt(step.at) } : { at: step.at, name: step.name, light: 1, white: 0, chroma: 1, hue: 0, limit: 1.3 })} />
-                {COPY.fixedColour}
-                {isFixed(step) && <ColourDot label={COPY.fixedColour} value={step.fixed} onChange={(fixed) => editStep({ at: step.at, name: step.name, fixed }, `fixed:${at}`)} />}
+                <input type="checkbox" checked={isFixed(shade)} disabled={!takesColour(m)} onChange={(e) => editShade(e.target.checked ? { ...its, fixed: hexNow() } : { ...its, light: 1, white: 0, chroma: 1, hue: 0, limit: 1.3 })} />
+                {COPY.fixedColourOf(shadeName(shade))}
+                {isFixed(shade) && <ColourDot label={COPY.fixedColour} value={shade.fixed} onChange={(fixed) => editShade({ ...its, fixed }, `fixed:${shade.id}`)} />}
               </label>
-              <div className="pair">
-                <button className="small" onClick={putStep}>{COPY.addPoint}</button>
-                <button className="small" disabled={m.steps.length < 3} onClick={() => { edit((x) => removeStep(x, at)); setPoint(Math.max(0, at - 1)); }}>{COPY.removePoint}</button>
-              </div>
-              <p className="about warn">{COPY.pointsWarn}</p>
             </div>
             <div>
               {row(COPY.opacity, m.opacity, percent(m.opacity), (opacity) => edit((x) => ({ ...x, opacity }), "opacity"))}
               <label className="check">
-                <input type="checkbox" checked={!!m.multiply} onChange={(e) => { const on = e.target.checked; edit((x) => ({ ...x, multiply: on || undefined })); }} />
+                <input type="checkbox" checked={blendOf(m) === "multiply"} disabled={blendOf(m) !== "multiply" && blendOf(m) !== "normal"} onChange={(e) => { const on = e.target.checked; edit(({ blend: _was, ...x }) => (on ? { ...x, blend: "multiply" } : x)); }} />
                 {COPY.multiply}
               </label>
               <button className="small" disabled={!start} onClick={reset}>{COPY.resetMaterial}</button>

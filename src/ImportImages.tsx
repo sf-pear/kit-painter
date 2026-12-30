@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { GREY } from "./paint/ramp";
+import { GREY, baseAt } from "./paint/ramp";
 import { Surface } from "./paint/surface";
 import { commonGrey, fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
 import { layerRamp } from "./lists";
@@ -19,7 +19,7 @@ const SMALL = 200;
 function autoLevelFor(draft: Doc, place: Place | undefined, greys: Float64Array): { levelMode: "auto" | "raw"; levels: Levels | undefined } {
   const layer = place && partOfPlace(draft, place)?.layers.find((l) => l.id === place.layerId);
   if (!layer || layer.keep || layer.mask) return { levelMode: "raw" as const, levels: undefined };
-  const base = materialOf(draft, layer).base, common = commonGrey(greys);
+  const base = baseAt(materialOf(draft, layer)), common = commonGrey(greys);
   if (common !== undefined && Math.abs(common - base * 255) > 8) {
     const fitted = fitLevels(greys, base);
     if (fitted) return { levelMode: "auto" as const, levels: fitted };
@@ -190,7 +190,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
   const autoAll = () => setItems((all) => all?.map((x) => {
     const l = x.place && partOfPlace(draft, x.place)?.layers.find((y) => y.id === x.place!.layerId);
     if (!l || l.keep || l.mask) return x;
-    const fitted = fitLevels(x.greys, materialOf(draft, l).base);
+    const fitted = fitLevels(x.greys, baseAt(materialOf(draft, l)));
     return fitted ? { ...x, levelMode: "auto", levels: fitted } : x;
   }));
   const rawAll = () => setItems((all) => all?.map((x) => (x.place ? { ...x, levelMode: "raw", levels: undefined } : x)));
@@ -307,11 +307,11 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
                         <LevelsPanel
                           levels={item.levels}
                           greys={item.greys}
-                          base={materialOf(draft, layer).base}
+                          base={baseAt(materialOf(draft, layer))}
                           mode={item.levelMode}
                           onAuto={() => setItems((all) => all?.map((x, i) => {
                             if (i !== picked) return x;
-                            const fitted = fitLevels(x.greys, materialOf(draft, layer).base);
+                            const fitted = fitLevels(x.greys, baseAt(materialOf(draft, layer)));
                             return fitted ? { ...x, levelMode: "auto", levels: fitted } : x;
                           }))}
                           onRaw={() => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levelMode: "raw", levels: undefined } : x)))}

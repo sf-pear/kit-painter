@@ -2,7 +2,7 @@ import { TIPS, brushFor, myPaint, softOfTip, widthOf, type TipId } from "./brush
 import { BrushPicker } from "./BrushPicker";
 import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { GREY, blendOf, hexRgb, isKept, rampCss, rampGradient } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
@@ -10,14 +10,14 @@ import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
 import { Beside } from "./Beside";
 import { People } from "./People";
-import { around, castOf, crowd, rolled, uncovered, wearing, withGuest, withKept, withPerson } from "./people";
+import { around, castOf, crowd, rolled, uncovered, wearing, withGuest, withKept, withNewPerson, withPerson } from "./people";
 import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
 import {
-  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, isBase, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
+  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, renamedFolder, ungrouped, withoutPart, hasBuildWarp, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, greyRamp, withLevels, newPart, pickOf, pictureKey, pictureKeys,
   asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
   type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
 } from "./kit";
@@ -42,10 +42,12 @@ import { exportPsd } from "./export-psd";
 import { PartSettings } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
-import { WHOLE_CHARACTER, drawingOn, drawnIn, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withoutColour } from "./lists";
+import { menuRows, type MenuOn } from "./menus";
+import { folderNamed } from "./FolderPick";
+import { WHOLE_CHARACTER, drawingOn, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withLayerEye, type Showing } from "./showing";
+import { SKIN, axesOf, axisOf, colourOf, layerRamp, listFor, newColourName, steppedBack, withColour, withColours, withCopy, withoutColour } from "./lists";
 import { Materials, startLineup, type Shown } from "./Materials";
-import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LinkIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LinkIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -111,8 +113,10 @@ export function App() {
   const [ready, setReady] = useState(false);
   /** Counts the changes to pictures, for what is worked out from their pixels. */
   const [edits, setEdits] = useState(0);
-  const [settings, setSettings] = useState(false);
-  const [adding, setAdding] = useState(false);
+  /** Slot settings are open; `at`: for one of its layers. */
+  const [settings, setSettings] = useState<false | { at?: string | undefined }>(false);
+  /** Adding a slot; `folder`: to this one, or the base. */
+  const [adding, setAdding] = useState<false | { folder?: string | true | undefined }>(false);
   /** Compare: what is drawn on many people, in place of the canvas. */
   const [comparing, setComparing] = useState(false);
   /** Who Compare shows: the same people until others are asked for. */
@@ -996,62 +1000,52 @@ export function App() {
   };
 
   // ----- right-click menus: what can be done to the thing under the pointer -----
-  const [ctx, setCtx] = useState<{ x: number; y: number; kind: "option" | "part" | "canvas" } | null>(null);
+  const [ctx, setCtx] = useState<{ x: number; y: number; on: MenuOn; by: DOMRect } | null>(null);
   const closeCtx = useCallback(() => setCtx(null), []);
-  /** Opens a menu where the pointer is, after choosing the thing pressed, so the menu's rows act on it. */
-  const openCtx = (e: { preventDefault: () => void; clientX: number; clientY: number }, kind: NonNullable<typeof ctx>["kind"], choose?: () => void) => {
+  /** Opens a menu where the pointer is; from a button, or the keyboard, under what was pressed. */
+  const openCtx = (e: ReactMouseEvent, on: MenuOn) => {
     e.preventDefault();
-    choose?.();
-    setCtx({ x: e.clientX, y: e.clientY, kind });
+    const by = e.currentTarget.getBoundingClientRect(), pointed = e.type === "contextmenu" && (e.clientX || e.clientY);
+    setCtx({ x: pointed ? e.clientX : by.left, y: pointed ? e.clientY : by.bottom + 4, on, by });
   };
+  const toggleFaceGuide = () => setDoc((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
+  /** Goes to a layer, unless it is the one being drawn. */
+  const goTo = (p: Part, l: Layer) => { if (p.id !== part.id || l.id !== layer.id) choosePart(p, l); };
+  const ctxRows = (): MenuRow[] => ctx ? menuRows(doc, ctx.on, {
+    showing, unseen, guide: reference?.optionId, comparing, undo: steps.undo, redo: steps.redo, grey: greyView, mirror,
+    kept: castOf(doc).people.map((p) => !!p.kept),
+  }, {
+    only, hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)),
+    newOption: (p) => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); },
+    renameSlot: (p) => void renameSlot(p),
+    toFolder: (p, to) => setDoc((d) => inFolder(d, p.id, to)),
+    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => inFolder(d, p.id, folderNamed(name)))),
+    settings: (p, l) => { goTo(p, l ?? (p.id === part.id ? layer : p.layers.at(-1)!)); setSettings({ at: l?.id }); },
+    deleteSlot: (p) => void deleteSlot(p),
+    renameFolder: (name) => void ask.name(COPY.renameIt(name), name).then((to) => {
+      if (!to?.trim() || to.trim() === name) return;
+      const next = folderNamed(to);
+      setDoc((d) => renamedFolder(d, name, next));
+      setShowing((s) => (s.alone?.by === folderKey(name) ? (next === true ? WHOLE_CHARACTER : { ...s, alone: { ...s.alone, by: folderKey(next) } }) : s));
+    }),
+    addSlot: (folder) => setAdding({ folder }),
+    ungroup: (name) => { setDoc((d) => ungrouped(d, name)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
+    importTo: (p, l) => { goTo(p, l); picker.current?.click(); },
+    exportFrom: (p, l) => void saveGrey(p, l),
+    levels: (p, l) => { goTo(p, l); openLevels(); },
+    clear: (p, l) => void clearLayer(p, l),
+    guide: (p, o) => setReference(reference?.optionId === o.id ? undefined : { partId: p.id, optionId: o.id }),
+    compare: (o) => { if (o) { chooseOption(o); if (!comparing) toggleCompare(); } else toggleCompare(); },
+    renameOption: (p, o) => void renameOption(p, o), duplicateOption: (p, o) => addOption(o, p), deleteOption: (p, o) => void deleteOption(p, o),
+    changeColour: (listId, id) => colourActions.edit(listId, id, ctx.by), duplicateColour, deleteColour: (listId, colourId) => setDeleting({ listId, colourId }),
+    keep: (i) => setDoc((d) => withKept(d, i)), newPerson: (i) => setDoc((d) => withNewPerson(d, i, part)), savePerson: (i) => void savePerson(i),
+    undo, redo, whole: () => setShowing(WHOLE_CHARACTER), justThis: () => setShowing(justThis(part.id)), grey: setGreyView,
+    mirror: () => setMirror(!mirror), faceGuide: toggleFaceGuide, fit: () => setZoom(NO_ZOOM),
+  }) : [];
   /** An option chosen to act on: worn and drawn on, never taken off (as a second tap would). */
   const chooseOption = (o: Option) => {
     if (!part.many) setCharacter((c) => withPick(c, part.id, o.id));
     else { if (!worn.some((w) => w.id === o.id)) setCharacter((c) => toggled(c, part, o.id)); setDrawnId(o.id); }
-  };
-  const ctxRows = (): MenuRow[] => {
-    if (!ctx) return [];
-    if (ctx.kind === "option") {
-      const isRef = !!option && reference?.optionId === option.id;
-      return [
-        { name: isRef ? COPY.stopGuideShort : COPY.useAsGuide, disabled: !option, pick: () => option && setReference(isRef ? undefined : { partId: part.id, optionId: option.id }) },
-        "-",
-        { name: COPY.renameShort, disabled: !option, pick: () => void renameOption() },
-        { name: COPY.duplicate, disabled: !option, pick: () => option && addOption(option) },
-        "-",
-        { name: COPY.levels, disabled: !target || keeps, pick: openLevels },
-        { name: COPY.clearLayerShort, disabled: !target, pick: () => void clearLayer() },
-        { name: COPY.remove, danger: true, disabled: !option || part.options.length < 2, pick: () => void deleteOption() },
-      ];
-    }
-    if (ctx.kind === "part") return [
-      { name: COPY.newOne(oneOf(part)), pick: () => addOption() },
-      "-",
-      { name: COPY.showOnly, on: showing.alone?.by === part.id, disabled: !worn.length || isBase(doc, part), pick: () => only(part) },
-      "-",
-      { name: COPY.settingsShort, pick: () => setSettings(true) },
-      { name: COPY.materialsOpen, disabled: keeps, pick: () => openMaterials(layer.material) },
-      { name: COPY.layerOrderOpen, pick: () => setOrdering(true) },
-    ];
-    return [
-      { name: COPY.undo, hint: "Ctrl Z", disabled: !steps.undo, pick: undo },
-      { name: COPY.redo, hint: "Ctrl Y", disabled: !steps.redo, pick: redo },
-      "-",
-      { name: COPY.brush, hint: "B", on: tool.use === "paint", pick: () => choose("paint") },
-      { name: COPY.eraser, hint: "E", on: tool.use === "erase", pick: () => choose("erase") },
-      { name: COPY.dodge, hint: "O", on: tool.use === "dodge", pick: () => choose("dodge") },
-      { name: COPY.burn, hint: "Shift O", on: tool.use === "burn", pick: () => choose("burn") },
-      { name: COPY.liquify, hint: "W", on: tool.use === "push", pick: () => choose("push") },
-      { name: COPY.lasso, hint: "L", on: lasso, pick: () => choose("lasso") },
-      "-",
-      { name: COPY.mirror, hint: "M", on: mirror, pick: () => setMirror(!mirror) },
-      { name: COPY.faceGuide2, hint: "G", on: !!doc.guide?.on, pick: () => setDoc((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) })) },
-      { name: COPY.fitShort, hint: "0", pick: () => setZoom(NO_ZOOM) },
-      "-",
-      { name: COPY.importShort, disabled: !target, pick: () => picker.current?.click() },
-      { name: COPY.levels, disabled: !target || keeps, pick: openLevels },
-      { name: COPY.clearLayerShort, danger: true, disabled: !target, pick: () => void clearLayer() },
-    ];
   };
 
   // Escape closes whichever window is open.
@@ -1160,7 +1154,27 @@ export function App() {
     if (to && next.alone && to.id !== part.id) choosePart(to);
     setShowing(next);
   };
-  const addPart = (name: string, own?: OwnPart) => { setAdding(false); const next = newPart(doc, name, own); setDoc(next); setShowing(justThis(next.partId)); };
+  const addPart = (name: string, own?: OwnPart) => {
+    const to = adding && adding.folder, made = newPart(doc, name, own);
+    // A usual slot asked for on a folder goes there; one of your own has said where.
+    const next = to && !own ? inFolder(made, made.partId, to) : made;
+    setAdding(false);
+    setDoc(next);
+    setShowing(justThis(next.partId));
+  };
+  const renameSlot = async (p: Part) => {
+    const name = await ask.name(COPY.renameIt(p.name), p.name);
+    if (name?.trim()) setDoc((d) => ({ ...d, parts: d.parts.map((x) => (x.id === p.id ? { ...x, name: name.trim() } : x)) }));
+  };
+  /** Asks, then deletes a slot and everything drawn for it. */
+  const deleteSlot = async (p: Part): Promise<boolean> => {
+    if (doc.parts.length < 2 || !(await ask.confirm(COPY.deletePart(p.name), COPY.remove))) return false;
+    forget(p.options.flatMap((o) => p.layers.map((l) => pictureKey(o, l))));
+    const next = withoutPart(now.current.doc, p.id);
+    setDoc(next);
+    if (p.id === part.id) setShowing(justThis(next.partId));
+    return true;
+  };
   /** A tap on an option's tile: wears it; of a part worn several at once, a tap on the one being drawn takes it off. */
   const tapOption = (o: Option) => {
     if (!part.many) setCharacter((c) => withPick(c, part.id, o.id));
@@ -1169,10 +1183,10 @@ export function App() {
     else setDrawnId(o.id);
   };
   /** A new option: empty, or starting as a copy of one the part already has. */
-  const addOption = (from?: Option) => {
+  const addOption = (from?: Option, to: Part = part) => {
     const id = crypto.randomUUID();
     if (from) {
-      for (const l of part.layers) {
+      for (const l of to.layers) {
         const source = pictureKey(from, l), copy = pictureKey({ id, name: "" }, l);
         if (!painting.has(source)) continue;
         painting.layer(copy).load(painting.layer(source).canvas);
@@ -1182,32 +1196,43 @@ export function App() {
         saveSoon(copy);
       }
     }
-    const taken = new Set(part.options.map((o) => o.name));
-    let n = part.options.length + 1;
-    while (taken.has(`${part.name} ${n}`)) n++;
+    const taken = new Set(to.options.map((o) => o.name));
+    let n = to.options.length + 1;
+    while (taken.has(`${to.name} ${n}`)) n++;
     setDoc((d) => ({
       ...d,
-      parts: d.parts.map((p) => (p.id === part.id ? { ...p, options: [...p.options, { id, name: `${part.name} ${n}`, ...(from?.drawnOn ? { drawnOn: from.drawnOn } : {}) }] } : p)),
-      character: part.many ? toggled(d.character, part, id) : withPick(d.character, part.id, id),
+      parts: d.parts.map((p) => (p.id === to.id ? { ...p, options: [...p.options, { id, name: `${to.name} ${n}`, ...(from?.drawnOn ? { drawnOn: from.drawnOn } : {}) }] } : p)),
+      character: to.many ? toggled(d.character, to, id) : withPick(d.character, to.id, id),
     }));
     setDrawnId(id);
   };
-  const editPart = (change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? change(p) : p)) }));
-  const renameOption = async () => {
-    if (!option) return;
-    const name = await ask.name(COPY.renameIt(option.name), option.name);
-    if (name) editPart((p) => ({ ...p, options: p.options.map((o) => (o.id === option.id ? { ...o, name } : o)) }));
+  const editPart = (id: string, change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? change(p) : p)) }));
+  const renameOption = async (p: Part, o: Option) => {
+    const name = await ask.name(COPY.renameIt(o.name), o.name);
+    if (name) editPart(p.id, (x) => ({ ...x, options: x.options.map((y) => (y.id === o.id ? { ...y, name } : y)) }));
   };
-  const clearLayer = async () => {
-    if (!target || !option || !(await ask.confirm(COPY.askClear(option.name), COPY.clearShort))) return;
-    painting.remember(target);
-    painting.layer(target).clear();
-    changed(target);
+  /** The option of a slot that is drawn on, or would be. */
+  const drawnOf = (p: Part) => (p.id === part.id ? option : pickOf(character, p));
+  const clearLayer = async (p: Part = part, l: Layer = layer) => {
+    const o = drawnOf(p);
+    if (!o || !(await ask.confirm(COPY.askClear(p.layers.length > 1 ? `${o.name}, ${l.name}` : o.name), COPY.clearShort))) return;
+    const key = pictureKey(o, l);
+    painting.remember(key);
+    painting.layer(key).clear();
+    changed(key);
   };
-  const deleteOption = async () => {
-    if (!option || part.options.length < 2 || !(await ask.confirm(COPY.deleteOption(option.name), COPY.remove))) return;
-    forget(part.layers.map((l) => pictureKey(option, l)));
-    editPart((p) => ({ ...p, options: p.options.filter((o) => o.id !== option.id) }));
+  const deleteOption = async (p: Part, o: Option) => {
+    if (p.options.length < 2 || !(await ask.confirm(COPY.deleteOption(o.name), COPY.remove))) return;
+    forget(p.layers.map((l) => pictureKey(o, l)));
+    editPart(p.id, (x) => ({ ...x, options: x.options.filter((y) => y.id !== o.id) }));
+  };
+  const savePerson = async (i: number) => {
+    const { on, people } = castOf(doc), who = people[i];
+    if (!who) return;
+    // As they are seen: in what is being drawn.
+    const as = i === on ? character : wearing(doc, who.character, part, option);
+    const name = await ask.name(COPY.nameCharacter, as.name?.trim() || COPY.character(doc.saved.length + 1));
+    if (name) setDoc((d) => ({ ...d, saved: [...d.saved, { ...as, id: crypto.randomUUID(), name }] }));
   };
   const picker = useRef<HTMLInputElement>(null);
   const kitPicker = useRef<HTMLInputElement>(null);
@@ -1311,6 +1336,15 @@ export function App() {
       setEditing({ listId: list.id, colourId: id, by, visit: crypto.randomUUID() });
     },
     edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
+    menu: (e, axis, id) => openCtx(e, { kind: "colour", axis, id }),
+  };
+  /** A copy of a colour beside it, worn at once. */
+  const duplicateColour = (axis: string, from: string) => {
+    const list = listFor(doc, axis), was = list.colours.find((c) => c.id === from), id = crypto.randomUUID();
+    if (!was) return;
+    let n = 2;
+    while (list.colours.some((c) => c.name === `${was.name} ${n}`)) n++;
+    changeColours((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withColour(next.character, axis, id) }; });
   };
   const colourPick = (axis: string, title = axisName(doc, axis), beside?: ReactNode) => <ColourPick key={axis} doc={doc} character={character} axis={axis} title={title} actions={colourActions}>{beside}</ColourPick>;
   const stripAxis = axisOf(doc, layer);
@@ -1338,7 +1372,10 @@ export function App() {
     setCreating(undefined);
   };
   const savePicture = () => main.current?.toBlob((b) => b && download(b, `${fileName(character.name?.trim() || `character-${tone.name}`)}.png`), "image/png");
-  const saveGrey = async () => target && option && download(await pngOf(painting.layer(target).baked(levels)), `${fileName(part.name)}-${fileName(option.name)}-${fileName(layer.name)}.png`);
+  const saveGrey = async (p: Part = part, l: Layer = layer) => {
+    const o = drawnOf(p), key = o && pictureKey(o, l);
+    if (key) download(await pngOf(painting.layer(key).baked(l.keep && !l.mask ? undefined : doc.levels?.[key])), `${fileName(p.name)}-${fileName(o.name)}-${fileName(l.name)}.png`);
+  };
 
   const [exporting, setExporting] = useState(false);
   const exportTo = async (to: keyof typeof COPY.exports) => {
@@ -1476,8 +1513,11 @@ export function App() {
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div>
           <div className="group nowdrawing">
-            <div className="heading">{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</div>
-            <canvas ref={grey} className="grey" width={CELL * 2} height={tall(CELL * 2)} />
+            <div className="heading">
+              <span>{[part.name, option?.name, part.layers.length > 1 ? layer.name : undefined].filter(Boolean).join(" · ")}</span>
+              <button className="bare" aria-haspopup="menu" title={COPY.menuFor(layer.name)} aria-label={COPY.menuFor(layer.name)} onClick={(e) => openCtx(e, { kind: "layer", id: layer.id })}><MoreIcon /></button>
+            </div>
+            <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
             {(layer.mask || layer.material === "lipstick") && part.layers.length > 1 && (
               <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{layer.mask ? COPY.guessOpening : COPY.guessLipstick}</span></button>
             )}
@@ -1505,7 +1545,7 @@ export function App() {
             onPointerCancel={(e) => { up(e); followRing(e); }}
             onPointerLeave={followRing}
             // A mouse's right button opens the menu. A finger or pen held still is drawing, never a menu.
-            onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; if (mode === "draw" && by !== "touch" && by !== "pen") openCtx(e, "canvas"); else e.preventDefault(); }}
+            onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; if (mode === "draw" && by !== "touch" && by !== "pen") openCtx(e, { kind: "canvas" }); else e.preventDefault(); }}
           />
           {mode === "draw" && trace?.visible && trace.placement === "above" && <TraceStageImage trace={trace} width={W} height={H} />}
           {mode === "draw" && trace?.visible && traceMove && <TraceMover trace={trace} width={W} change={patchTrace} />}
@@ -1605,7 +1645,7 @@ export function App() {
               setGreyView(false);
               if (i !== castOf(doc).on) setDoc((d) => withPerson(d, i, part, option));
             }}
-            keep={(i) => setDoc((d) => withKept(d, i))}
+            keep={(i) => setDoc((d) => withKept(d, i))} menu={(e, i) => openCtx(e, { kind: "person", i })}
             roll={() => (comparing ? newGuests() : setDoc((d) => ({ ...d, cast: rolled(d) })))}
           />
         )}
@@ -1620,12 +1660,12 @@ export function App() {
             small={small} thumb={THUMB} slider={slider}
             colourPick={(a, title) => colourPick(a, title, a === "brows" || a === "beard" ? <button className="bare" title={COPY.matchHair} aria-label={COPY.matchHair} aria-pressed={!character[a]} onClick={() => setCharacter((c) => ({ ...c, [a]: undefined }))}><LinkIcon /></button> : undefined)}
             act={{
-              fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true), addSlot: () => setAdding(true),
-              choose: choosePart, settings: () => setSettings(true), hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
-              tap: tapOption, chooseOption, takeOff: () => setCharacter((c) => withPick(c, part.id, null)), newOption: () => addOption(),
+              fold: () => setPanelOpen(false), layerOrder: () => setOrdering(true), addSlot: () => setAdding({}),
+              choose: choosePart, settings: () => setSettings({}), hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
+              tap: tapOption, takeOff: () => setCharacter((c) => withPick(c, part.id, null)), newOption: () => addOption(),
               duplicate: () => option && addOption(option),
               guide: () => option && setReference(reference?.optionId === option.id ? undefined : { partId: part.id, optionId: option.id }),
-              rename: () => void renameOption(), clear: () => void clearLayer(), remove: () => void deleteOption(),
+              rename: () => option && void renameOption(part, option), clear: () => void clearLayer(), remove: () => option && void deleteOption(part, option),
               strength: (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [part.id]: v } })),
               menu: openCtx,
               reorder: (fromId, toId) => setDoc((d) => {
@@ -1656,7 +1696,7 @@ export function App() {
             return (
               <Fragment>
                 <span className="rule" />
-                {list.colours.map((c) => <button key={c.id} className="dot" style={{ background: c.colour }} title={c.name} aria-label={c.name} aria-pressed={c.id === on} onClick={(e) => (c.id === on ? colourActions.edit(list.id, c.id, e.currentTarget.getBoundingClientRect()) : colourActions.pick(stripAxis, c.id))} />)}
+                {list.colours.map((c) => <button key={c.id} className="dot" style={{ background: c.colour }} title={c.name} aria-label={c.name} aria-pressed={c.id === on} onContextMenu={(e) => colourActions.menu(e, stripAxis, c.id)} onClick={(e) => (c.id === on ? colourActions.edit(list.id, c.id, e.currentTarget.getBoundingClientRect()) : colourActions.pick(stripAxis, c.id))} />)}
                 <button className="dot plus" title={COPY.addColour} aria-label={COPY.addColour} onClick={(e) => colourActions.add(stripAxis, e.currentTarget.getBoundingClientRect())}>+</button>
               </Fragment>
             );
@@ -1664,7 +1704,7 @@ export function App() {
           <span className="rule" />
           <button className="square" title={COPY.compare} aria-label={COPY.compare} aria-pressed={comparing} onClick={toggleCompare}><GridIcon /></button>
           <button className="square" title={COPY.layerOrder} aria-label={COPY.layerOrder} onClick={() => setOrdering(true)}><LayersIcon /></button>
-          <button className="square" title={COPY.partSettings(part.name)} aria-label={COPY.partSettings(part.name)} onClick={() => setSettings(true)}><GearIcon /></button>
+          <button className="square" title={COPY.partSettings(part.name)} aria-label={COPY.partSettings(part.name)} onClick={() => setSettings({})}><GearIcon /></button>
           </aside>
         )
       ) : (
@@ -1762,7 +1802,7 @@ export function App() {
       )}
       {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} readyMade={() => void openStarter()} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
-      {adding && <NewPart doc={doc} ask={ask} add={addPart} close={() => setAdding(false)} />}
+      {adding && <NewPart doc={doc} folder={adding.folder} ask={ask} add={addPart} close={() => setAdding(false)} />}
       {mode === "draw" && historyOpen && (
         <Beside button={historyButton} label={COPY.history}>
           <div className="heading"><span>{COPY.history}</span><button className="small" onClick={() => setHistoryOpen(false)}>{COPY.done}</button></div>
@@ -1792,7 +1832,7 @@ export function App() {
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
       {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={changeColours} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={changeColours} close={() => setDeleting(undefined)} />}
-      {settings && <PartSettings doc={doc} part={part} setDoc={setDoc} changeColours={changeColours} keepLayer={(l, keep) => void keepLayer(l, keep)} forget={forget} ask={ask} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
+      {settings && <PartSettings doc={doc} part={part} at={settings.at} deleteSlot={deleteSlot} setDoc={setDoc} changeColours={changeColours} keepLayer={(l, keep) => void keepLayer(l, keep)} forget={forget} ask={ask} openMaterials={openMaterials} openOrder={() => { setSettings(false); setOrdering(true); }} close={() => setSettings(false)} />}
       {ordering && <LayerOrder doc={doc} setDoc={setDoc} partId={part.id} close={() => setOrdering(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}

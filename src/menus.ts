@@ -1,0 +1,171 @@
+import { foldersOf, folderOf, isBase, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { listFor } from "./lists";
+import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
+import type { MenuRow } from "./ContextMenu";
+import { COPY } from "./copy";
+
+/** What a menu is opened on. Everything by id, so it is still right when the kit changes under it. */
+export type MenuOn =
+  | { kind: "slot"; id: string }
+  | { kind: "folder"; name: string }
+  | { kind: "base" }
+  | { kind: "layer"; id: string }
+  | { kind: "option"; id: string }
+  | { kind: "colour"; axis: string; id: string }
+  | { kind: "person"; i: number }
+  | { kind: "canvas" };
+
+/** What the menus read of the app beside the kit. */
+export type MenuState = {
+  showing: Showing;
+  unseen: ReadonlySet<string>;
+  /** The option used as a guide. */
+  guide: string | undefined;
+  comparing: boolean;
+  undo: boolean;
+  redo: boolean;
+  grey: boolean;
+  mirror: boolean;
+  /** Which of the test characters stay. */
+  kept: readonly boolean[];
+};
+export type MenuActs = {
+  only: (what: Part | string) => void;
+  hide: (ids: string[]) => void;
+  hideLayer: (id: string) => void;
+  newOption: (p: Part) => void;
+  renameSlot: (p: Part) => void;
+  /** `true`: to the base; nothing: to no folder. */
+  toFolder: (p: Part, to: string | true | undefined) => void;
+  toNewFolder: (p: Part) => void;
+  settings: (p: Part, l?: Layer) => void;
+  deleteSlot: (p: Part) => void;
+  renameFolder: (name: string) => void;
+  /** `true`: into the base. */
+  addSlot: (folder: string | true) => void;
+  ungroup: (name: string) => void;
+  importTo: (p: Part, l: Layer) => void;
+  exportFrom: (p: Part, l: Layer) => void;
+  levels: (p: Part, l: Layer) => void;
+  clear: (p: Part, l: Layer) => void;
+  guide: (p: Part, o: Option) => void;
+  compare: (o?: Option) => void;
+  renameOption: (p: Part, o: Option) => void;
+  duplicateOption: (p: Part, o: Option) => void;
+  deleteOption: (p: Part, o: Option) => void;
+  changeColour: (listId: string, id: string) => void;
+  duplicateColour: (axis: string, id: string) => void;
+  deleteColour: (listId: string, id: string) => void;
+  keep: (i: number) => void;
+  newPerson: (i: number) => void;
+  savePerson: (i: number) => void;
+  undo: () => void;
+  redo: () => void;
+  whole: () => void;
+  justThis: () => void;
+  grey: (on: boolean) => void;
+  mirror: () => void;
+  faceGuide: () => void;
+  fit: () => void;
+};
+
+/** The rows of the menu for the thing under the pointer. No React here. */
+export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): MenuRow[] {
+  const drawn = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
+  const eye = (off: boolean, disabled: boolean, pick: () => void): MenuRow => ({ name: off ? COPY.show : COPY.hide, disabled, pick });
+  switch (on.kind) {
+    case "slot": {
+      const p = doc.parts.find((x) => x.id === on.id);
+      if (!p) return [];
+      const base = isBase(doc, p), none = !wornOf(doc.character, p).length, now = base || folderOf(doc, p);
+      const place = (name: string, to: string | true | undefined): MenuRow => ({ name, on: now === to, pick: () => act.toFolder(p, to) });
+      return [
+        ...(base ? [] : [
+          { name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) },
+          eye(s.unseen.has(p.id), none || !canHide(doc, p), () => act.hide([p.id])),
+          "-" as const,
+        ]),
+        { name: COPY.newOne(oneOf(p)), pick: () => act.newOption(p) },
+        { name: COPY.renameShort, pick: () => act.renameSlot(p) },
+        { name: COPY.moveToFolder, rows: [
+          place(COPY.baseFolder, true), ...foldersOf(doc).map((f) => place(f, f)), place(COPY.noFolder, undefined),
+          "-", { name: COPY.newFolderOpen, pick: () => act.toNewFolder(p) },
+        ] },
+        { name: COPY.slotSettings, pick: () => act.settings(p) },
+        "-",
+        { name: COPY.remove, danger: true, disabled: doc.parts.length < 2, pick: () => act.deleteSlot(p) },
+      ];
+    }
+    case "base": return [{ name: COPY.addPart, pick: () => act.addSlot(true) }];
+    case "folder": {
+      const its = doc.parts.filter((p) => folderOf(doc, p) === on.name), worn = its.filter((p) => wornOf(doc.character, p).length), can = worn.filter((p) => canHide(doc, p));
+      return [
+        { name: COPY.showOnly, on: s.showing.alone?.by === folderKey(on.name), disabled: !worn.length, pick: () => act.only(on.name) },
+        eye(can.length > 0 && can.every((p) => s.unseen.has(p.id)), !can.length, () => act.hide(can.map((p) => p.id))),
+        "-",
+        { name: COPY.renameShort, pick: () => act.renameFolder(on.name) },
+        { name: COPY.addPart, pick: () => act.addSlot(on.name) },
+        { name: COPY.ungroup, pick: () => act.ungroup(on.name) },
+      ];
+    }
+    case "layer": {
+      const p = doc.parts.find((x) => x.layers.some((l) => l.id === on.id)), l = p?.layers.find((x) => x.id === on.id);
+      if (!p || !l) return [];
+      const none = !wornOf(doc.character, p).length;
+      return [
+        // A cutout never shows; what is being drawn always does.
+        eye(s.unseen.has(l.id), none || !!l.mask || (p.id === drawn.id && l.id === doc.layerId), () => act.hideLayer(l.id)),
+        "-",
+        { name: COPY.importShort, disabled: none, pick: () => act.importTo(p, l) },
+        { name: COPY.exportIt, disabled: none, pick: () => act.exportFrom(p, l) },
+        { name: COPY.levels, disabled: none || (!!l.keep && !l.mask), pick: () => act.levels(p, l) },
+        { name: COPY.clearShort, disabled: none, pick: () => act.clear(p, l) },
+        "-",
+        { name: COPY.layerSettings, pick: () => act.settings(p, l) },
+      ];
+    }
+    case "option": {
+      const p = doc.parts.find((x) => x.options.some((o) => o.id === on.id)), o = p?.options.find((x) => x.id === on.id);
+      if (!p || !o) return [];
+      return [
+        { name: COPY.useAsGuide, on: s.guide === o.id, pick: () => act.guide(p, o) },
+        { name: COPY.compare, pick: () => act.compare(o) },
+        "-",
+        { name: COPY.renameShort, pick: () => act.renameOption(p, o) },
+        { name: COPY.duplicate, pick: () => act.duplicateOption(p, o) },
+        "-",
+        { name: COPY.remove, danger: true, disabled: p.options.length < 2, pick: () => act.deleteOption(p, o) },
+      ];
+    }
+    case "colour": {
+      const list = listFor(doc, on.axis);
+      if (!list.colours.some((c) => c.id === on.id)) return [];
+      return [
+        { name: COPY.changeShort, pick: () => act.changeColour(list.id, on.id) },
+        { name: COPY.duplicate, pick: () => act.duplicateColour(on.axis, on.id) },
+        "-",
+        { name: COPY.remove, danger: true, disabled: list.colours.length < 2, pick: () => act.deleteColour(list.id, on.id) },
+      ];
+    }
+    case "person": return [
+      { name: COPY.keepShort, on: !!s.kept[on.i], pick: () => act.keep(on.i) },
+      { name: COPY.newPerson, pick: () => act.newPerson(on.i) },
+      { name: COPY.savePreset, pick: () => act.savePerson(on.i) },
+    ];
+    case "canvas": return [
+      { name: COPY.undo, hint: "Ctrl Z", disabled: !s.undo, pick: act.undo },
+      { name: COPY.redo, hint: "Ctrl Y", disabled: !s.redo, pick: act.redo },
+      "-",
+      { name: COPY.wholeCharacter, hint: "S", on: isWhole(s.showing), pick: act.whole },
+      { name: COPY.justThis, hint: "S", on: isJustThis(s.showing, drawn.id), pick: act.justThis },
+      "-",
+      { name: COPY.inColour, hint: "C", on: !s.grey, pick: () => act.grey(false) },
+      { name: COPY.inGrey, hint: "C", on: s.grey, pick: () => act.grey(true) },
+      "-",
+      { name: COPY.mirror, hint: "M", on: s.mirror, pick: act.mirror },
+      { name: COPY.faceGuide2, hint: "G", on: !!doc.guide?.on, pick: act.faceGuide },
+      { name: COPY.fitShort, hint: "0", pick: act.fit },
+      { name: COPY.compare, hint: "P", on: s.comparing, pick: () => act.compare() },
+    ];
+  }
+}

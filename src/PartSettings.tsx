@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { hasOwnColour, listFor, withLayerList, withOwnList } from "./lists";
 import { folderOf, inFolder, isBase, materialOf, pictureKey, type Doc, type Layer, type Part } from "./kit";
-import { Fragment } from "react";
+import { Fragment, useEffect, useRef } from "react";
 import type { Ask } from "./Ask";
 import { FolderPick } from "./FolderPick";
 import { LayerBlend } from "./LayerBlend";
@@ -17,7 +17,7 @@ const NEW_LIST = "new:";
  * What is set once per part, kept out of the way behind the part's settings button: its name, whether it can be
  * left off, the layers it is drawn on (and how each is coloured), and where those layers sit among all the others.
  */
-export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forget, ask, openOrder, openMaterials, close }: {
+export function PartSettings({ doc, part, setDoc, at, changeColours, keepLayer, forget, deleteSlot, ask, openOrder, openMaterials, close }: {
   doc: Doc;
   part: Part;
   setDoc: Dispatch<SetStateAction<Doc>>;
@@ -25,6 +25,10 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
   changeColours: (change: (d: Doc) => Doc) => void;
   /** Makes a layer keep its pictures' colours, or turns them grey. */
   keepLayer: (layer: Layer, keep: boolean) => void;
+  /** The layer it was opened for. */
+  at?: string | undefined;
+  /** Asks, then deletes a slot. False: it stays. */
+  deleteSlot: (p: Part) => Promise<boolean>;
   /** Drops pictures that no longer belong to anything. */
   forget: (keys: string[]) => void;
   /** Asks before something is deleted, and for names. */
@@ -70,15 +74,11 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
     }));
   };
   const deletePart = async () => {
-    if (doc.parts.length < 2 || !(await ask.confirm(COPY.deletePart(part.name), COPY.remove))) return;
-    forget(part.options.flatMap((o) => part.layers.map((l) => pictureKey(o, l))));
-    close();
-    setDoc((d) => {
-      const parts = d.parts.filter((p) => p.id !== part.id);
-      const next = parts[0]!;
-      return { ...d, parts, base: d.base.filter((id) => id !== part.id), stack: d.stack.filter((id) => !part.layers.some((l) => l.id === id)), partId: next.id, layerId: next.layers[next.layers.length - 1]!.id };
-    });
+    if (await deleteSlot(part)) close();
   };
+  // Asked for from a layer's menu: that layer, among the others.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => { row.current?.scrollIntoView({ block: "center" }); }, []);
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="window" role="dialog" aria-label={COPY.partSettings(part.name)}>
@@ -106,7 +106,7 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
         <div className="heading"><span>{COPY.layers}</span><button className="small" onClick={addLayer}>{COPY.addLayer}</button></div>
         {part.layers.map((l) => (
           <Fragment key={l.id}>
-          <div className={`layerrow${l.keep && !l.mask ? " kept" : ""}`}>
+          <div ref={l.id === at ? row : undefined} className={`layerrow${l.keep && !l.mask ? " kept" : ""}${l.id === at ? " asked" : ""}`}>
             <input type="text" aria-label={COPY.name} value={l.name} onChange={(e) => editLayer(l.id, { name: e.target.value })} />
             {(!l.keep || l.mask) && <select aria-label={COPY.material} title={l.mask ? COPY.openingAbout : materialAbout(materialOf(doc, l))} value={l.mask ? OPENING : l.material} onChange={(e) => editLayer(l.id, e.target.value === OPENING ? { material: "plain", mask: true, clip: undefined, keep: undefined } : { material: e.target.value, mask: undefined })}>
               {doc.materials.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}

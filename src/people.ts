@@ -100,6 +100,13 @@ export const withKept = (doc: Doc, i: number): Doc => {
   return { ...doc, cast: { ...cast, people: cast.people.map((p, at) => (at === i ? { ...p, kept: p.kept ? undefined : true } : p)) } };
 };
 
+/** One of the test characters made anew; the one on the canvas around the slot being drawn. */
+export function withNewPerson(doc: Doc, i: number, part: Part): Doc {
+  const { people, on } = castOf(doc);
+  if (!people[i]) return doc;
+  if (i === on) return { ...doc, character: around(doc, part) };
+  return { ...doc, cast: { on, people: people.map((p, at) => (at === i ? { ...p, character: someone(doc) } : p)) } };
+}
 /** The canvas's character made anew around the slot being drawn, which stays with its colours, as do the skin tone and the name. */
 export function around(doc: Doc, part: Part): Character {
   const c = doc.character, next = someone(doc), same: Partial<Character> = {};

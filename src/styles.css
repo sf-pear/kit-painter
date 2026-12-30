@@ -547,3 +547,15 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .beside { position: fixed; z-index: 3; display: flex; flex-direction: column; gap: 8px; width: 320px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; padding: 12px; border: 1px solid #3d3d45; border-radius: 10px; background: #232328; box-shadow: 0 8px 30px #000a; }
 .small.withicon { gap: 6px; }
 .small.withicon svg { flex: none; width: 15px; height: 15px; }
+/* What opens a menu for a finger: on the row, tile or card it is about. */
+.layerline > .more { align-self: center; }
+.tile { position: relative; min-width: 0; }
+.tile .option { width: 100%; height: 100%; }
+.tile .more { position: absolute; top: 6px; right: 6px; width: 28px; height: 24px; border-radius: 6px; background: #232328b0; }
+.person .more { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border-radius: 6px; background: #232328b0; }
+.ctxmenu .tick svg, .ctxmenu .keyhint svg { width: 14px; height: 14px; vertical-align: -2px; }
+.ctxmenu .turned svg { transform: rotate(180deg); }
+.ctxmenu .back { font-weight: 600; }
+.ctxmenu { max-height: calc(100vh - 16px); overflow-y: auto; }
+@media (pointer: coarse) { .ctxmenu .menuitem { height: 40px; font-size: 15px; } }
+.layerrow.asked { outline: 2px solid #8fa5dc; outline-offset: 4px; border-radius: 4px; }

@@ -91,6 +91,9 @@ export const withColours = (doc: Doc, listId: string, change: (colours: Colour[]
   listId === SKIN ? { ...doc, tones: change(doc.tones) } : { ...doc, lists: doc.lists.map((l) => (l.id === listId ? { ...l, colours: change(l.colours) } : l)) };
 export const editColour = (doc: Doc, listId: string, id: string, patch: Partial<Omit<Colour, "id">>): Doc =>
   withColours(doc, listId, (all) => all.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+/** A colour's copy, right after it. */
+export const withCopy = (doc: Doc, listId: string, id: string, copy: { id: string; name: string }): Doc =>
+  withColours(doc, listId, (all) => all.flatMap((c) => (c.id === id ? [c, { ...c, ...copy }] : [c])));
 const everyCharacter = (doc: Doc, change: (c: Character) => Character): Doc => ({ ...doc, character: change(doc.character), saved: doc.saved.map((s) => ({ ...change(s), id: s.id, name: s.name })) });
 /** Every choice made from a list, whether or not a layer shows it now. */
 const choicesFrom = (doc: Doc, listId: string) => [...new Set([...Object.keys(SHARED), ...axesOf(doc)])].filter((a) => listFor(doc, a).id === listId);

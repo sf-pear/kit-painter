@@ -1,9 +1,10 @@
+import type { MouseEvent } from "react";
 import type { Cast } from "./people";
 import { COPY } from "./copy";
-import { CloseUpIcon, DiceIcon, GridIcon, PinIcon } from "./icons";
+import { CloseUpIcon, DiceIcon, GridIcon, MoreIcon, PinIcon } from "./icons";
 
 /** The test characters, under the canvas: all wear what is being drawn. A tap puts one on the canvas. */
-export function People({ cast, small, size, closeUp, setCloseUp, choose, keep, roll, comparing, compare }: {
+export function People({ cast, small, size, closeUp, setCloseUp, choose, keep, menu, roll, comparing, compare }: {
   cast: Cast;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   size: { width: number; height: number };
@@ -12,6 +13,7 @@ export function People({ cast, small, size, closeUp, setCloseUp, choose, keep, r
   setCloseUp: (on: boolean) => void;
   choose: (i: number) => void;
   keep: (i: number) => void;
+  menu: (e: MouseEvent, i: number) => void;
   roll: () => void;
   /** Compare is open: it shows its own people, and only the buttons stay here. */
   comparing: boolean;
@@ -21,8 +23,9 @@ export function People({ cast, small, size, closeUp, setCloseUp, choose, keep, r
     <div className={`people${comparing ? " comparing" : ""}`} role="group" aria-label={COPY.people}>
       {!comparing && cast.people.map((p, i) => (
         <div className="person" key={i}>
-          <button className="face" aria-pressed={i === cast.on} aria-label={COPY.person(i + 1)} title={i === cast.on ? COPY.onCanvas : COPY.putOnCanvas} onClick={() => choose(i)}><canvas {...size} ref={small(`person:${i}`)} /></button>
+          <button className="face" aria-pressed={i === cast.on} aria-label={COPY.person(i + 1)} title={i === cast.on ? COPY.onCanvas : COPY.putOnCanvas} onClick={() => choose(i)} onContextMenu={(e) => menu(e, i)}><canvas {...size} ref={small(`person:${i}`)} /></button>
           <button className="bare pin" aria-pressed={!!p.kept} aria-label={COPY.keepPerson} title={COPY.keepPerson} onClick={() => keep(i)}><PinIcon /></button>
+          <button className="bare more" aria-haspopup="menu" aria-label={COPY.menuFor(COPY.person(i + 1))} title={COPY.menuFor(COPY.person(i + 1))} onClick={(e) => menu(e, i)}><MoreIcon /></button>
         </div>
       ))}
       <div className="peopletools">

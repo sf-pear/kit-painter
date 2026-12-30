@@ -138,12 +138,27 @@ export function PartSettings({ doc, part, setDoc, changeColours, keepLayer, forg
             </label>
           )}
           {!l.mask && openings.length > 0 && (
-            <label className="row two">
-              <span>{COPY.cutBy}</span>
-              <select value={openings.some((o) => o.id === l.clip) ? l.clip : ""} onChange={(e) => editLayer(l.id, { clip: e.target.value || undefined })}>
-                <option value="">{COPY.notCut}</option>
-                {openings.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-              </select>
+            <>
+              <label className="row two">
+                <span>{COPY.cutBy}</span>
+                <select value={openings.some((o) => o.id === l.clip) ? l.clip : ""} onChange={(e) => editLayer(l.id, { clip: e.target.value || undefined })}>
+                  <option value="">{COPY.notCut}</option>
+                  {openings.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </label>
+              <label className="row two">
+                <span>{COPY.snapTo}</span>
+                <select value={openings.some((o) => o.id === l.snap) ? l.snap : ""} onChange={(e) => editLayer(l.id, { snap: e.target.value || undefined })}>
+                  <option value="">{COPY.notSnapped}</option>
+                  {openings.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </label>
+            </>
+          )}
+          {!l.mask && (
+            <label className="check">
+              <input type="checkbox" checked={!!l.warpsWithBuild} onChange={(e) => editLayer(l.id, { warpsWithBuild: e.target.checked || undefined })} />
+              {COPY.warpsWithBuild}
             </label>
           )}
           </Fragment>

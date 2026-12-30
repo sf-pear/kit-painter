@@ -5,7 +5,7 @@ For anyone who reads or writes a kit: this app, Pixel Forge, a game. Every step 
 **Rules**
 - An id never changes and is never shown. A name is for people. Everything points at other things by id.
 - A field an app doesn't know is kept as it is and written back.
-- `format` is now 5. It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted. The starter kit is then made again.
+- `format` is now 6. It goes up when what is stored changes, and an app opens only kits of its own format: nothing is converted. The starter kit is then made again.
 
 ## The kit file (`.kit.json`)
 
@@ -23,7 +23,8 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `lists` | the other colour lists: `{ id, name, colours }`, each colour `{ id, name, colour }` as a skin tone is. Every kit has `hair`, `eyes`, `eyeball`, `pupil`, `clothes` and `accessories`; a kit with a Makeup slot has `makeup`; a layer's own list has an id of its own. A list always has a colour |
 | `materials` | how grey becomes colour, see `src/paint/ramp.ts` |
 | `parts` | slots: `{ id, name, layers, options, canBeEmpty?, many?, group?, fades? }` |
-| `parts[].layers` | `{ id, name, material, list?, keep?, blend?, opacity?, mask?, clip? }`. `keep`: true where its pictures keep their own colours; they are then stored in colour, and the material and `levels` are not used. `blend`, with `keep`: `multiply`, `overlay` or `soft-light`, how it is mixed with what is under it (absent: it covers it; the sums are in `src/paint/blend.ts`). `opacity`, with `keep`: 0 to 1 (absent: 1). `list`: the colour list it uses, for a layer whose material takes "a colour list" (absent: the usual one for its material). `mask`: it is an opening. `clip`: the id of the opening that cuts it |
+| `parts[].layers` | `{ id, name, material, list?, keep?, blend?, opacity?, mask?, clip?, snap?, warpsWithBuild?, makeupMask?, clipToHead? }`. `keep`: true where its pictures keep their own colours; they are then stored in colour, and the material and `levels` are not used. `blend`: `multiply`, `overlay`, `soft-light`, `skin-ink` or `skin-makeup`, how it is mixed with what is under it (absent: it covers it; the sums are in `src/paint/blend.ts`). `opacity`, with `keep`: 0 to 1 (absent: 1). `list`: the colour list it uses, for a layer whose material takes "a colour list" (absent: the usual one for its material). `mask`: it is an opening. `clip`: the id of the opening that cuts it. `snap`: the id of the opening whose upper curve warps it (eyelashes, eye makeup). `warpsWithBuild`: follows the character's `build` neck/shoulder warp. `makeupMask`: soft-painted makeup coverage mask. `clipToHead`: clipped to the active Face/Head silhouette |
+| `buildBand` | optional `{ start, end }` (normalized 0–1 from top) where the Build warp ramps from 0 to full |
 | `parts[].options` | `{ id, name }` |
 | `stack` | every layer's id, back to front |
 | `character` | the character on the canvas |
@@ -33,7 +34,7 @@ Two fields keep their first names in the file: `parts` are the **slots**, `saved
 | `imports` | which drawing an image file went to, by path |
 | `partId`, `layerId`, `guide` | where the person was, and the drawing guide |
 
-A character: `picks` (by slot: an option's id, `null` for left off, a list where several can be worn), `toneId`, `hair`, `eyes`, `brows?`, `beard?` (absent: as the hair), `colours?` (by layer, absent: the list's first colour), `fades?` (strength by slot, 0 to 1). Every colour is the id of one in its list: `toneId` in `tones`, `hair`, `brows` and `beard` in the hair list, `eyes` in the eyes list. An id that is no longer there shows the list's first colour.
+A character: `picks` (by slot: an option's id, `null` for left off, a list where several can be worn), `toneId`, `hair`, `eyes`, `brows?`, `beard?` (absent: as the hair), `colours?` (by layer, absent: the list's first colour), `fades?` (strength by slot, 0 to 1), `build?` (clamped `-12` to `+18`, absent: `0`). Every colour is the id of one in its list: `toneId` in `tones`, `hair`, `brows` and `beard` in the hair list, `eyes` in the eyes list. An id that is no longer there shows the list's first colour.
 
 ## In the browser
 
@@ -41,4 +42,4 @@ A kit is kept under `doc:<id>`, its drawings under `picture:<id>:<option id>:<la
 
 ## The game file (`kit.json` in the Godot export)
 
-It has a `format` of its own, now 3 (2: a layer's `source` can be `keep`, which has no material; 3: a layer in the stack says `blend` in place of `multiply`), and says `slots`, `options` and `presets`. What each field is for is in the README beside it. It has the colour lists that are used, and characters and ramps go by colour id.
+It has a `format` of its own, now 4 (2: a layer's `source` can be `keep`, which has no material; 3: a layer in the stack says `blend` in place of `multiply`; 4: adds `skin-ink`/`skin-makeup` blends, `warpsWithBuild`, `build`, `buildBand`, and `snap`), and says `slots`, `options` and `presets`. What each field is for is in the README beside it. It has the colour lists that are used, and characters and ramps go by colour id.

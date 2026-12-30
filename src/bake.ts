@@ -1,10 +1,11 @@
 /** Drawings as finished colour pictures: what the shader shows, worked out pixel by pixel for files that go elsewhere. */
-import { blended } from "./paint/blend";
-import { blendOf, isKept, rampOf, type Colours, type Material } from "./paint/ramp";
+import { blended, isSkinBlend, skinBlended, skinLuminance } from "./paint/blend";
+import { blendOf, hexRgb, isKept, rampOf, type Colours, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
+import { snapToOpening } from "./paint/snap";
 import type { Painting } from "./paint/painting";
 import { axisOf, colourOf, listFor } from "./lists";
-import { clipOf, fadeOf, openingOf, materialOf, pictureKey, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { clampBuild, clipOf, DEFAULT_BUILD_BAND, excludeOf, fadeOf, openingOf, materialOf, pictureKey, skinOf, snapOf, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
 
 export const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -59,7 +60,8 @@ export function cutsOf(doc: Doc, painting: Painting, layer: Layer): Cut[] {
 }
 /** A material as strongly as a character shows it. */
 export const fadedFor = (doc: Doc, part: Part, layer: Layer, c: Character): Material => {
-  const m = materialOf(doc, layer), fade = fadeOf(c, part);
+  const m = materialOf(doc, layer);
+  const fade = part.fades && part.layers.some((x) => x.makeupMask) && !layer.makeupMask ? 1 : fadeOf(c, part);
   return fade === 1 ? m : { ...m, opacity: m.opacity * fade };
 };
 const rampFor = (doc: Doc, key: string, m: Material, colour: string) => {
@@ -86,15 +88,31 @@ export function tinted(doc: Doc, layer: Layer): boolean {
  * Overlay and Soft light can't be told in see-through pixels: without `under` the picture is as it is.
  * `cut`: the opening that cuts it.
  */
-export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string): ImageData {
+export function coloured(doc: Doc, painting: Painting, key: string, m: Material, colour: string, whole: boolean, under?: ImageData, cut?: string, skinLum?: number): ImageData {
   // One that keeps its colours is its own ramp: each pixel is looked up in itself.
   const kept = isKept(m), blend = blendOf(m), ramp = rampFor(doc, key, m, colour);
+  const lum = skinLum ?? (() => { const [sr, sg, sb] = hexRgb(skinOf(doc, doc.character)); return skinLuminance(sr / 255, sg / 255, sb / 255); })();
   const data = painting.layer(key).snapshot(), d = data.data, u = under?.data;
   if (cut) { const by = painting.layer(cut).snapshot().data; for (let i = 3; i < d.length; i += 4) d[i] = Math.round((d[i]! * by[i]!) / 255); }
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     const from = kept ? d : ramp, g = kept ? i : d[i]! * 4, r = from[g]!, gr = from[g + 1]!, b = from[g + 2]!;
-    if (whole && u && (blend === "overlay" || blend === "soft-light")) {
+    if (whole && u && isSkinBlend(blend)) {
+      const a = (d[i + 3]! / 255) * m.opacity;
+      const a1 = (blend === "skin-ink" ? 0.8 : 0.68) * a;
+      const a2 = (blend === "skin-ink" ? 0.08 + 0.24 * (1 - lum) : 0.14 + 0.28 * (1 - lum)) * a;
+      const outA = a1 + a2 - a1 * a2;
+      if (outA > 0 && u[i + 3]) {
+        for (let n = 0; n < 3; n++) {
+          const underC = u[i + n]! / 255, topC = [r, gr, b][n]! / 255;
+          const blendedC = skinBlended(blend, underC, topC, a, lum);
+          d[i + n] = Math.round(Math.min(1, Math.max(0, (blendedC - underC * (1 - outA)) / outA)) * 255);
+        }
+        d[i + 3] = Math.round(outA * u[i + 3]!);
+      } else {
+        d[i + 3] = 0;
+      }
+    } else if (whole && u && (blend === "overlay" || blend === "soft-light")) {
       for (let n = 0; n < 3; n++) d[i + n] = Math.round(blended(blend, u[i + n]! / 255, [r, gr, b][n]! / 255) * 255);
       // Nothing shows where there is nothing under it.
       d[i + 3] = Math.round((d[i + 3]! * m.opacity * u[i + 3]!) / 255);
@@ -110,25 +128,88 @@ export function coloured(doc: Doc, painting: Painting, key: string, m: Material,
   }
   return data;
 }
+
+function warpBuild(src: ImageData, build: number, start: number, end: number): ImageData {
+  const { width: w, height: h, data: s } = src;
+  const out = new ImageData(w, h), d = out.data;
+  const span = Math.max(1e-6, end - start);
+  for (let y = 0; y < h; y++) {
+    const ny = (y + 0.5) / h;
+    const raw = Math.min(1, Math.max(0, (ny - start) / span));
+    const t = raw * raw * (3 - 2 * raw);
+    const sx = 1 + build * t;
+    for (let x = 0; x < w; x++) {
+      const fx = ((x + 0.5) / w - 0.5) / sx + 0.5;
+      if (fx < 0 || fx >= 1) continue;
+      const gx = fx * w - 0.5;
+      const x0 = Math.floor(gx), x1 = x0 + 1, f = gx - x0;
+      const c0 = Math.max(0, Math.min(w - 1, x0)), c1 = Math.max(0, Math.min(w - 1, x1));
+      const i0 = (y * w + c0) * 4, i1 = (y * w + c1) * 4, di = (y * w + x) * 4;
+      const a0 = s[i0 + 3]! / 255, a1 = s[i1 + 3]! / 255;
+      const a = a0 * (1 - f) + a1 * f;
+      if (a <= 0) continue;
+      for (let c = 0; c < 3; c++) {
+        const premul = s[i0 + c]! * a0 * (1 - f) + s[i1 + c]! * a1 * f;
+        d[di + c] = Math.round(premul / a);
+      }
+      d[di + 3] = Math.round(a * 255);
+    }
+  }
+  return out;
+}
+
 /** The character as one picture, the way the app shows it. `below`: only what is behind that layer. */
 export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer): ImageData {
   const canvas = document.createElement("canvas");
   canvas.width = painting.w;
   canvas.height = painting.h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const [sr, sg, sb] = hexRgb(skinOf(doc, c));
+  const skinLum = skinLuminance(sr / 255, sg / 255, sb / 255);
+  const build = c.build ? clampBuild(c.build) / 100 : 0;
+  const band = doc.buildBand ?? DEFAULT_BUILD_BAND;
   for (const { part, layer } of stacked(doc)) {
     if (layer.id === below?.id) break;
     const m = fadedFor(doc, part, layer, c), blend = blendOf(m), colour = shadeNow(doc, layer, c)?.colour ?? "", cut = cutNow(doc, painting, c, layer);
+    const excludeKey = excludeOf(doc, c, layer);
+    const excludeData = excludeKey && painting.has(excludeKey) && painting.layer(excludeKey).bounds() ? painting.layer(excludeKey).snapshot().data : undefined;
+    const snapKey = snapOf(doc, c, layer);
+    const snapMask = snapKey && painting.has(snapKey) && painting.layer(snapKey).bounds() ? canvasOf(painting.layer(snapKey).snapshot()) : undefined;
     for (const o of wornOf(c, part)) {
       const key = drawingOf(painting, o, layer);
       if (!key) continue;
-      const top = coloured(doc, painting, key, m, colour, blend === "normal", undefined, cut);
-      if (blend === "normal") { ctx.drawImage(canvasOf(top), 0, 0); continue; }
+      let top = coloured(doc, painting, key, m, colour, blend === "normal" && !snapMask, undefined, cut, skinLum);
+      if (snapMask) {
+        const snapped = snapToOpening(canvasOf(top), snapMask);
+        top = snapped.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, painting.w, painting.h);
+      }
+      if (excludeData) {
+        const td = top.data;
+        for (let i = 3; i < td.length; i += 4) td[i] = Math.round((td[i]! * (255 - excludeData[i]!)) / 255);
+      }
+      if (layer.warpsWithBuild && build) {
+        top = warpBuild(top, build, band.start, band.end);
+      }
+      if (blend === "normal") {
+        if (snapMask) ctx.globalAlpha = m.opacity;
+        ctx.drawImage(canvasOf(top), 0, 0);
+        if (snapMask) ctx.globalAlpha = 1;
+        continue;
+      }
       // Not the canvas's own blends: they also paint where there is nothing underneath.
       const all = ctx.getImageData(0, 0, painting.w, painting.h), d = all.data, t = top.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const a = (t[i + 3]! / 255) * m.opacity;
-        if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a) + 255 * a * blended(blend, d[i + n]! / 255, t[i + n]! / 255));
+      if (isSkinBlend(blend)) {
+        for (let i = 0; i < d.length; i += 4) {
+          const a = (t[i + 3]! / 255) * m.opacity;
+          if (a && d[i + 3]) {
+            for (let n = 0; n < 3; n++) d[i + n] = Math.round(skinBlended(blend, d[i + n]! / 255, t[i + n]! / 255, a, skinLum) * 255);
+          }
+        }
+      } else {
+        for (let i = 0; i < d.length; i += 4) {
+          const a = (t[i + 3]! / 255) * m.opacity;
+          if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a) + 255 * a * blended(blend, d[i + n]! / 255, t[i + n]! / 255));
+        }
       }
       ctx.putImageData(all, 0, 0);
     }

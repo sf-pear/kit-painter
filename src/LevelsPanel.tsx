@@ -13,13 +13,16 @@ function Spread({ greys }: { greys: Float64Array }) {
 }
 
 /** One drawing's levels: the same panel over the canvas and in the import window. */
-export function LevelsPanel({ levels = NO_LEVELS, set, greys, base }: {
+export function LevelsPanel({ levels = NO_LEVELS, set, greys, base, mode, onAuto, onRaw }: {
   levels: Levels | undefined;
   /** Nothing: as drawn. */
   set: (levels: Levels | undefined) => void;
   greys: Float64Array;
   /** Where Fit puts the most common grey: the material's base. */
   base: number;
+  mode?: "auto" | "raw" | "manual";
+  onAuto?: () => void;
+  onRaw?: () => void;
 }) {
   const to = (patch: Partial<Levels>) => { const l = { ...levels, ...patch }; set(isPlain(l) ? undefined : l); };
   const fitted = fitLevels(greys, base, levels), empty = commonGrey(greys) === undefined;
@@ -40,10 +43,22 @@ export function LevelsPanel({ levels = NO_LEVELS, set, greys, base }: {
       {row(COPY.whitePoint, levels.white, 1, MAX_WHITE, 1, `${levels.white}`, (white) => to({ white, black: Math.min(white - 1, levels.black) }))}
       {/* Evenly spread to the eye: as far from ½ to 1 as from 1 to 2. */}
       {row(COPY.gamma, Math.log10(levels.gamma), Math.log10(MIN_GAMMA), Math.log10(MAX_GAMMA), 0.01, levels.gamma.toFixed(2), (v) => to({ gamma: Math.abs(v) < 0.005 ? 1 : 10 ** v }))}
-      <div className="pair">
-        <button type="button" className="small" title={COPY.fitAbout} disabled={!fitted} onClick={() => fitted && set(fitted)}>{COPY.fitLevels}</button>
-        <button type="button" className="small" disabled={isPlain(levels)} onClick={() => set(undefined)}>{COPY.reset}</button>
-      </div>
+      {mode ? (
+        <>
+          <div className="pill wide" role="group" aria-label={COPY.levels}>
+            <button type="button" className="small" title={COPY.fitAbout} aria-pressed={mode === "auto"} disabled={!fitted} onClick={() => onAuto?.()}>{COPY.autoLevels}</button>
+            <button type="button" className="small" aria-pressed={mode === "raw"} disabled={isPlain(levels) && mode === "raw"} onClick={() => onRaw?.()}>{COPY.rawLevels}</button>
+          </div>
+          {mode === "manual" && (
+            <button type="button" className="small" title={COPY.fitAbout} disabled={!fitted} onClick={() => onAuto?.()}>{COPY.snapToAuto}</button>
+          )}
+        </>
+      ) : (
+        <div className="pair">
+          <button type="button" className="small" title={COPY.fitAbout} disabled={!fitted} onClick={() => fitted && set(fitted)}>{COPY.fitLevels}</button>
+          <button type="button" className="small" disabled={isPlain(levels)} onClick={() => set(undefined)}>{COPY.reset}</button>
+        </div>
+      )}
       {!fitted && !empty && <p className="about">{COPY.tooBlack}</p>}
     </div>
   );

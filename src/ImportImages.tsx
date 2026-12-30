@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GREY } from "./paint/ramp";
 import { Surface } from "./paint/surface";
-import { fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
+import { commonGrey, fitLevels, greysOf, levelledRamp, type Levels } from "./paint/levels";
 import { layerRamp } from "./lists";
 import { USUAL_PARTS, materialOf, pictureKey, toggled, withKeep, withPick, wornOf, type Doc, type Layer, type Part } from "./kit";
 import { guessAll, partOfPlace, placeKey, pruned, remembered, settle, withOption, withPart, type Incoming, type Place } from "./import-names";
@@ -10,10 +10,22 @@ import { LevelsPanel } from "./LevelsPanel";
 import { COPY, materialName } from "./copy";
 
 /** An image of the drop: how it looks on the canvas, small and grey, and where it goes. */
-type Item = Incoming & { small: HTMLCanvasElement; /** The same with its own colours. */ own: HTMLCanvasElement; greys: Float64Array; width: number; height: number; place: Place | undefined; levels: Levels | undefined };
+type LevelMode = "auto" | "raw" | "manual";
+type Item = Incoming & { small: HTMLCanvasElement; /** The same with its own colours. */ own: HTMLCanvasElement; greys: Float64Array; width: number; height: number; place: Place | undefined; levels: Levels | undefined; levelMode: LevelMode };
 /** What the window hands back: the kit with room for the files, and each file's picture key. */
 export type Import = { doc: Doc; files: { file: File; key: string; /** Its colours are kept. */ keep: boolean }[] };
 const SMALL = 200;
+
+function autoLevelFor(draft: Doc, place: Place | undefined, greys: Float64Array): { levelMode: "auto" | "raw"; levels: Levels | undefined } {
+  const layer = place && partOfPlace(draft, place)?.layers.find((l) => l.id === place.layerId);
+  if (!layer || layer.keep || layer.mask) return { levelMode: "raw" as const, levels: undefined };
+  const base = materialOf(draft, layer).base, common = commonGrey(greys);
+  if (common !== undefined && Math.abs(common - base * 255) > 8) {
+    const fitted = fitLevels(greys, base);
+    if (fitted) return { levelMode: "auto" as const, levels: fitted };
+  }
+  return { levelMode: "raw" as const, levels: undefined };
+}
 
 /** A small grey picture through a ramp; without one, in its own colours. */
 function Shown({ item, ramp, className }: { item: Item; ramp: Uint8Array | undefined; className?: string }) {
@@ -54,7 +66,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const read: Omit<Item, "place" | "levels">[] = [];
+      const read: Omit<Item, "place" | "levels" | "levelMode">[] = [];
       const w = Math.min(SMALL, doc.width), h = Math.max(1, Math.round((w * doc.height) / doc.width));
       for (const f of files) {
         const picture = await createImageBitmap(f.file).catch(() => undefined);
@@ -76,7 +88,9 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
       setUnread(files.length - read.length);
       setItems(read.map((r, i) => {
         const place = known[i] ?? places[i];
-        return { ...r, place, levels: place && doc.levels?.[placeKey(place)] };
+        const saved = place && doc.levels?.[placeKey(place)];
+        const level = saved ? { levelMode: "manual" as const, levels: saved } : autoLevelFor(next, place, r.greys);
+        return { ...r, place, ...level };
       }));
     })();
     return () => { live = false; };
@@ -96,17 +110,29 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
   const placed = list.filter((x) => x.place);
   const isNew = (p: Part) => !doc.parts.some((x) => x.id === p.id);
 
+  const levelFor = (d: Doc, x: Item, place: Place | undefined): Pick<Item, "levels" | "levelMode"> => {
+    if (!place) return x.levelMode === "manual" ? { levels: x.levels, levelMode: "manual" } : { levels: undefined, levelMode: "raw" };
+    if (x.levelMode === "manual") return { levels: x.levels, levelMode: "manual" };
+    const saved = !x.place ? doc.levels?.[placeKey(place)] : undefined;
+    if (saved) return { levels: saved, levelMode: "manual" };
+    if (x.levelMode === "auto" || !x.place) return autoLevelFor(d, place, x.greys);
+    return { levels: x.levels, levelMode: x.levelMode };
+  };
   /** Puts the picked image in a place; one already there comes out. */
-  const put = (place: Place | undefined) => setItems((all) => all?.map((x, i) =>
-    i === picked ? { ...x, place, levels: x.levels ?? (place && doc.levels?.[placeKey(place)]) }
-      : place && x.place && placeKey(x.place) === placeKey(place) ? { ...x, place: undefined } : x));
+  const put = (place: Place | undefined, nextDraft = draft) => setItems((all) => all?.map((x, i) =>
+    i === picked ? { ...x, place, ...levelFor(nextDraft, x, place) }
+      : place && x.place && placeKey(x.place) === placeKey(place) ? { ...x, place: undefined, ...levelFor(nextDraft, x, undefined) } : x));
   /** Moves some images to a part, its option and layer read from their names again. */
   const moveTo = (which: number[], name: string) => {
     const others = new Set(list.flatMap((x, i) => (x.place && !which.includes(i) ? [placeKey(x.place)] : [])));
     const guesses = guessAll(doc, list.map((x) => x.path), name).filter((_, i) => which.includes(i));
     const [next, places] = settle(draft, guesses, others);
     setDraft(next);
-    setItems((all) => all?.map((x, i) => (which.includes(i) ? { ...x, place: places[which.indexOf(i)] } : x)));
+    setItems((all) => all?.map((x, i) => {
+      if (!which.includes(i)) return x;
+      const place = places[which.indexOf(i)];
+      return { ...x, place, ...levelFor(next, x, place) };
+    }));
   };
   /** Layers made here, for pictures that differ from the rest of theirs. */
   const made = useRef(new Set<string>());
@@ -151,14 +177,23 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
     if (!name) return;
     const [next, optionId] = withOption(draft, part.id, name);
     setDraft(next);
-    put({ optionId, layerId: layer.id });
+    put({ optionId, layerId: layer.id }, next);
   };
-  const editLayer = (l: Layer, change: Partial<Layer>) => setDraft((d) => ({ ...d, parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((x) => (x.id === l.id ? { ...x, ...change } : x)) })) }));
+  const editLayer = (l: Layer, change: Partial<Layer>) => {
+    const next: Doc = { ...draft, parts: draft.parts.map((p) => ({ ...p, layers: p.layers.map((x) => (x.id === l.id ? { ...x, ...change } : x)) })) };
+    setDraft(next);
+    if (change.material !== undefined) {
+      setItems((all) => all?.map((x) => (x.place?.layerId === l.id && x.levelMode === "auto" ? { ...x, ...autoLevelFor(next, x.place, x.greys) } : x)));
+    }
+  };
   const renameOption = (id: string, name: string) => setDraft((d) => ({ ...d, parts: d.parts.map((p) => ({ ...p, options: p.options.map((o) => (o.id === id ? { ...o, name } : o)) })) }));
-  const fitAll = () => setItems((all) => all?.map((x) => {
+  const autoAll = () => setItems((all) => all?.map((x) => {
     const l = x.place && partOfPlace(draft, x.place)?.layers.find((y) => y.id === x.place!.layerId);
-    return l && !l.keep ? { ...x, levels: fitLevels(x.greys, materialOf(draft, l).base) ?? x.levels } : x;
+    if (!l || l.keep || l.mask) return x;
+    const fitted = fitLevels(x.greys, materialOf(draft, l).base);
+    return fitted ? { ...x, levelMode: "auto", levels: fitted } : x;
   }));
+  const rawAll = () => setItems((all) => all?.map((x) => (x.place ? { ...x, levelMode: "raw", levels: undefined } : x)));
 
   const finish = async () => {
     setBusy(true);
@@ -268,7 +303,21 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
                         </label>
                       )}
                       {!layer.keep && <div className="heading">{COPY.levels}</div>}
-                      {!layer.keep && <LevelsPanel levels={item.levels} greys={item.greys} base={materialOf(draft, layer).base} set={(levels) => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levels } : x)))} />}
+                      {!layer.keep && (
+                        <LevelsPanel
+                          levels={item.levels}
+                          greys={item.greys}
+                          base={materialOf(draft, layer).base}
+                          mode={item.levelMode}
+                          onAuto={() => setItems((all) => all?.map((x, i) => {
+                            if (i !== picked) return x;
+                            const fitted = fitLevels(x.greys, materialOf(draft, layer).base);
+                            return fitted ? { ...x, levelMode: "auto", levels: fitted } : x;
+                          }))}
+                          onRaw={() => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levelMode: "raw", levels: undefined } : x)))}
+                          set={(levels) => setItems((all) => all?.map((x, i) => (i === picked ? { ...x, levels, levelMode: levels ? "manual" : "raw" } : x)))}
+                        />
+                      )}
                     </>
                   )}
                 </>
@@ -321,7 +370,8 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
         )}
         {items && (
           <div className="comparebar">
-            <button className="small" title={COPY.fitAbout} disabled={!placed.length || busy} onClick={fitAll}>{COPY.fitAll}</button>
+            <button className="small" title={COPY.fitAbout} disabled={!placed.length || busy} onClick={autoAll}>{COPY.autoAll}</button>
+            <button className="small" disabled={!placed.length || busy} onClick={rawAll}>{COPY.rawAll}</button>
             <span className="gap" />
             <button className="primary" disabled={!placed.length || busy} onClick={() => void finish()}>{busy ? COPY.importing : COPY.importCount(placed.length)}</button>
           </div>

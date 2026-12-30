@@ -21,8 +21,9 @@ const LISTS: Record<string, { name: string; start: Named }> = {
   eyeball: { name: "Eyeball", start: [["Natural", "#ece6e0"], ["Bloodshot", "#e0b4ae"], ["Amber", "#e0c581"], ["Black", "#2c2634"]] },
   pupil: { name: "Pupil", start: [["Dark", "#120e12"], ["Crimson", "#7c1a20"], ["Golden", "#c9962e"], ["Pale", "#d8d4d0"]] },
   clothes: { name: "Clothes", start: [["Blue", "#35507f"], ["Red", "#a83840"], ["Cream", "#e8e4dc"], ["Charcoal", "#2b2b33"]] },
+  headwear: { name: "Headwear", start: [["Plum", "#5a3d66"], ["Rust", "#7a3b34"], ["Slate", "#324c5c"], ["Moss", "#3e5942"]] },
   accessories: { name: "Accessories", start: [["Gold", "#b9a063"], ["Copper", "#c9803a"], ["Red", "#a83840"], ["Charcoal", "#2b2b33"]] },
-  makeup: { name: "Makeup", start: [["Red", "#a83840"], ["Purple", "#6d3b69"], ["Gold", "#b9a063"], ["Copper", "#c9803a"]] },
+  makeup: { name: "Makeup", start: [["Rose", "#a65152"], ["Berry", "#8c2f39"], ["Wine", "#591a26"], ["Terracotta", "#9c5844"]] },
 };
 /** Every kit has these; makeup comes with its slot. */
 const ALWAYS = ["hair", "eyes", "eyeball", "pupil", "clothes", "accessories"];
@@ -37,7 +38,7 @@ export const materialOf = (doc: Pick<Doc, "materials">, layer: Layer): Material 
 /** Every layer whose colour is its own, not the hair's or the skin's. */
 export const hasOwnColour = (doc: Doc, layer: Layer) => materialOf(doc, layer).source === "own";
 /** The list for an own colour that names none: by what the material is for. */
-const usualList = (m: Material) => { const kind = m.from ?? m.id; return kind === "whites" ? "eyeball" : kind === "pupil" ? "pupil" : "clothes"; };
+const usualList = (m: Material) => { const kind = m.from ?? m.id; return kind === "whites" ? "eyeball" : kind === "pupil" ? "pupil" : kind === "makeup" || kind === "lipstick" ? "makeup" : "clothes"; };
 /** Whether a material is for things worn, not for eyes. */
 export const clothesMaterial = (m: Material) => usualList(m) === "clothes";
 /**

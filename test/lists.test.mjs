@@ -35,7 +35,7 @@ test("a new kit and the starter have four colours in every list", () => {
   assert.ok(doc.lists.some((l) => l.id === "makeup") && !kit.newKit(64, 64, ["Face"]).lists.some((l) => l.id === "makeup"));
   assert.equal(new Set(doc.lists.flatMap((l) => l.colours.map((c) => c.id))).size, doc.lists.length * 4);
   const starter = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
-  assert.deepEqual([starter.tones, ...starter.lists.map((l) => l.colours)].map((l) => l.length), Array(7).fill(4));
+  assert.deepEqual([starter.tones, ...starter.lists.map((l) => l.colours)].map((l) => l.length), Array(9).fill(4));
 });
 test("changing a colour changes everyone who wears it", () => {
   const doc = lists.editColour(made(), "hair", "hair-9e4324", { colour: "#ff0000" });

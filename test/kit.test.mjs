@@ -19,7 +19,7 @@ test("a new kit's eyes are cut by the eyelids, in whatever order the parts were 
   let late = kit.newKit(768, 768, ["Face"]);
   for (const n of ["Eyelids", "Iris", "Pupil", "Eyeball"]) late = kit.newPart(late, n);
   for (const doc of [made, late]) {
-    const opening = layerOf(doc, "Eyelids", "Opening");
+    const opening = layerOf(doc, "Eyelids", "Cutout");
     for (const [p, l] of [["Iris", "Iris"], ["Pupil", "Pupil"], ["Eyeball", "White"]]) assert.equal(layerOf(doc, p, l).clip, opening.id);
     const shown = kit.stackOf(doc, doc.character, "#c89068");
     assert.ok(!shown.some((x) => x.id.endsWith(opening.id)), "the opening itself is never shown");
@@ -63,7 +63,7 @@ test("file names find the eye's parts, whatever they are called", () => {
   const now = kit.newKit(768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
   const files = ["iris_blue.png", "pupil_slit.png", "sclera_red.png", "lid_hooded_mask.png", "lid_hooded_lids.png"];
   assert.deepEqual(names.guessAll(now, files).map((g) => g.part), ["Iris", "Pupil", "Eyeball", "Eyelids", "Eyelids"]);
-  assert.equal(names.guessAll(now, files)[3].layer, "Opening");
+  assert.equal(names.guessAll(now, files)[3].layer, "Cutout");
 });
 
 test("a kit of another format is refused, and what this one doesn't know is kept", () => {
@@ -105,4 +105,19 @@ test("Show only this: the bare face, body and ears stay under it", () => {
   const eyes = doc.parts.filter((p) => p.group === "Eyes").map((p) => p.id);
   assert.ok(eyes.length > 1);
   assert.deepEqual([...kit.shownAlone(doc, eyes[0], true)].filter((id) => !kit.isBase(doc, doc.parts.find((p) => p.id === id))), eyes, "with the rest under its heading");
+});
+
+test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and skin-aware blends lift on dark skin", async () => {
+  const blend = await server.ssrLoadModule("/src/paint/blend.ts");
+  assert.equal(kit.clampBuild(-50), -12);
+  assert.equal(kit.clampBuild(40), 18);
+  assert.equal(kit.clampBuild(7), 7);
+  const doc = kit.newKit(768, 768, ["Eyelids", "Eyelashes", "Eye makeup"]);
+  const opening = layerOf(doc, "Eyelids", "Cutout");
+  assert.equal(layerOf(doc, "Eyelashes", "Lashes").snap, opening.id);
+  assert.equal(layerOf(doc, "Eye makeup", "Makeup").exclude, opening.id);
+  // Hybrid skin-ink blend lifts crimson ink slightly more on deep skin than pure multiply
+  const deepPureMul = 0.2 * 0.8;
+  const deepHybrid = blend.skinBlended("skin-ink", 0.2, 0.8, 1, 0.15);
+  assert.ok(deepHybrid > deepPureMul, "skin-ink lifts colour on deep skin");
 });

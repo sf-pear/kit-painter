@@ -1,8 +1,8 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { groupsOf, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { axesOf } from "./lists";
 import { COPY } from "./copy";
-import { ChevronDownIcon, ChevronRightIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GuideIcon, LayersIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, CopyIcon, EraserIcon, EyeIcon, EyeOffIcon, FoldAwayIcon, FolderIcon, GearIcon, GripIcon, GuideIcon, LayersIcon, MaskIcon, PlusIcon, RenameIcon, TrashIcon } from "./icons";
 import { useHold } from "./useHold";
 
 export type BuilderActions = {
@@ -19,6 +19,7 @@ export type BuilderActions = {
   tap: (o: Option) => void;
   takeOff: () => void;
   newOption: () => void;
+  duplicate: () => void;
   guide: () => void;
   rename: () => void;
   clear: () => void;
@@ -26,6 +27,8 @@ export type BuilderActions = {
   strength: (v: number) => void;
   menu: (e: MouseEvent, kind: "option" | "part", choose: () => void) => void;
   chooseOption: (o: Option) => void;
+  /** Reorders a slot (and its drawn layers in `doc.stack`) to another slot's position. */
+  reorder: (fromPartId: string, toPartId: string) => void;
 };
 
 /** Draw's right side, in two sections: what the chosen slot can wear, and the slots as a list of layers. */
@@ -57,6 +60,8 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
 }) {
   const c = doc.character, worn = wornOf(c, part);
   const hold = useHold((id) => { const p = doc.parts.find((x) => x.id === id || x.layers.some((l) => l.id === id)); if (p) act.only(p); });
+  const [dragId, setDragId] = useState<string>();
+  const [overId, setOverId] = useState<string>();
 
   // The row being drawn on stays in sight.
   const row = useRef<HTMLDivElement>(null);
@@ -78,22 +83,39 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
     const on = wornOf(c, p), chosen = p.id === part.id, off = unseen.has(p.id), many = p.layers.length > 1;
     const deep = inGroup ? " in1" : "";
     return (
-      <div className="slot" key={p.id}>
-        <div className={`layerline${deep}${chosen ? (many ? " open" : " on") : ""}${off || !on.length ? " off" : ""}`} ref={chosen && !many ? row : undefined}>
+      <div
+        className="slot"
+        key={p.id}
+        draggable
+        onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", p.id); setDragId(p.id); }}
+        onDragOver={(e) => { if (dragId && dragId !== p.id) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOverId(p.id); } }}
+        onDragLeave={() => { if (overId === p.id) setOverId(undefined); }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const from = dragId ?? e.dataTransfer.getData("text/plain");
+          setDragId(undefined); setOverId(undefined);
+          if (from && from !== p.id) act.reorder(from, p.id);
+        }}
+        onDragEnd={() => { setDragId(undefined); setOverId(undefined); }}
+      >
+        <div className={`layerline${deep}${chosen ? (many ? " open" : " on") : ""}${off || !on.length ? " off" : ""}${overId === p.id ? " dropover" : ""}`} ref={chosen && !many ? row : undefined}>
           {eye(p.name, [p.id], off, !on.length, p)}
           <button className="linename" aria-current={(chosen && !many) || undefined} onClick={() => act.choose(p)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p))}>
             <canvas className="mini" width={72} height={72} ref={small(`slot:${p.id}`)} />
             <span className="names"><span>{p.name}</span><span className="worn">{on.length ? on.map((o) => o.name).join(", ") : COPY.none}</span></span>
           </button>
+          <span className="grip" title={COPY.dragLayer(p.name)} aria-hidden="true"><GripIcon /></span>
         </div>
         {/* Front first, as they lie. */}
         {many && [...p.layers].reverse().map((l) => {
           const here = chosen && l.id === layer.id, gone = off || unseen.has(l.id);
+          const isMask = !!l.mask || l.material === "lipstick";
           return (
             <div key={l.id} className={`layerline sub${deep}${here ? " on" : ""}${gone || !on.length ? " off" : ""}`} ref={here ? row : undefined}>
               {l.mask ? <span className="noeye" /> : eye(`${p.name} ${l.name}`, [l.id], gone, off || !on.length)}
               <button className="linename" aria-current={here || undefined} onClick={() => act.choose(p, l)} onContextMenu={(e) => act.menu(e, "part", () => act.choose(p, l))}>
-                <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} /><span className="names"><span>{l.name}</span></span>
+                <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} />
+                <span className="names"><span>{l.name}{isMask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
               </button>
             </div>
           );
@@ -106,7 +128,23 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
     <aside className="side builder">
       <section className="panelpart wears">
         <header className="partbar">
-          <button className="barname" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{part.name}</span></button>
+          <button className="bare" aria-expanded={open} title={open ? COPY.foldPanel : COPY.showPanel} onClick={() => setOpen(!open)}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}</button>
+          <select
+            className="slotpick"
+            aria-label={COPY.category}
+            value={part.id}
+            onChange={(e) => { const next = doc.parts.find((x) => x.id === e.target.value); if (next) act.choose(next); }}
+          >
+            {groupsOf([...doc.parts].reverse()).map((g) => (
+              g.name ? (
+                <optgroup key={g.name} label={g.name}>
+                  {g.parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </optgroup>
+              ) : (
+                g.parts.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)
+              )
+            ))}
+          </select>
           <span className="barabout">{option?.name ?? COPY.none}</span>
           {tool(COPY.foldPanel, <FoldAwayIcon />, act.fold)}
         </header>
@@ -130,6 +168,7 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
             </div>
             <footer className="parttools">
               {tool(COPY.useAsGuide, <GuideIcon />, act.guide, { disabled: !option, on: !!option && reference === option.id, about: option && (reference === option.id ? COPY.stopGuide(option.name) : COPY.useAsGuideAbout(option.name)) })}
+              {tool(COPY.duplicate, <CopyIcon />, act.duplicate, { disabled: !option, about: option && COPY.copyOf(option.name) })}
               {tool(COPY.rename, <RenameIcon />, act.rename, { disabled: !option, about: option && COPY.renameIt(option.name) })}
               {tool(COPY.clearLayerShort, <EraserIcon />, act.clear, { disabled: !canDraw })}
               <span className="gap" />
@@ -145,7 +184,8 @@ export function BuilderPanel({ doc, part, layer, option, open, setOpen, wornOnly
           <button className="small" aria-pressed={wornOnly} onClick={() => setWornOnly(!wornOnly)}>{COPY.wornOnly}</button>
         </header>
         <div className="layerlist">
-          {groupsOf(doc.parts).map((g) => {
+          {/* Front on top, back on bottom — matching Photoshop/Procreate and Layer Order. */}
+          {groupsOf([...doc.parts].reverse()).map((g) => {
             // The slot being drawn stays listed, worn or not.
             const listed = g.parts.filter((p) => !wornOnly || p.id === part.id || wornOf(c, p).length);
             if (!listed.length) return null;

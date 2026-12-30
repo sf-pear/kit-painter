@@ -2,6 +2,7 @@ import { isPlain, levelsTable, type Levels } from "./levels";
 import type { MyPaint } from "./mypaint";
 import { Push } from "./push";
 import { Retouch, joined, type Box } from "./retouch";
+import { Smudge } from "./smudge";
 
 /**
  * One painted layer: soft-edged, kept as grey + see-through (the colour comes later, from a ramp).
@@ -10,8 +11,8 @@ import { Retouch, joined, type Box } from "./retouch";
 export type Brush = {
   /** Mirror: every stamp is also made on the other side of this upright line (x in picture pixels). */
   mirror?: number | undefined;
-  /** Paint adds, erase takes away, dodge and burn lighten and darken what is there, push drags it along (liquify). */
-  kind: "paint" | "erase" | "dodge" | "burn" | "push";
+  /** Paint adds, erase takes away, dodge and burn lighten and darken what is there, smudge blends RGBA pixels, push drags it along (liquify). */
+  kind: "paint" | "erase" | "dodge" | "burn" | "smudge" | "push";
   /** Diameter in picture pixels at full pressure. */
   size: number;
   /** 0 = a crisp edge, 1 = fading out from the middle. */
@@ -36,8 +37,16 @@ function makeTip(shade: number, soft: number): HTMLCanvasElement {
   const ctx = c.getContext("2d")!;
   const g = ctx.createRadialGradient(TIP / 2, TIP / 2, 0, TIP / 2, TIP / 2, TIP / 2);
   const rgb = `${shade},${shade},${shade}`;
+  const core = (1 - soft) * 0.94;
   g.addColorStop(0, `rgba(${rgb},1)`);
-  g.addColorStop((1 - soft) * 0.94, `rgba(${rgb},1)`);
+  if (core > 0.01) g.addColorStop(core, `rgba(${rgb},1)`);
+  if (soft > 0.05) {
+    // Smooth Gaussian-like bell falloff that fills the brush circle naturally while feathering smoothly to zero.
+    const span = 1 - core;
+    g.addColorStop(core + span * 0.40, `rgba(${rgb},${(1 - soft * 0.35).toFixed(3)})`);
+    g.addColorStop(core + span * 0.70, `rgba(${rgb},${(1 - soft * 0.75).toFixed(3)})`);
+    g.addColorStop(core + span * 0.90, `rgba(${rgb},${(1 - soft * 0.95).toFixed(3)})`);
+  }
   g.addColorStop(1, `rgba(${rgb},0)`);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, TIP, TIP);
@@ -73,7 +82,7 @@ export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((
 export class Surface {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined } | undefined;
+  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined; smudge?: { on: Smudge; image: ImageData } | undefined } | undefined;
 
   /** Liquify: the drawing as it was before the first push, kept from push to push so none of them blurs the last. */
   private pushed: { on: Push; image: ImageData } | undefined;
@@ -138,6 +147,16 @@ export class Surface {
   private stamp(x: number, y: number, p: number) {
     const s = this.stroke!;
     const d = Math.max(1, s.brush.size * (0.15 + 0.85 * p));
+    if (s.smudge) {
+      const { on, image } = s.smudge;
+      const b0 = on.dab(0, x, y, d, s.brush.soft, s.brush.strength);
+      if (b0) this.ctx.putImageData(image, 0, 0, b0.x0, b0.y0, b0.x1 - b0.x0, b0.y1 - b0.y0);
+      if (s.brush.mirror !== undefined && Math.abs(x - s.brush.mirror) >= 0.5) {
+        const b1 = on.dab(1, 2 * s.brush.mirror - x, y, d, s.brush.soft, s.brush.strength);
+        if (b1) this.ctx.putImageData(image, 0, 0, b1.x0, b1.y0, b1.x1 - b1.x0, b1.y1 - b1.y0);
+      }
+      return;
+    }
     if (s.retouch) {
       const { on } = s.retouch;
       s.retouch.here = joined(s.retouch.here, on.stamp(x, y, d, s.brush.soft));
@@ -170,10 +189,11 @@ export class Surface {
       this.stroke = { brush, tip: this.canvas, x, y, p, left: 0 };
       return;
     }
-    const image = brush.kind === "dodge" || brush.kind === "burn" ? this.snapshot() : undefined;
+    const image = brush.kind === "dodge" || brush.kind === "burn" || brush.kind === "smudge" ? this.snapshot() : undefined;
     this.stroke = {
-      brush, tip: makeTip(brush.shade, brush.soft), x, y, p, left: 0,
-      retouch: image && { on: new Retouch(image.data, this.w, this.h, brush.kind as "dodge" | "burn", brush.strength), image },
+      brush, tip: brush.kind === "smudge" ? this.canvas : makeTip(brush.shade, brush.soft), x, y, p, left: 0,
+      retouch: image && (brush.kind === "dodge" || brush.kind === "burn") ? { on: new Retouch(image.data, this.w, this.h, brush.kind, brush.strength), image } : undefined,
+      smudge: image && brush.kind === "smudge" ? { on: new Smudge(image.data, this.w, this.h), image } : undefined,
     };
     this.ctx.globalCompositeOperation = brush.kind === "erase" ? "destination-out" : "source-over";
     this.stamp(x, y, p);

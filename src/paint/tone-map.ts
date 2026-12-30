@@ -5,6 +5,7 @@
  * card only when it changed, so a kit of many slots costs no more per stroke than one.
  */
 import { BLENDS, type Blend } from "./blend";
+import { SnapCache } from "./snap";
 
 const VERT = `
 attribute vec2 pos;
@@ -22,24 +23,44 @@ uniform sampler2D ramp;
 uniform float opacity;
 uniform sampler2D mask;
 uniform float rest;
+uniform sampler2D exclude;
+uniform float hasExclude;
 uniform float keep;
-// Overlay and Soft light need to see what is under them: a copy of the picture so far.
+// Overlay, Soft light, Skin ink and Skin makeup need to see what is under them: a copy of the picture so far.
 varying highp vec2 at;
 uniform sampler2D under;
 uniform float blend;
+uniform float skinLum;
+uniform float build;
+uniform vec2 buildBand;
 void main() {
-  // A crop may reach past the picture's edge (a tall body in a square tile): nothing is there.
-  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
-  vec4 s = texture2D(src, uv);
+  vec2 wuv = uv;
+  if (abs(build) > 0.0001) {
+    float t = smoothstep(buildBand.x, buildBand.y, 1.0 - uv.y);
+    float sx = 1.0 + build * t;
+    wuv.x = (uv.x - 0.5) / sx + 0.5;
+  }
+  // A crop or build warp may reach past the picture's edge: nothing is there.
+  if (wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0) { gl_FragColor = vec4(0.0); return; }
+  vec4 s = texture2D(src, wuv);
   if (s.a <= 0.0) { gl_FragColor = vec4(0.0); return; }
   float grey = clamp(s.r / s.a, 0.0, 1.0);
   // Keep colours: the picture as it is, no ramp.
   vec3 c = keep > 0.5 ? s.rgb / s.a : texture2D(ramp, vec2((grey * 255.0 + 0.5) / 256.0, 0.5)).rgb;
   // An opening cuts the layer: where it isn't painted, only "rest" of the layer is left.
-  float a = s.a * opacity * mix(rest, 1.0, texture2D(mask, uv).a);
+  float a = s.a * opacity * mix(rest, 1.0, texture2D(mask, wuv).a);
+  if (hasExclude > 0.5) a *= (1.0 - texture2D(exclude, wuv).a);
   if (blend > 1.5) {
     vec4 u = texture2D(under, at);
     vec3 b = u.a > 0.0 ? min(u.rgb / u.a, 1.0) : vec3(0.0);
+    if (blend > 3.5) {
+      float a1 = (blend < 4.5 ? 0.80 : 0.68) * a;
+      float a2 = (blend < 4.5 ? (0.08 + 0.24 * (1.0 - skinLum)) : (0.14 + 0.28 * (1.0 - skinLum))) * a;
+      float outA = a1 + a2 - a1 * a2;
+      vec3 premul = c * (b * a1 * (1.0 - a2) + a2) * u.a;
+      gl_FragColor = vec4(premul, outA);
+      return;
+    }
     vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
     vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
     c = (blend > 2.5 ? soft : over) * u.a;
@@ -48,7 +69,28 @@ void main() {
 }`;
 
 /** A layer as it is shown: through `ramp` (256 RGBA colours), `opacity` see-through; `blend`: how it is mixed with what is under it. */
-export type MappedLayer = { id: string; ramp: Uint8Array; opacity?: number; blend?: Blend; /** It keeps its own colours: `ramp` isn't used. */ keep?: boolean; /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */ clip?: string | undefined; /** How much of what is cut off is still shown. */ rest?: number };
+export type MappedLayer = {
+  id: string;
+  ramp: Uint8Array;
+  opacity?: number;
+  blend?: Blend;
+  /** It keeps its own colours: `ramp` isn't used. */
+  keep?: boolean;
+  /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */
+  clip?: string | undefined;
+  /** The picture that punches a hole in it: it shows only where that one is NOT painted (e.g. makeup over the eye cutout). */
+  exclude?: string | undefined;
+  /** How much of what is cut off is still shown. */
+  rest?: number;
+  /** Perceived skin luminance (0–1) for skin-ink / skin-makeup blends. */
+  skinLum?: number;
+  /** Opening id whose upper curve this layer snaps to. */
+  snap?: string | undefined;
+  /** Horizontal neck/shoulder warp factor (e.g. -0.12 to +0.18). */
+  build?: number;
+  /** Normalized vertical band [start, end] from top where `build` ramps in. */
+  buildBand?: readonly [number, number];
+};
 /** A piece of the picture to show filling the target: left, top, width and height as parts of the whole (0–1). */
 export type Crop = readonly [x: number, y: number, w: number, h: number];
 export type ToneMapper = {
@@ -104,6 +146,19 @@ export function createToneMapper(width: number, height: number): ToneMapper {
   };
   // bounded: one per slot of the kit, removed with its slot (dropLayer)
   const layers = new Map<string, WebGLTexture>();
+  const snapCache = new SnapCache();
+  const snapTextures = new Map<string, { tex: WebGLTexture; canvas: HTMLCanvasElement }>();
+  const dropSnaps = (id: string) => {
+    snapCache.invalidate(id);
+    for (const [key, entry] of [...snapTextures.entries()]) {
+      const body = key.slice(5);
+      const sep = body.indexOf("|");
+      if (body.slice(0, sep) === id || body.slice(sep + 1) === id) {
+        gl.deleteTexture(entry.tex);
+        snapTextures.delete(key);
+      }
+    }
+  };
   /** What the textures were made from, and whether there is anything on the ones asked about. */
   const from = new Map<string, HTMLCanvasElement>(), blank = new Map<string, boolean>();
   const probe = document.createElement("canvas");
@@ -126,8 +181,13 @@ export function createToneMapper(width: number, height: number): ToneMapper {
   gl.uniform1i(gl.getUniformLocation(program, "ramp"), 1);
   gl.uniform1i(gl.getUniformLocation(program, "mask"), 2);
   gl.uniform1i(gl.getUniformLocation(program, "under"), 3);
+  gl.uniform1i(gl.getUniformLocation(program, "exclude"), 4);
   const blendAt = gl.getUniformLocation(program, "blend");
+  const skinLumAt = gl.getUniformLocation(program, "skinLum");
+  const buildAt = gl.getUniformLocation(program, "build");
+  const buildBandAt = gl.getUniformLocation(program, "buildBand");
   const restAt = gl.getUniformLocation(program, "rest");
+  const hasExcludeAt = gl.getUniformLocation(program, "hasExclude");
   const keepAt = gl.getUniformLocation(program, "keep");
   const opacityAt = gl.getUniformLocation(program, "opacity");
   const rectAt = gl.getUniformLocation(program, "rect");
@@ -138,6 +198,7 @@ export function createToneMapper(width: number, height: number): ToneMapper {
     setLayer(id, layer) {
       from.set(id, layer);
       blank.delete(id);
+      dropSnaps(id);
       let t = layers.get(id);
       if (!t) layers.set(id, (t = texture(0, mips() ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR)));
       gl.activeTexture(gl.TEXTURE0);
@@ -153,6 +214,7 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       layers.delete(id);
       from.delete(id);
       blank.delete(id);
+      dropSnaps(id);
     },
     render(stack, target, crop) {
       // The picture's rows were turned over when it was sent, so "top" is counted from the other end here.
@@ -163,16 +225,40 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const { id, ramp, opacity = 1, blend = "normal", keep, clip, rest = 0 } of stack) {
+      for (const { id, ramp, opacity = 1, blend = "normal", keep, clip, exclude, rest = 0, skinLum = 0.5, snap, build = 0, buildBand } of stack) {
         const t = layers.get(id);
         if (!t) continue;
-        const mixes = blend === "overlay" || blend === "soft-light";
+        let srcTex = t;
+        if (snap !== undefined && from.has(id) && from.has(snap) && !isBlank(snap)) {
+          const snapped = snapCache.get(id, snap, from.get(id)!, from.get(snap)!);
+          const sKey = `snap:${id}|${snap}`;
+          let entry = snapTextures.get(sKey);
+          if (!entry || entry.canvas !== snapped) {
+            const tex = entry?.tex ?? texture(0, mips() ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, snapped);
+            if (mips()) gl.generateMipmap(gl.TEXTURE_2D);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            entry = { tex, canvas: snapped };
+            snapTextures.set(sKey, entry);
+          }
+          srcTex = entry.tex;
+        }
+        const blendIdx = BLENDS.indexOf(blend);
+        const mixes = blendIdx > 1;
         if (mixes) {
           gl.activeTexture(gl.TEXTURE3);
           gl.bindTexture(gl.TEXTURE_2D, under);
           gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
         }
-        gl.uniform1f(blendAt, mixes ? BLENDS.indexOf(blend) : 0);
+        gl.uniform1f(blendAt, mixes ? blendIdx : 0);
+        gl.uniform1f(skinLumAt, skinLum);
+        gl.uniform1f(buildAt, build);
+        gl.uniform2f(buildBandAt, buildBand?.[0] ?? 485 / 768, buildBand?.[1] ?? 635 / 768);
         // On what is under it, and no more solid than that was.
         if (mixes) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         // Multiply: what is under it times the layer's colour.
@@ -183,9 +269,13 @@ export function createToneMapper(width: number, height: number): ToneMapper {
         const cut = clip !== undefined && layers.has(clip) && !isBlank(clip) ? layers.get(clip)! : undefined;
         gl.uniform1f(restAt, cut ? rest : 1);
         gl.activeTexture(gl.TEXTURE2);
-        gl.bindTexture(gl.TEXTURE_2D, cut ?? t);
+        gl.bindTexture(gl.TEXTURE_2D, cut ?? srcTex);
+        const hole = exclude !== undefined && layers.has(exclude) && !isBlank(exclude) ? layers.get(exclude)! : undefined;
+        gl.uniform1f(hasExcludeAt, hole ? 1 : 0);
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_2D, hole ?? srcTex);
         gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.bindTexture(gl.TEXTURE_2D, srcTex);
         gl.activeTexture(gl.TEXTURE1);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, ramp);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -198,6 +288,9 @@ export function createToneMapper(width: number, height: number): ToneMapper {
     resize(w, h) {
       for (const t of layers.values()) gl.deleteTexture(t);
       layers.clear();
+      for (const entry of snapTextures.values()) gl.deleteTexture(entry.tex);
+      snapTextures.clear();
+      snapCache.clear();
       from.clear();
       blank.clear();
       canvas.width = w;

@@ -1,7 +1,7 @@
 /** Writes a layered PSD: 8-bit RGB, layers in groups, as Photoshop, Krita, Unity and Live2D read it. */
 import type { Blend } from "./paint/blend";
 
-const KEYS: Record<Blend, string> = { normal: "norm", multiply: "mul ", overlay: "over", "soft-light": "sLit" };
+const KEYS: Record<Blend, string> = { normal: "norm", multiply: "mul ", overlay: "over", "soft-light": "sLit", "skin-ink": "mul ", "skin-makeup": "mul " };
 export type PsdLayer = { name: string; pixels: ImageData; box: { x: number; y: number; w: number; h: number }; opacity: number; blend: Blend; hidden: boolean };
 export type PsdGroup = { name: string; layers: PsdLayer[] };
 

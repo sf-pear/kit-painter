@@ -6,7 +6,7 @@
  * what a kit starts with; nothing in here knows one material from another.
  * No screens or React in here: Pixel Forge can take this file as it is.
  */
-import type { Blend } from "./blend";
+import { isBlend, type Blend } from "./blend";
 
 export type Tone = { id: string; name: string; colour: string };
 /** The colours a character is shown in. */
@@ -184,6 +184,18 @@ export const DEFAULT_MATERIALS: readonly Material[] = [
     steps: [fixed(0, "#000000"), fixed(1, "#ffffff")],
     shades: shades([0.05, "darkest"], [0.2, "base"], [0.4], [0.6], [0.8, "light"]),
   },
+  {
+    // Soft makeup mask (blush, eye makeup): coverage in alpha, tinted by a makeup colour and blended with skin.
+    id: "makeup", source: "own", base: 1, opacity: 1, blend: "skin-makeup",
+    steps: [picked(0), picked(1)],
+    shades: shades([1, "base"]),
+  },
+  {
+    // Satin lipstick (paired with a mouth's sculpted shading): rich shadows and a satin lower-lip highlight across every shade.
+    id: "lipstick", source: "own", base: 0.68, opacity: 0.96,
+    steps: [step(0, 0.3, 0.95, -8), step(0.35, 0.64, 1.08, -5), picked(0.68), step(0.92, 1.18, 0.72, 4, 0.28, 1.35), step(1, 1.24, 0.65, 4, 0.34, 1.35)],
+    shades: shades([0.08, "line"], [0.35, "shadow"], [0.52], [0.68, "base"], [0.8], [0.92, "gloss"]),
+  },
 ];
 
 /**
@@ -196,7 +208,7 @@ export const blendOf = (m: Material): Blend => m.blend ?? (m.multiply ? "multipl
 export const isKept = (m: Material) => m.id === KEPT.id;
 
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
-const FIELDS = ["id", "name", "from", "source", "steps", "base", "opacity", "multiply", "shades"];
+const FIELDS = ["id", "name", "from", "source", "steps", "base", "opacity", "multiply", "blend", "shades"];
 const HEX = /^#[0-9a-f]{6}$/i;
 /** Saved materials, made whole: what can't be read is left out, and every default that is missing is put back. */
 export function readMaterials(v: unknown): Material[] {
@@ -211,7 +223,7 @@ export function readMaterials(v: unknown): Material[] {
     const base = num(m.base, 0, 1, 0.5);
     const list = (Array.isArray(m.shades) ? m.shades : []).filter((s) => !!s && typeof s.at === "number").map((s): Shade => ({ at: num(s.at, 0, 1, 0), ...(typeof s.name === "string" ? { name: s.name } : {}) }));
     const more = Object.fromEntries(Object.entries(m).filter(([k]) => !FIELDS.includes(k)));
-    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
+    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), shades: list.length ? list : [{ at: base, name: "base" }] }];
   });
   const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
   return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];

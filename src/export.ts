@@ -3,7 +3,7 @@ import { blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Material } fr
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axisOf, colourOf, hasOwnColour, listFor, type Colour, type ColourList } from "./lists";
-import { fadeOf, openingOf, materialOf, pickOf, pictureKey, wornOf, type Character, type Doc, type Part } from "./kit";
+import { clampBuild, DEFAULT_BUILD_BAND, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./App";
 
@@ -19,11 +19,23 @@ uniform float opacity = 1.0;
 uniform bool keep_colours = false;
 // The opening that cuts it (the eyelids' cuts the iris); left unset, nothing is cut.
 uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
+uniform float build = 0.0;
+uniform vec2 build_band = vec2(0.6315, 0.8268);
 
 void fragment() {
-	vec4 s = texture(TEXTURE, UV);
+	vec2 wuv = UV;
+	if (abs(build) > 0.0001) {
+		float t = smoothstep(build_band.x, build_band.y, UV.y);
+		float sx = 1.0 + build * t;
+		wuv.x = (UV.x - 0.5) / sx + 0.5;
+	}
+	if (wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0) {
+		COLOR = vec4(0.0);
+		return;
+	}
+	vec4 s = texture(TEXTURE, wuv);
 	vec3 c = texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-	COLOR = vec4(keep_colours ? s.rgb : c, s.a * opacity * texture(mask, UV).a);
+	COLOR = vec4(keep_colours ? s.rgb : c, s.a * opacity * texture(mask, wuv).a);
 }
 `;
 const INK_SHADER = `shader_type canvas_item;
@@ -33,28 +45,65 @@ uniform sampler2D ramp : filter_linear, repeat_disable;
 uniform float opacity = 0.78;
 uniform bool keep_colours = false;
 uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
+uniform float build = 0.0;
+uniform vec2 build_band = vec2(0.6315, 0.8268);
 
 void fragment() {
-	vec4 s = texture(TEXTURE, UV);
+	vec2 wuv = UV;
+	if (abs(build) > 0.0001) {
+		float t = smoothstep(build_band.x, build_band.y, UV.y);
+		float sx = 1.0 + build * t;
+		wuv.x = (UV.x - 0.5) / sx + 0.5;
+	}
+	if (wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0) {
+		COLOR = vec4(1.0);
+		return;
+	}
+	vec4 s = texture(TEXTURE, wuv);
 	vec3 c = texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
-	COLOR = vec4(mix(vec3(1.0), keep_colours ? s.rgb : c, s.a * opacity * texture(mask, UV).a), 1.0);
+	COLOR = vec4(mix(vec3(1.0), keep_colours ? s.rgb : c, s.a * opacity * texture(mask, wuv).a), 1.0);
 }
 `;
 const BLEND_SHADER = `shader_type canvas_item;
-// A picture that keeps its own colours, mixed with what is under it by Overlay or Soft light.
+// Mixed with what is under it by Overlay, Soft light, Skin ink, or Skin makeup.
 // It reads the screen: put a BackBufferCopy (Copy Mode: Viewport) right before every sprite that uses this.
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest;
-uniform bool soft_light = false;
+uniform sampler2D ramp : filter_linear, repeat_disable;
+uniform bool keep_colours = true;
+// 0 = overlay, 1 = soft-light, 2 = skin-ink, 3 = skin-makeup
+uniform int blend_mode = 0;
+uniform float skin_lum = 0.5;
 uniform float opacity = 1.0;
 uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
+uniform float build = 0.0;
+uniform vec2 build_band = vec2(0.6315, 0.8268);
 
 void fragment() {
-	vec4 s = texture(TEXTURE, UV);
+	vec2 wuv = UV;
+	if (abs(build) > 0.0001) {
+		float t = smoothstep(build_band.x, build_band.y, UV.y);
+		float sx = 1.0 + build * t;
+		wuv.x = (UV.x - 0.5) / sx + 0.5;
+	}
+	if (wuv.x < 0.0 || wuv.x > 1.0 || wuv.y < 0.0 || wuv.y > 1.0) {
+		COLOR = vec4(0.0);
+		return;
+	}
+	vec4 s = texture(TEXTURE, wuv);
 	vec3 b = textureLod(screen, SCREEN_UV, 0.0).rgb;
-	vec3 c = s.rgb;
-	vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
-	vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
-	COLOR = vec4(soft_light ? soft : over, s.a * opacity * texture(mask, UV).a);
+	vec3 c = keep_colours ? s.rgb : texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
+	float a = s.a * opacity * texture(mask, wuv).a;
+	if (blend_mode >= 2) {
+		float a1 = (blend_mode == 2 ? 0.80 : 0.68) * a;
+		float a2 = (blend_mode == 2 ? (0.08 + 0.24 * (1.0 - skin_lum)) : (0.14 + 0.28 * (1.0 - skin_lum))) * a;
+		float out_a = a1 + a2 - a1 * a2;
+		vec3 out_c = out_a > 0.0 ? c * (b * a1 * (1.0 - a2) + a2) / out_a : vec3(0.0);
+		COLOR = vec4(out_c, out_a);
+	} else {
+		vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
+		vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
+		COLOR = vec4(blend_mode == 1 ? soft : over, a);
+	}
 }
 `;
 const README = `Kit Painter export
@@ -72,16 +121,17 @@ In Godot: one Sprite2D (or TextureRect) per layer in "stack", in that order, eac
 for its slot: that option's "files", by the layer's id. Give it a ShaderMaterial with the shader for the layer's "blend":
   normal                kit_ramp.gdshader
   multiply              kit_ink.gdshader
-  overlay, soft-light   kit_blend.gdshader, with "soft_light" set to true for soft-light. Put a BackBufferCopy node with
-                        its Copy Mode on Viewport right before each of these sprites, or it won't see what is under it
+  overlay, soft-light,  kit_blend.gdshader, with "blend_mode" set to 0 (overlay), 1 (soft-light), 2 (skin-ink) or
+  skin-ink, skin-makeup 3 (skin-makeup), and "skin_lum" set to the skin tone's luminance (0.299*r + 0.587*g + 0.114*b).
+                        Put a BackBufferCopy node with its Copy Mode on Viewport right before each of these sprites,
+                        or it won't see what is under it
 All but normal also change your game's background where such a picture is painted outside the character.
 Set "opacity" to the layer's opacity and "ramp" to a ramp of
 its material. Which colour it is follows the layer's "source":
   skin, hair, eyes, brows, beard   the preset's colour of that name
   own                              the preset's "colours", by the layer's id
   none                             it has one look: the material's "ramp"
-  keep                             the picture's own colours: set "keep_colours" to true (kit_blend has no such
-                                   setting: it always does), and no ramp. It has no material
+  keep                             the picture's own colours: set "keep_colours" to true, and no ramp. It has no material
 Otherwise that gives a colour's id. The material's "ramps" has the file for each id, and "lists" has every colour there is to
 pick from: a layer's "list" says which list is its own.
 "materials" also has the steps each ramp was made from. A slot marked "many" can show several of its options at once: one
@@ -100,7 +150,7 @@ turn off "Fix Alpha Border" in the PNGs' import settings; keep it on if the spri
 `;
 
 /** How kit.json is written: goes up when a game that reads it would have to change. */
-const GAME_FORMAT = 3;
+const GAME_FORMAT = 4;
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "x";
 const bytes = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());
 
@@ -199,12 +249,26 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
     format: GAME_FORMAT,
     width: painting.w,
     height: painting.h,
+    buildBand: doc.buildBand ?? DEFAULT_BUILD_BAND,
     stack: doc.stack.flatMap((id) => {
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === id));
       const l = p?.layers.find((x) => x.id === id);
       if (!p || !l || l.mask) return [];
-      const by = openingOf(doc, l), m = materialOf(doc, l), axis = axisOf(doc, l);
-      return [{ id: l.id, name: l.name, slot: p.id, ...(isKept(m) ? { source: "keep" } : { material: m.id, source: m.source }), ...(axis ? { list: listFor(doc, axis).id } : {}), opacity: m.opacity, blend: blendOf(m), ...(by ? { clip: by.layer.id } : {}) }];
+      const by = openingOf(doc, l), snapBy = snapOpeningOf(doc, l), m = materialOf(doc, l), axis = axisOf(doc, l);
+      return [{
+        id: l.id,
+        name: l.name,
+        slot: p.id,
+        ...(isKept(m) ? { source: "keep" } : { material: m.id, source: m.source }),
+        ...(axis ? { list: listFor(doc, axis).id } : {}),
+        opacity: m.opacity,
+        blend: blendOf(m),
+        ...(by ? { clip: by.layer.id } : {}),
+        ...(snapBy ? { snap: snapBy.layer.id } : {}),
+        ...(l.warpsWithBuild ? { warpsWithBuild: true } : {}),
+        ...(l.makeupMask ? { makeupMask: true } : {}),
+        ...(l.clipToHead ? { clipToHead: true } : {}),
+      }];
     }),
     // The openings that cut something, by the options they are painted for.
     openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
@@ -228,6 +292,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       colours: Object.fromEntries(layers.filter((l) => hasOwnColour(doc, l)).map((l) => [l.id, colourOf(doc, c, l.id).id])),
       // By slot.
       fades: Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => [p.id, fadeOf(c, p)])),
+      build: c.build ? clampBuild(c.build) : 0,
       picks: Object.fromEntries(doc.parts.map((p) => [p.id, p.many ? wornOf(c, p).map((o) => o.id) : worn(c, p)])),
     })),
   };

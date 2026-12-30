@@ -14,7 +14,7 @@ import { download } from "./App";
 
 /** The blend a layer needs from the program that shows it, if it needs one. */
 const needs = (doc: Doc, layer: Layer): Exclude<Blend, "normal"> | undefined => { const b = blendOf(materialOf(doc, layer)); return b !== "normal" && tinted(doc, layer) ? b : undefined; };
-const BLEND_NAMES = { multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light" } as const;
+const BLEND_NAMES: Record<Exclude<Blend, "normal">, string> = { multiply: "Multiply", overlay: "Overlay", "soft-light": "Soft light", "skin-ink": "Multiply (skin-aware)", "skin-makeup": "Makeup (skin-aware)" };
 
 type Files = Record<string, Uint8Array>;
 const zipped = (files: Files, name: string) => download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" }), name);

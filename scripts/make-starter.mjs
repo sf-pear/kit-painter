@@ -1,7 +1,9 @@
 /**
  * Builds public/kits/starter.kit.json (Format 6) directly from a folder of painted PNG layers.
  *   node scripts/make-starter.mjs <layers-folder> [out-path]
- * Requires ImageMagick 7 (`magick`). Zero procedural placeholder art, zero Python post-patches.
+ * Requires ImageMagick 7 (`magick`). This script alone makes the file: never patch the kit by hand, change this instead.
+ * A layer is looked for in scripts/starter-layers/ first, then in the folder given. Kept there: the good Long wavy
+ * pair, because the one in the layers folder was cut again on 29 Dec and now fades out at ear height.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -140,7 +142,11 @@ const MATERIALS = [
 ];
 
 // ----- Image processing helpers -----
-const filePath = (name) => join(folder, `${name}.png`);
+const OWN_LAYERS = fileURLToPath(new URL("./starter-layers/", import.meta.url));
+const filePath = (name) => {
+  const own = join(OWN_LAYERS, `${name}.png`);
+  return existsSync(own) ? own : join(folder, `${name}.png`);
+};
 const hasFile = (name) => existsSync(filePath(name));
 const toDataUrl = (pngBuf) => `data:image/png;base64,${pngBuf.toString("base64")}`;
 
@@ -202,6 +208,56 @@ function loadCanvasRgba(name, { at } = {}) {
     args = [path, "-alpha", "on", "-depth", "8", "rgba:-"];
   }
   return magick(args);
+}
+
+/** Spreads (or, `grow` false, shrinks) a mask by `r` pixels, in a square. */
+function spread(mask, r, grow) {
+  const pass = (from, step, line) => {
+    const to = new Uint8Array(from.length);
+    for (let a = 0; a < SIDE; a++) for (let b = 0; b < SIDE; b++) {
+      let hit = !grow;
+      for (let d = -r; d <= r; d++) {
+        const on = b + d >= 0 && b + d < SIDE && from[a * line + (b + d) * step];
+        if (grow ? on : !on) { hit = grow; break; }
+      }
+      to[a * line + b * step] = hit ? 1 : 0;
+    }
+    return to;
+  };
+  return pass(pass(mask, 1, SIDE), SIDE, 1);
+}
+
+/** Where a picture has only faint, thin paint: a line a pixel or two wide, not the edge of something thicker or darker. */
+function thinPaint(rgba, strands = true) {
+  const over = (least) => Uint8Array.from({ length: SIDE * SIDE }, (_, i) => (rgba[i * 4 + 3] > least ? 1 : 0));
+  // The outline is never quite solid, so anything stronger is a drawn strand.
+  const strand = spread(over(strands ? 215 : 255), 1, true);
+  const thick = spread(spread(over(90), 1, false), 2, true);
+  return strand.map((n, i) => (!n && !thick[i] && rgba[i * 4 + 3] ? 1 : 0));
+}
+
+/**
+ * The dummy's outline was left in these pictures. It is the same line in all of them, and the drawings are not,
+ * so thin paint found in the same place in three of them is the outline. (In two it can be two strands crossing.)
+ */
+const OUTLINED = ["hair_short_chroma_back", "hair_short_chroma_front", "hair_bun_chroma_back", "hair_bun_chroma_front", "ears_pointed_painted", "earrings_painted"];
+let outline;
+function dummyOutline() {
+  if (outline) return outline;
+  const seen = new Uint8Array(SIDE * SIDE);
+  for (const name of OUTLINED) spread(thinPaint(loadCanvasRgba(name)), 1, true).forEach((on, i) => { seen[i] += on; });
+  outline = seen.map((n) => (n > 2 ? 1 : 0));
+  return outline;
+}
+
+/** Loads a full-canvas picture and takes the dummy's outline off it. Without `strands` in the drawing, any thin line goes. */
+function loadClean(name, { strands = false } = {}) {
+  const rgba = loadCanvasRgba(name);
+  const line = strands ? dummyOutline() : null;
+  let gone = 0;
+  thinPaint(rgba, strands).forEach((on, i) => { if (on && (!line || line[i])) { rgba[i * 4 + 3] = 0; gone++; } });
+  console.log(`${name}: ${gone} outline pixels taken off`);
+  return rgba;
 }
 
 /** Places a single-eye image at both left (318, 344) and right (450, 344) eye slots on a 768x768 RGBA buffer. */
@@ -316,7 +372,7 @@ const put = (optionId, layerId, pngBuf) => { pictures[`${optionId}:${layerId}`] 
 
 // Body
 const bodyPart = {
-  id: "body", name: "Body",
+  id: "body", name: "Body", group: "Body",
   layers: [{ id: "body-skin", name: "Skin", material: "skin", warpsWithBuild: true }],
   options: [{ id: "body-base", name: "Base" }],
 };
@@ -328,7 +384,7 @@ if (hasFile("tattoo_swallows")) {
   bodyTattooOptions.push({ id: "bodytattoos-swallows", name: "Collarbone swallows", file: "tattoo_swallows" });
 }
 const bodyTattoosPart = {
-  id: "bodytattoos", name: "Body tattoos", many: true,
+  id: "bodytattoos", name: "Body tattoos", group: "Tattoos & Marks", many: true,
   layers: [{ id: "bodytattoos-ink", name: "Ink", material: "ink", keep: true, blend: "skin-ink", warpsWithBuild: true }],
   options: bodyTattooOptions.map(({ id, name, file }) => {
     put(id, "bodytattoos-ink", encodeCanvas(loadCanvasRgba(file), { keep: true }));
@@ -338,7 +394,7 @@ const bodyTattoosPart = {
 
 // Clothes (full RGBA, warps with build)
 const clothesPart = {
-  id: "clothes", name: "Clothes", canBeEmpty: true,
+  id: "clothes", name: "Clothes", group: "Outfit", canBeEmpty: true,
   layers: [{ id: "clothes-colour", name: "Colour", material: "own", keep: true, warpsWithBuild: true }],
   options: [
     ["clothes-constable", "Constable greatcoat", "outfit_constable"],
@@ -351,20 +407,20 @@ const clothesPart = {
 
 // Ears
 const earsPart = {
-  id: "ears", name: "Ears",
+  id: "ears", name: "Ears", group: "Body",
   layers: [{ id: "ears-skin", name: "Skin", material: "skin" }],
   options: [
     ["ears-human", "Human", "ears_human"],
     ["ears-pointed", "Pointed", "ears_pointed_painted"],
   ].map(([id, name, file]) => {
-    put(id, "ears-skin", encodeCanvas(loadCanvasRgba(file)));
+    put(id, "ears-skin", encodeCanvas(OUTLINED.includes(file) ? loadClean(file) : loadCanvasRgba(file)));
     return { id, name };
   }),
 };
 
 // Face
 const facePart = {
-  id: "face", name: "Face",
+  id: "face", name: "Face", group: "Body",
   layers: [{ id: "face-skin", name: "Skin", material: "skin" }],
   options: [
     ["face-oval", "Soft oval", "head_oval"],
@@ -378,7 +434,7 @@ const facePart = {
 
 // Face lines / Ageing
 const agePart = {
-  id: "age", name: "Face lines", many: true, fades: true,
+  id: "age", name: "Face lines", group: "Tattoos & Marks", many: true, fades: true,
   layers: [{ id: "age-skin", name: "Skin", material: "skin" }],
   options: [{ id: "age-weathered", name: "Weathered" }],
 };
@@ -386,7 +442,7 @@ put("age-weathered", "age-skin", encodeCanvas(loadCanvasRgba("age_weathered_pain
 
 // Blush (soft radial-gradient alpha masks matching prototype coordinates)
 const blushPart = {
-  id: "blush", name: "Blush", canBeEmpty: true, fades: true,
+  id: "blush", name: "Blush", group: "Makeup", canBeEmpty: true, fades: true,
   layers: [{ id: "blush-blush", name: "Blush", material: "makeup", list: "makeup", makeupMask: true, clipToHead: true, exclude: "lids-opening" }],
   options: [
     ["blush-cheeks", "Soft Cheeks", [[302, 412, 54, 44, 0, 0.90], [466, 412, 54, 44, 0, 0.90]]],
@@ -400,7 +456,7 @@ const blushPart = {
 
 // Face tattoos
 const tattoosPart = {
-  id: "tattoos", name: "Tattoos", many: true,
+  id: "tattoos", name: "Tattoos", group: "Tattoos & Marks", many: true,
   layers: [{ id: "tattoos-ink", name: "Ink", material: "ink" }],
   options: [
     ["tattoos-forehead", "Forehead rune", "tattoo_forehead", [384, 246, 56]],
@@ -415,7 +471,7 @@ const tattoosPart = {
 
 // Nose
 const nosePart = {
-  id: "nose", name: "Nose",
+  id: "nose", name: "Nose", group: "Face",
   layers: [{ id: "nose-shadow", name: "Shadow", material: "shadow" }],
   options: [
     ["nose-delicate", "Delicate", "nose_delicate", [384, 396, 84]],
@@ -430,7 +486,7 @@ const nosePart = {
 
 // Facial hair
 const beardPart = {
-  id: "beard", name: "Facial hair", canBeEmpty: true,
+  id: "beard", name: "Facial hair", group: "Hair", canBeEmpty: true,
   layers: [{ id: "beard-hair", name: "Hair", material: "beard" }],
   options: [
     ["beard-short", "Short beard", "beard_short_painted"],
@@ -441,9 +497,28 @@ const beardPart = {
   }),
 };
 
+/** The grey of the lower lip's highlight, next to the holes. */
+const LIP_LIGHT = 205;
+
+/** The lips without their outer two pixels: what the mask covers, and the holes it closes in. */
+function lipInside(maskRgba) {
+  const lips = new Uint8Array(SIDE * SIDE).fill(1);
+  const open = [0];
+  lips[0] = 0;
+  while (open.length) {
+    const i = open.pop(), x = i % SIDE;
+    for (const j of [x > 0 ? i - 1 : -1, x < SIDE - 1 ? i + 1 : -1, i - SIDE, i + SIDE]) {
+      if (j < 0 || j >= lips.length || !lips[j] || maskRgba[j * 4 + 3] > 140) continue;
+      lips[j] = 0;
+      open.push(j);
+    }
+  }
+  return spread(lips, 2, false);
+}
+
 // Mouth + Satin Lipstick (mouth's sculpted grayscale shading masked by the feathered lipmask)
 const mouthPart = {
-  id: "mouth", name: "Mouth", fades: true,
+  id: "mouth", name: "Mouth", group: "Face", fades: true,
   layers: [
     { id: "mouth-lips", name: "Lips", material: "lips" },
     { id: "mouth-lipstick", name: "Lipstick", material: "lipstick", list: "makeup" },
@@ -455,17 +530,20 @@ const mouthPart = {
   ].map(([id, name, file, maskFile, at]) => {
     const mouthRgba = loadCanvasRgba(file, { at });
     const maskRgba = loadCanvasRgba(maskFile, { at });
+    // The cut-out took the brightest part of the lower lip away with the background, in the mask too.
+    // Inside the lips, well in from their edge, everything is solid; what is missing gets the highlight's own grey.
+    const inside = lipInside(maskRgba);
     const lipRgba = Buffer.from(mouthRgba);
     for (let i = 0; i < lipRgba.length; i += 4) {
       const mA = mouthRgba[i + 3], kA = maskRgba[i + 3];
-      // Heal chroma-key transparency holes inside the solid lip interior so lower-lip highlights never show dark skin spots!
-      if (kA > 140 && mA < kA) {
-        const fill = Math.round(205 * (1 - mA / 255) + mouthRgba[i] * (mA / 255));
-        mouthRgba[i] = mouthRgba[i + 1] = mouthRgba[i + 2] = fill;
-        mouthRgba[i + 3] = kA;
-        lipRgba[i] = lipRgba[i + 1] = lipRgba[i + 2] = fill;
-        lipRgba[i + 3] = kA;
-      } else {
+      const solid = inside[i / 4] ? 255 : kA > 140 ? kA : 0;
+      if (mA < solid) {
+        const fill = Math.round(LIP_LIGHT * (1 - mA / 255) + mouthRgba[i] * (mA / 255));
+        for (const rgba of [mouthRgba, lipRgba]) {
+          rgba[i] = rgba[i + 1] = rgba[i + 2] = fill;
+          rgba[i + 3] = solid;
+        }
+      } else if (!inside[i / 4]) {
         lipRgba[i + 3] = Math.round((mA * kA) / 255);
       }
     }
@@ -477,11 +555,11 @@ const mouthPart = {
 
 // Accessories (full RGBA)
 const accessoriesPart = {
-  id: "accessories", name: "Accessories", many: true,
+  id: "accessories", name: "Accessories", group: "Outfit", many: true,
   layers: [{ id: "accessories-colour", name: "Colour", material: "own", list: "accessories", keep: true }],
   options: [{ id: "accessories-earrings", name: "Drop earrings" }],
 };
-put("accessories-earrings", "accessories-colour", encodeCanvas(loadCanvasRgba("earrings_painted"), { keep: true }));
+put("accessories-earrings", "accessories-colour", encodeCanvas(loadClean("earrings_painted"), { keep: true }));
 
 // 6-Part Modular Eyes (group: "Eyes")
 const whitesPart = {
@@ -550,7 +628,7 @@ put("lashes-dramatic", "lashes-lashes", encodeCanvas(placeEyePairRgba(filePath("
 
 // Eyebrows (median-calibrated levels to target 108)
 const browsPart = {
-  id: "brows", name: "Eyebrows",
+  id: "brows", name: "Eyebrows", group: "Face",
   layers: [{ id: "brows-hair", name: "Brows", material: "brows" }],
   options: [
     ["brows-full", "Full natural", "brows_full_natural", [384, 304, 232]],
@@ -570,7 +648,7 @@ const browsPart = {
 
 // Hair (all 7 split back/front pairs, warps with build)
 const hairPart = {
-  id: "hair", name: "Hair", canBeEmpty: true,
+  id: "hair", name: "Hair", group: "Hair", canBeEmpty: true,
   layers: [
     { id: "hair-back", name: "Back", material: "hair", warpsWithBuild: true },
     { id: "hair-front", name: "Front", material: "hair", warpsWithBuild: true },
@@ -584,15 +662,15 @@ const hairPart = {
     ["hair-wavy", "Long wavy", "hair_wavy_chroma_back", "hair_wavy_chroma_front"],
     ["hair-braid", "Side braid", "hair_braid_back", "hair_braid_front"],
   ].map(([id, name, backFile, frontFile]) => {
-    put(id, "hair-back", encodeCanvas(loadCanvasRgba(backFile)));
-    put(id, "hair-front", encodeCanvas(loadCanvasRgba(frontFile)));
+    put(id, "hair-back", encodeCanvas(OUTLINED.includes(backFile) ? loadClean(backFile, { strands: true }) : loadCanvasRgba(backFile)));
+    put(id, "hair-front", encodeCanvas(OUTLINED.includes(frontFile) ? loadClean(frontFile, { strands: true }) : loadCanvasRgba(frontFile)));
     return { id, name };
   }),
 };
 
 // Headwear
 const headwearPart = {
-  id: "headwear", name: "Headwear", canBeEmpty: true,
+  id: "headwear", name: "Headwear", group: "Hair", canBeEmpty: true,
   layers: [{ id: "headwear-colour", name: "Colour", material: "own", list: "headwear" }],
   options: [{ id: "headwear-headwrap", name: "Head wrap" }],
 };

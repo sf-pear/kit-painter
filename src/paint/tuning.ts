@@ -2,7 +2,7 @@
  * Changing a palette: what is tuned on its shades, for every colour or for one.
  * Each gives back a new palette; one tuned back to nothing is as if it never was. No screens or React in here.
  */
-import { SLIDERS, readTune, type Change, type Changes, type Material } from "./ramp";
+import { SLIDERS, readTune, valueRoom, type Change, type Changes, type Material } from "./ramp";
 
 export type Slider = (typeof SLIDERS)[number];
 /** Who a change is for: every colour (nothing), or one, by its id. */
@@ -18,8 +18,12 @@ const withChanges = (m: Material, who: Who, to: Changes | undefined): Material =
   const { tune: _was, ...rest } = m;
   return tune ? { ...rest, tune } : rest;
 };
-export const withChange = (m: Material, who: Who, shade: string, slider: Slider, to: number): Material =>
-  (m.shades.some((s) => s.id === shade) ? withChanges(m, who, { ...changesOf(m, who), [shade]: { ...changeOf(m, who, shade), [slider]: to } }) : m);
+/** A slider set on a shade. Value stops where the shade would meet the one beside it. */
+export function withChange(m: Material, who: Who, shade: string, slider: Slider, to: number): Material {
+  if (!m.shades.some((s) => s.id === shade)) return m;
+  const [min, max] = slider === "value" ? valueRoom(m, who, shade) : [-1, 1];
+  return withChanges(m, who, { ...changesOf(m, who), [shade]: { ...changeOf(m, who, shade), [slider]: Math.min(max, Math.max(min, to)) } });
+}
 /** Everyone's changes taken back, or one colour made the same as the others again. */
 export const untuned = (m: Material, who: Who): Material => (isTuned(m, who) ? withChanges(m, who, undefined) : m);
 /** A colour's copy is tuned as it is. */

@@ -128,11 +128,10 @@ const changeAt = (m: Material, id: string | undefined, shade: string): Change =>
   return { value: a.value + b.value, saturation: a.saturation + b.saturation, temperature: a.temperature + b.temperature };
 };
 const WARM = (75 * Math.PI) / 180, COOL = (295 * Math.PI) / 180;
+/** A colour more muted or vivid, cooler or warmer. Value is not in here: it is where the shade is along the strip. */
 function changed(colour: Rgb, by: Change): Rgb {
-  if (!by.value && !by.saturation && !by.temperature) return colour;
-  const [L, a, b] = rgbLab(colour), more = Math.max(0, 1 + by.saturation);
-  // Never all the way to black or white, unless it was already nearer than that.
-  const L2 = Math.min(Math.max(0.985, L), Math.max(Math.min(0.02, L), L * (1 + 0.4 * by.value)));
+  if (!by.saturation && !by.temperature) return colour;
+  const [L2, a, b] = rgbLab(colour), more = Math.max(0, 1 + by.saturation);
   const tint = 0.075 * Math.abs(by.temperature), hue = by.temperature > 0 ? WARM : COOL;
   const A = a * more + tint * Math.cos(hue), B = b * more + tint * Math.sin(hue);
   // Too vivid for a screen: as vivid as it can be in the same hue. Cut off instead, a warm shadow would turn red.
@@ -141,6 +140,46 @@ function changed(colour: Rgb, by: Change): Rgb {
   if (!fits(1)) { let low = 0, high = 1; for (let i = 0; i < 10; i++) { k = (low + high) / 2; if (fits(k)) low = k; else high = k; } k = low; }
   return labRgb([L2, A * k, B * k]);
 }
+
+// ----- value: where a shade is along the strip -----
+/**
+ * The strip is a palette's colours in one line: black, its shades dark to light, white, each the same way from the
+ * next. A shade untouched is at its own spot. Value moves it along: 1 is all the way to white, -1 to black, and
+ * on the way it takes the colours the strip has there. It stops short of its neighbours, so shades never cross.
+ */
+const GAP = 0.02;
+const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+/** A shade's own spot on the strip, 0 (black) to 1 (white). */
+const spot = (m: Material, i: number) => (i + 1) / (m.shades.length + 1);
+/** Where Value puts something from its spot. */
+const moved = (u: number, value: number) => { const v = within(value, -1, 1); return u + v * (v > 0 ? 1 - u : u); };
+/** The Value that puts something from its spot at a place. */
+const valueTo = (u: number, at: number) => (at > u ? (at - u) / (1 - u) : (at - u) / u);
+/** Where every shade is along the strip for a colour: as tuned, and apart from each other whatever was kept. */
+export function spotsOf(m: Material, id?: string): number[] {
+  const at = m.shades.map((s, i) => moved(spot(m, i), changeAt(m, id, s.id).value));
+  for (let i = 1; i < at.length; i++) at[i] = Math.max(at[i]!, at[i - 1]! + GAP);
+  for (let i = at.length - 2; i >= 0; i--) at[i] = Math.min(at[i]!, at[i + 1]! - GAP);
+  return at.map((v) => within(v, 0, 1));
+}
+/**
+ * How far a shade's Value can go, for every colour (`who` absent) or for one colour's own on top of that: up to just
+ * short of the shades beside it as they are now; the first can go to black and the last to white.
+ */
+export function valueRoom(m: Material, who: string | undefined, shade: string): [min: number, max: number] {
+  const i = m.shades.findIndex((s) => s.id === shade);
+  if (i < 0) return [0, 0];
+  const at = spotsOf(m, who), u = spot(m, i), shared = who === undefined ? 0 : (m.tune?.all?.[shade]?.value ?? 0);
+  const low = i ? at[i - 1]! + GAP : 0, high = i < at.length - 1 ? at[i + 1]! - GAP : 1;
+  // What is already kept is always within reach: a shade pushed by its neighbour can still be let go.
+  return [Math.max(-1, Math.min(0, valueTo(u, Math.min(low, u)) - shared)), Math.min(1, Math.max(0, valueTo(u, Math.max(high, u)) - shared))];
+}
+/** The colour the strip has at a place: `own` are the shades' own colours, in order. */
+function stripAt(own: readonly Rgb[], at: number): Rgb {
+  const line: Rgb[] = [[0, 0, 0], ...own, [255, 255, 255]], x = within(at, 0, 1) * (line.length - 1), k = Math.min(line.length - 2, Math.floor(x));
+  return mix(line[k]!, line[k + 1]!, x - k);
+}
+
 const LIMIT = 1.3;
 type Colouring = Shift | { fixed: string };
 const shift = (light: number, chroma: number, hue: number, white = 0, limit = LIMIT): Shift => ({ light, white, chroma, hue, limit });
@@ -333,10 +372,13 @@ export function rampOf(material: Material, colour = "", id?: string): Uint8Array
   if (!r) {
     const base = colour ? hexRgb(colour) : ([0, 0, 0] as Rgb);
     if (known.size >= 300) known.clear();
-    // Every shade is a stop of its own, with what was tuned on it laid over its colour.
-    known.set(key, (r = build(material.shades.map((s): Stop => {
-      const own = isFixed(s) ? hexRgb(s.fixed) : shifted(base, s);
-      return [s.at, material.tune ? changed(own, changeAt(material, its, s.id)) : own];
+    // Every shade is a stop of its own: its colour, moved along the strip by Value, then muted or warmed.
+    const own = material.shades.map((s): Rgb => (isFixed(s) ? hexRgb(s.fixed) : shifted(base, s)));
+    const at = material.tune ? spotsOf(material, its) : undefined;
+    known.set(key, (r = build(material.shades.map((s, i): Stop => {
+      if (!at) return [s.at, own[i]!];
+      const by = changeAt(material, its, s.id);
+      return [s.at, changed(Math.abs(at[i]! - spot(material, i)) < 1e-9 ? own[i]! : stripAt(own, at[i]!), by)];
     }))));
   }
   return r;

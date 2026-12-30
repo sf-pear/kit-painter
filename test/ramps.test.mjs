@@ -57,13 +57,48 @@ test("past the last shade the colour stays, tuned or not", () => {
   assert.deepEqual(at(high, 0.94), at(high, 1));
   assert.notDeepEqual(at(high, 1), at(was, 1));
 });
-test("each slider does what it says, on every palette and shade", () => {
+test("Value is along the strip: more is lighter and less is darker, on every palette, shade and colour; untouched is unchanged", () => {
+  const colours = ["#f4d8c8", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#35507f", "#e8e4dc"];
+  for (const m of ramp.DEFAULT_MATERIALS) for (const [i, { id, at: v }] of m.shades.entries()) for (const c of colours) {
+    const go = (to) => sum(at(of(tuning.withChange(m, undefined, id, "value", to), c), v)), name = `${m.id} ${id} ${c}`;
+    const all = [-1, -0.5, -0.1, 0, 0.1, 0.5, 1].map(go);
+    assert.ok(all.every((x, n) => !n || x >= all[n - 1]), `${name}: ${all}`);
+    assert.equal(go(0), sum(at(of(m, c), v)), `${name} untouched`);
+    // Where the strip has another colour beside it, it does change.
+    const own = (n) => sum(at(of(m, c), m.shades[n].at)), below = i ? own(i - 1) : 0, above = i < m.shades.length - 1 ? own(i + 1) : 765;
+    if (below < own(i) - 12) assert.ok(go(-1) < go(0), `${name} darker`);
+    if (above > own(i) + 12) assert.ok(go(1) > go(0), `${name} lighter`);
+  }
+  assert.deepEqual(of(tuning.withChange(tuning.withChange(material("skin"), undefined, "core", "value", 0.1), undefined, "core", "value", 0)), of(material("skin")));
+});
+test("the first shade goes all the way to black and the last to white; the others stop before the shade beside them", () => {
+  for (const m of ramp.DEFAULT_MATERIALS) {
+    const first = m.shades[0], last = m.shades.at(-1);
+    assert.deepEqual(at(of(tuning.withChange(m, undefined, first.id, "value", -1)), first.at), [0, 0, 0], m.id);
+    assert.deepEqual(at(of(tuning.withChange(m, undefined, last.id, "value", 1)), last.at), [255, 255, 255], m.id);
+    for (const s of m.shades) for (const to of [-1, 1]) {
+      const moved = tuning.withChange(m, undefined, s.id, "value", to), spots = ramp.spotsOf(moved);
+      assert.ok(spots.every((x, i) => x >= 0 && x <= 1 && (!i || x > spots[i - 1] + 0.019)), `${m.id} ${s.id} ${to}: ${spots}`);
+      const [min, max] = ramp.valueRoom(m, undefined, s.id), kept = tuning.changeOf(moved, undefined, s.id).value;
+      assert.ok(kept >= min - 1e-9 && kept <= max + 1e-9 && min <= 0 && max >= 0, `${m.id} ${s.id} is kept within its room`);
+    }
+  }
+  // A shade moved makes room for the next one, or takes it.
+  const skin = material("skin"), room = (m) => ramp.valueRoom(m, undefined, "core")[1];
+  assert.ok(room(tuning.withChange(skin, undefined, "shadow", "value", 0.1)) > room(skin));
+  assert.ok(room(tuning.withChange(skin, undefined, "shadow", "value", -0.1)) < room(skin));
+  // Whatever a kit has kept, by hand or for one colour on top of all, shades stay in order.
+  const wild = { ...skin, tune: { all: Object.fromEntries(skin.shades.map((s, i) => [s.id, { value: i % 2 ? -1 : 1, saturation: 0, temperature: 0 }])), colours: { deep: { core: { value: 1, saturation: 0, temperature: 0 }, halftone: { value: -1, saturation: 0, temperature: 0 } } } } };
+  for (const id of [undefined, "deep"]) { const spots = ramp.spotsOf(wild, id); assert.ok(spots.every((x, i) => x >= 0 && x <= 1 && (!i || x >= spots[i - 1])), `${id}: ${spots}`); }
+  // One colour's own Value has what room is left on top of everyone's.
+  const shared = tuning.withChange(skin, undefined, "core", "value", 0.1);
+  assert.ok(Math.abs(ramp.valueRoom(shared, "deep", "core")[1] - (ramp.valueRoom(skin, undefined, "core")[1] - 0.1)) < 1e-9);
+});
+test("Saturation and Temperature do what they say, on every palette and shade", () => {
   for (const m of ramp.DEFAULT_MATERIALS) for (const { id, at: v } of m.shades) {
     // White, black and greys have nowhere to go some ways: a middle colour, and not the ends.
     if (v === 0 || v === 1 || m.id === "ink") continue;
     const go = (slider, to) => at(of(tuning.withChange(m, undefined, id, slider, to)), v), spread = (c) => Math.max(...c) - Math.min(...c), warm = (c) => c[0] - c[2];
-    assert.ok(sum(go("value", -1)) < sum(go("value", 0)), `${m.id} ${id} value`);
-    assert.ok(sum(go("value", 1)) >= sum(go("value", 0)), `${m.id} ${id} value up`);
     assert.ok(spread(go("saturation", -1)) <= 2, `${m.id} ${id} grey`);
     assert.ok(warm(go("temperature", 1)) > warm(go("temperature", -1)), `${m.id} ${id} temperature`);
   }
@@ -79,13 +114,13 @@ test("a shade with a fixed colour is tuned like any other", () => {
   assert.ok(sum(at(of(tuning.withChange(eyes, undefined, "catchlight", "value", -1)), 1)) < 3 * 250);
 });
 test("one colour is tuned on top of all of them, and a later change to all still reaches it", () => {
-  let m = tuning.withChange(material("skin"), "deep", "core", "value", 0.5);
+  let m = tuning.withChange(material("skin"), "deep", "core", "value", 0.1);
   assert.deepEqual(of(m, "#f4d8c8", "pale"), of(material("skin"), "#f4d8c8"), "the others stay");
   const one = at(of(m, "#45271b", "deep"), 0.55);
   assert.ok(sum(one) > sum(at(of(material("skin"), "#45271b"), 0.55)));
-  m = tuning.withChange(m, undefined, "core", "value", 0.3);
+  m = tuning.withChange(m, undefined, "core", "value", 0.05);
   assert.ok(sum(at(of(m, "#45271b", "deep"), 0.55)) > sum(one));
-  assert.deepEqual(of(m, "#45271b", "deep"), of(tuning.withChange(material("skin"), undefined, "core", "value", 0.8), "#45271b"), "the two add up");
+  assert.deepEqual(of(m, "#45271b", "deep"), of(tuning.withChange(material("skin"), undefined, "core", "value", 0.1 + 0.05), "#45271b"), "the two add up");
   // Two colours that look the same are still two.
   assert.notDeepEqual(of(m, "#45271b", "deep"), of(m, "#45271b", "other"));
 });

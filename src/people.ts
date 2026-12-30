@@ -1,5 +1,5 @@
-import { pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
-import { SKIN, axesOf, axisOf, colourOf, listFor, variedAxes, withColour } from "./lists";
+import { layersOf, pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
+import { SKIN, axesOf, axisOf, colourOf, listFor, lockedTo, variedAxes, withColour } from "./lists";
 
 /**
  * The test characters: a few different people who all wear what is being drawn. One of them is on the canvas, and
@@ -113,4 +113,32 @@ export function around(doc: Doc, part: Part): Character {
     colours,
     fades: { ...next.fades, ...(fade === undefined ? {} : { [part.id]: fade }) },
   };
+}
+
+/** The slot a palette is best seen on: the one it colours that has the most options. */
+export const seenSlot = (doc: Doc, palette: string): Part | undefined =>
+  doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && l.palette === palette)).sort((a, b) => b.options.length - a.options.length)[0];
+/**
+ * Different people to see a palette on: each wears something it colours, and none repeats an option or a skin tone
+ * before all have had a turn. Clothes, marks and makeup it doesn't colour are left off. `drawn`: options that aren't stay out.
+ */
+export function models(doc: Doc, palette: string, count: number, drawn: (p: Part, o: Option) => boolean = () => true): Character[] {
+  const has = (l: Part["layers"][number]) => !l.mask && !l.keep && l.palette === palette;
+  const its = doc.parts.filter((p) => p.layers.some(has)), slot = seenSlot(doc, palette);
+  // What is coloured after it stays on too (a beard after the hair).
+  const stays = new Set(doc.parts.filter((p) => p.layers.some((l) => has(l) || (!l.mask && !l.keep && lockedTo(doc, l.palette)?.id === palette))).map((p) => p.id));
+  const coloured = slot?.options.filter((o) => layersOf(slot, o).some(has)) ?? [], ready = coloured.filter((o) => drawn(slot!, o));
+  const deck = <T,>(all: readonly T[]) => { let left: T[] = []; return () => { if (!left.length) left = shuffled(all); return left.pop(); }; };
+  const option = deck(ready.length ? ready : coloured), tone = deck(doc.palettes.some((m) => m.id === SKIN) ? listFor(doc, SKIN).colours : []);
+  return Array.from({ length: count }, () => {
+    const c = someone(doc), o = option(), skin = tone();
+    const plain: Character = {
+      ...c,
+      picks: { ...c.picks, ...Object.fromEntries(doc.parts.filter((p) => !stays.has(p.id) && (p.canBeEmpty || p.many)).map((p) => [p.id, p.many ? [] : null])) },
+      // What fades (lipstick) is strong enough to judge.
+      fades: { ...c.fades, ...Object.fromEntries(its.filter((p) => p.fades).map((p) => [p.id, Math.max(0.65, c.fades?.[p.id] ?? 1)])) },
+    };
+    const wears = slot && o ? wearingOnly(plain, slot, o.id) : plain;
+    return skin ? withColour(wears, SKIN, skin.id) : wears;
+  });
 }

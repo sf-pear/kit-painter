@@ -7,16 +7,18 @@ import { Surface, greyed, mapped } from "./surface";
  */
 export const MAX_STEPS = 40;
 /** `tied`: undone and redone together with the step under it (a move from one layer to another is two). */
-type Step = { id: string; data: ImageData; tied?: boolean; label?: string | undefined } | Change;
+type Step = ({ id: string; data: ImageData; tied?: boolean; label?: string | undefined } | Change) & { /** Counts up, and stays with the step when it is undone and redone. */ made: number };
 /** A change to the kit's lists among the strokes. `key`: the next one with the same key is the same step (dragging a slider). */
 export type Change = { key?: string | undefined; tied?: boolean; label?: string | undefined; before: object; after: object; apply: (from: object, to: object) => void };
-export type HistoryEntry = { index: number; label: string; undone: boolean };
+export type HistoryEntry = { index: number; label: string; undone: boolean; made: number };
 
 export class Painting {
   // bounded: one per slot of the kit, removed with its slot (drop)
   private layers = new Map<string, Surface>();
   private past: Step[] = [];
   private future: Step[] = [];
+  /** How many steps were ever made: those after a certain moment have a higher number. */
+  made = 0;
 
   constructor(public w: number, public h: number) {}
 
@@ -61,8 +63,8 @@ export class Painting {
     if (change.key && last && !("data" in last) && last.key === change.key && !this.future.length) last.after = change.after;
     else this.push(change);
   }
-  private push(step: Step) {
-    this.past.push(step);
+  private push(step: { id: string; data: ImageData; tied?: boolean; label?: string | undefined } | Change) {
+    this.past.push({ ...step, made: ++this.made });
     if (this.past.length > MAX_STEPS) { this.past.shift(); if (this.past[0]) this.past[0].tied = false; }
     this.future = [];
   }
@@ -83,7 +85,7 @@ export class Painting {
       if (!step) break;
       if (!("data" in step)) { to.push({ ...step, tied: n > 0 }); if (way === "back") step.apply(step.after, step.before); else step.apply(step.before, step.after); if (!step.tied) break; continue; }
       const layer = this.layer(step.id);
-      to.push({ id: step.id, data: layer.snapshot(), tied: n > 0, label: step.label });
+      to.push({ id: step.id, data: layer.snapshot(), tied: n > 0, label: step.label, made: step.made });
       layer.restore(step.data);
       ids.push(step.id);
       if (!step.tied) break;
@@ -104,10 +106,10 @@ export class Painting {
   entries(): HistoryEntry[] {
     const out: HistoryEntry[] = [];
     let index = 1;
-    for (const s of this.past) if (!s.tied) out.push({ index: index++, label: s.label ?? "Edit", undone: false });
+    for (const s of this.past) if (!s.tied) out.push({ index: index++, label: s.label ?? "Edit", undone: false, made: s.made });
     for (let i = this.future.length - 1; i >= 0; i--) {
       const s = this.future[i]!;
-      if (!s.tied) out.push({ index: index++, label: s.label ?? "Edit", undone: true });
+      if (!s.tied) out.push({ index: index++, label: s.label ?? "Edit", undone: true, made: s.made });
     }
     return out;
   }

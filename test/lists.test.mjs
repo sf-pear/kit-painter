@@ -163,3 +163,16 @@ test("a palette deleted: its layers go back, everyone keeps their colour, and wh
   assert.equal(less.character.colours.hair, undefined);
   assert.equal(lists.withoutPalette(doc, "hair", "hair"), doc);
 });
+test("a palette that took another's colours gets back the ones its kind starts with", () => {
+  const doc = made();
+  const start = doc.palettes.find((m) => m.id === "hair").colours.map((c) => c.colour);
+  const lost = lists.withColoursFrom(doc, "hair", "lipstick"), back = lists.withOwnColours(lost, "hair");
+  const hair = back.palettes.find((m) => m.id === "hair");
+  assert.deepEqual(hair.colours.map((c) => c.colour), start);
+  assert.equal(hair.follows, undefined);
+  assert.equal(lists.sharesWith(back, hair), undefined);
+  assert.ok(hair.colours.some((c) => c.id === lists.colourOf(back, back.character, "hair").id));
+  // Eyebrows can go with the hair again.
+  const own = lists.withOwnColours(doc, "brows");
+  assert.equal(lists.sharesWith(own, own.palettes.find((m) => m.id === "brows")).id, "hair");
+});

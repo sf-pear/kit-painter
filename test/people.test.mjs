@@ -92,3 +92,14 @@ test("a palette's settings changed: the test characters go on showing the colour
   const gone = lists.withoutColour(d, "hair", first.id, second.id);
   for (const p of gone.cast.people) assert.notEqual(p.character.colours.hair, first.id);
 });
+test("people to see a palette on: every option before one comes twice, all wearing it, no extras", () => {
+  const hair = people.seenSlot(doc, "hair"), all = people.models(doc, "hair", 12), n = hair.options.length;
+  const worn = all.map((c) => kit.pickOf(c, hair)?.id);
+  assert.ok(worn.every(Boolean));
+  assert.equal(new Set(worn.slice(0, n)).size, Math.min(n, 12));
+  const tones = lists.listFor(doc, "skin").colours.length;
+  assert.equal(new Set(all.slice(0, tones).map((c) => c.colours.skin)).size, tones);
+  // What isn't drawn stays out.
+  const only = hair.options[1].id;
+  for (const c of people.models(doc, "hair", 5, (_, o) => o.id === only)) assert.equal(kit.pickOf(c, hair).id, only);
+});

@@ -269,6 +269,18 @@ Much of this is done by phases 1, 2 and 6. What is left is tried on the real iPa
 
 Undo, redo and the History list work the same everywhere. Today drawing has a History, colours and materials go through a second path, and layer settings and blends are not undo steps at all. Every change to the kit becomes a step with a plain name, in one list, with one button for it. A window with Save and Cancel (Materials) has its own list while open and gives one step when saved.
 
+**Built (2026-12-30):** the list is one component (`src/History.tsx`), used in Draw and in the Palettes window, where it shows what was done since the window opened. Layer settings and named blends are still not steps.
+
+### The Palettes window, simpler (2026-12-30)
+
+Decided by Sabrina, and it replaces what is said above about "One colour for the whole character" and "Follows another palette" as settings:
+
+- **What shows in several places is one component.** Blend mode and opacity are `src/BlendFields.tsx`, for a palette and for a layer's named blend; History is `src/History.tsx`.
+- Gone from the window: the "Colours: Follows ..." menu, "One colour for the whole character", "... is always the same colour", "Darkens what is under it", "Reset palette", "Reset all" and "See on". The kit still stores `follows`, `each` and fixed shades: a new palette has them from the one it was made from.
+- Only a palette that shares colours by its nature (eyebrows and beard with hair, lips and skin shading with skin) has a tick for it: "Same colours as Hair".
+- Every picture is a different person, wearing something the palette colours. Random shows other people. A colour picked by itself is on eight more.
+- Close up is only there when there is something to come closer to.
+
 ### Phase 9. Clean up
 
 - Classes, files and copy that nothing uses any more are deleted (`scripts/starter/`, the old prototype, the old source layers folder, leftovers in `styles.css`).

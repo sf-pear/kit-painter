@@ -10,7 +10,7 @@ import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
 import { Beside } from "./Beside";
 import { People } from "./People";
-import { around, castOf, crowd, rolled, wearing, withGuest, withKept, withNewPerson, withPerson } from "./people";
+import { around, castOf, crowd, models, rolled, wearing, withGuest, withKept, withNewPerson, withPerson } from "./people";
 import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
@@ -50,7 +50,8 @@ import { menuRows, type MenuOn } from "./menus";
 import { WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, isWhole, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, axesOf, axisOf, canLock, colourOf, isLocked, layerRamp, listFor, lockedTo, newColourName, steppedBack, withColour, withColours, withCopy, withLayerPalette, withLock, withOwnPalette, withPicked, withoutColour, type ColourList } from "./lists";
 import { download } from "./download";
-import { Materials, lineupOf, type SeeOn } from "./Materials";
+import { MODELS, Materials, lineupOf } from "./Materials";
+import { History } from "./History";
 import { keepPencilDragging } from "./pencil";
 import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, LockIcon, UnlockIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, MoreIcon, RulerIcon, ChevronDownIcon, ChevronUpIcon, ChevronRightIcon, LayersIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, EyeIcon, EyeOffIcon, TrashIcon, GearIcon, FitIcon, FoldAwayIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
@@ -144,14 +145,17 @@ export function App() {
   const pictured = useRef(new Set<string>());
   /** Images on their way in, and the kit they are guessed against. */
   const [incoming, setIncoming] = useState<{ files: Incoming[]; doc: Doc }>();
-  /** The Materials window: which material it is on, who its characters are but for their colour, and whether they are zoomed to it. */
+  /** The Palettes window: which palette it is on, who its people are but for their colour, and whether they are seen close up. */
   const [tuning, setTuning] = useState<string>();
-  const [tuneAs, setTuneAs] = useState<Character>(doc.character);
-  const [tuneClose, setTuneClose] = useState(false);
-  /** What the Palettes window's pictures are seen on, and the colour changed by itself there. */
-  const [tuneOn, setTuneOn] = useState<SeeOn>("options");
+  const [tunePeople, setTunePeople] = useState<Character[]>([]);
+  const [tuneClose, setTuneClose] = useState(true);
+  /** How many undo steps there were when the window opened: it undoes only what came after. */
+  const [tuneFrom, setTuneFrom] = useState(0);
+  /** The colour changed by itself in the Palettes window. */
   const [tuneOnly, setTuneOnly] = useState<string>();
-  const openMaterials = (id: string) => { setSettings(false); setTuneAs(doc.character); setTuneClose(false); setTuning(id); };
+  const newModels = (id: string) => setTunePeople(models(now.current.doc, id, MODELS, (p, o) => p.layers.some((l) => l.palette === id && painting.has(pictureKey(o, l)))));
+  const showPalette = (id: string) => { newModels(id); setTuning(id); };
+  const openMaterials = (id: string) => { setSettings(false); setTuneFrom(painting.made); setTuneOnly(undefined); showPalette(id); };
   const [ordering, setOrdering] = useState(false);
   const [askWindow, ask] = useAsk();
   /** The colour whose panel is open, and the one being deleted. */
@@ -237,8 +241,8 @@ export function App() {
   /** What shows on the canvas while drawing: at first only the slot being drawn, on the base. */
   const [showing, setShowing] = useState<Showing>(WHOLE_CHARACTER);
   const unseen = useMemo(() => unseenOf(doc, showing), [doc, showing]);
-  const now = useRef({ ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, tuneOn, tuneOnly, comparing, guests, closeView: WHOLE });
-  now.current = { ...now.current, ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tuneAs, tuneClose, tuneOn, tuneOnly, comparing, guests };
+  const now = useRef({ ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tunePeople, tuneClose, tuneOnly, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, ink, doc, tool, drawnId, greyView, flash, hidden: unseen, mode, reference, tuning, tunePeople, tuneClose, tuneOnly, comparing, guests };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const character = doc.character;
@@ -380,7 +384,7 @@ export function App() {
       // The Materials window's characters.
       if (now.current.tuning) {
         const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => x.palette === now.current.tuning && !x.keep)) : undefined;
-        for (const one of lineupOf(d, now.current.tuneAs, now.current.tuning, now.current.tuneOn, now.current.tuneOnly)) {
+        for (const one of lineupOf(d, now.current.tunePeople, now.current.tuning, now.current.tuneOnly)) {
           const cards = [smalls.current.get(`tune:${one.key}`), smalls.current.get(`tune:few:${one.key}`)].filter((x) => x !== undefined);
           if (!cards.length) continue;
           const seen = stackOf(d, one.character, skinOf(d, one.character)).map((x) => (one.grey ? { ...x, ramp: greyRamp(d, x.id) } : x));
@@ -415,7 +419,7 @@ export function App() {
       }
     });
   }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tuneAs, tuneClose, tuneOn, tuneOnly, panelOpen, slotOpen, foldedGroups, sideTab]);
+  useEffect(show, [show, doc, mode, ready, drawnId, comparing, greyView, flash, unseen, reference, tuning, tunePeople, tuneClose, tuneOnly, panelOpen, slotOpen, foldedGroups, sideTab]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -1364,8 +1368,9 @@ export function App() {
     painting.note({ key, label, before, after, apply: (from, to) => setDoc((d) => steppedBack(d, from as Doc, to as Doc)) });
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
   };
-  /** The last thing done and the last undone, for the window that offers to undo only its own. */
-  const done = tuning ? painting.entries() : [], nextUndone = done.find((x) => x.undone), lastDone = done.filter((x) => !x.undone).at(-1);
+  /** What was done since the Palettes window opened: it offers to undo only that. */
+  const done = tuning ? painting.entries().filter((x) => x.made > tuneFrom) : [];
+  const tuneView = tuning ? viewOf(doc, (_, x) => x.palette === tuning && !x.keep) : WHOLE;
   const listCalled = (id: string): ColourList | undefined => { const m = doc.palettes.find((x) => x.id === id); return m?.colours ? { id: m.id, name: materialName(m), colours: m.colours } : undefined; };
   const colourActions: ColourActions = {
     // A colour picked for something that fades and is at nothing (lipstick) puts it on too.
@@ -1943,33 +1948,16 @@ export function App() {
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
-          doc={doc} change={(to, key) => changeColours(to, key, COPY.ramp)} colourActs={colourActions} see={tuneOn} setSee={setTuneOn} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
-          undo={lastDone?.label === COPY.ramp ? undo : undefined} redo={nextUndone?.label === COPY.ramp ? redo : undefined}
-          reroll={() => setTuneAs(randomCharacter(doc))} zoomed={tuneClose} setZoomed={setTuneClose} close={() => setTuning(undefined)}
+          doc={doc} change={(to, label, key) => changeColours(to, key, label)} colourActs={colourActions} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={showPalette} ask={ask} small={small} ratio={W / H}
+          undo={done.some((x) => !x.undone) ? undo : undefined} redo={done.some((x) => x.undone) ? redo : undefined} history={done} jump={(n) => stepped(painting.jumpTo(n))}
+          reroll={() => newModels(tuning)} closeUp={tuneView === WHOLE ? undefined : tuneClose} setCloseUp={setTuneClose} close={() => setTuning(undefined)}
         />
       )}
       {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} readyMade={() => void openSample()} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
       {adding && <NewPart doc={doc} folder={adding.folder} ask={ask} add={addPart} close={() => setAdding(false)} />}
       {mode === "draw" && historyOpen && (
-        <Beside button={historyButton} label={COPY.history}>
-          <div className="heading"><span>{COPY.history}</span><button className="small" onClick={() => setHistoryOpen(false)}>{COPY.done}</button></div>
-          {(() => {
-            const list = painting.entries(), pos = painting.position;
-            if (!list.length) return <p className="about">{COPY.historyEmpty}</p>;
-            const jump = (n: number) => { stepped(painting.jumpTo(n)); };
-            return (
-              <div className="historylist" role="listbox" aria-label={COPY.history}>
-                <button type="button" className={`historyopt${pos === 0 ? " on" : ""}`} onClick={() => jump(0)}><span>{COPY.historyStart}</span></button>
-                {list.map((e) => (
-                  <button key={e.index} type="button" className={`historyopt${pos === e.index ? " on" : ""}${e.undone ? " undone" : ""}`} onClick={() => jump(e.index)}>
-                    <span>{e.label}</span>
-                  </button>
-                ))}
-              </div>
-            );
-          })()}
-        </Beside>
+        <History button={historyButton} entries={painting.entries()} start={COPY.historyStart} jump={(n) => stepped(painting.jumpTo(n))} close={() => setHistoryOpen(false)} />
       )}
       {mode === "draw" && levelsOpen && !keeps && target && greys && (
         <Beside button={levelsButton} label={COPY.levels}>

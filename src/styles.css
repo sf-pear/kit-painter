@@ -419,9 +419,9 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .tuner b { font-weight: 500; }
 .tuner span { color: #a3a1a8; }
 .tuner span:last-child { text-align: right; }
-.morecols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.morecols > div { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.morecols .row:not(.two) { grid-template-columns: 80px 1fr 42px; }
+.morerows { display: flex; flex-direction: column; gap: 10px; max-width: 460px; }
+.morerows .row { grid-template-columns: 90px 1fr 42px; }
+.morerows .row.two { grid-template-columns: 90px 1fr; }
 .tunebody { display: grid; grid-template-columns: 330px minmax(0, 1fr); gap: 20px; flex: 1; min-height: 0; }
 .tuneside { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding-right: 8px; }
 .tuneside > * { flex: none; }
@@ -442,7 +442,6 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
   .tunebody { display: flex; flex-direction: column-reverse; justify-content: flex-end; flex: none; }
   .tuneside, .tuneview { overflow: visible; }
 }
-@media (max-width: 640px) { .morecols { grid-template-columns: 1fr; } }
 /* Levels: how the greys are spread, over the grey scale, and what is done to them. */
 .levels { display: flex; flex-direction: column; gap: 8px; }
 .levels .row { grid-template-columns: 76px 1fr 40px; }

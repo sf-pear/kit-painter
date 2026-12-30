@@ -4,7 +4,7 @@
  * a palette's id (one choice for the whole character), or a layer's (a palette where every layer has its own).
  * No screens in here, and nothing imported from kit.ts but types: kit.ts builds on this.
  */
-import { keptAs, rampOf, type Palette, type Tone } from "./paint/ramp";
+import { DEFAULT_MATERIALS, keptAs, rampOf, type Palette, type Tone } from "./paint/ramp";
 import { tunedAs, untuned } from "./paint/tuning";
 import type { Character, Doc, Layer, Part } from "./kit";
 
@@ -250,6 +250,23 @@ export function withColoursFrom(doc: Doc, id: string, to: string, name = ""): Do
     // Left with no choice of its own where that already shows the same: it then goes with what it follows.
     return !same || colourOf(next, free, a).id === same.id ? free : withColour(free, a, same.id);
   }, c));
+}
+/** The palette whose colours one can share: the one it follows, or the one its kind follows from the start (eyebrows: hair). */
+export function sharesWith(doc: Pick<Doc, "palettes">, m: Palette): Palette | undefined {
+  const id = m.follows ?? DEFAULT_MATERIALS.find((x) => x.id === (m.from ?? m.id))?.follows;
+  return id && id !== m.id ? doc.palettes.find((x) => x.id === id) : undefined;
+}
+/**
+ * Colours of its own for a palette that had another's: the ones its kind starts with, where it has any (hair: its
+ * browns), or else copies of what it showed.
+ */
+export function withOwnColours(doc: Doc, id: string, name = ""): Doc {
+  const m = doc.palettes.find((x) => x.id === id), next = withColoursFrom(doc, id, "own", name);
+  const start = m && DEFAULT_MATERIALS.find((x) => x.id === (m.from ?? m.id))?.colours;
+  if (!m || next === doc || !start?.length) return next;
+  const colours = start.map((c, i) => ({ ...c, id: `${id}-${i + 1}` })), had = next.palettes.find((x) => x.id === id)!.colours!;
+  return everyCharacter({ ...next, palettes: next.palettes.map((x) => (x.id === id ? { ...x, colours } : x)) },
+    (c) => itsAxes(doc, m).reduce((x, a) => withColour(x, a, colours[Math.max(0, had.findIndex((h) => h.id === x.colours?.[a])) % colours.length]!.id), c));
 }
 /** One colour for the whole character, or one for each layer: every character goes on showing what it did (the first layer's, where they differed). */
 export function withEach(doc: Doc, id: string, each: boolean): Doc {

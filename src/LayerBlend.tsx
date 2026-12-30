@@ -1,5 +1,5 @@
 import { withNewBlend, withoutBlend, type Doc, type Layer } from "./kit";
-import { BLENDS, isBlend } from "./paint/blend";
+import { BlendFields } from "./BlendFields";
 import { COPY } from "./copy";
 
 const NEW = "new:";
@@ -18,7 +18,6 @@ export function LayerBlend({ doc, layer, change }: { doc: Doc; layer: Layer; cha
     const id = crypto.randomUUID();
     change((d) => setLayer(id)(withNewBlend(d, id, on)));
   };
-  const percent = Math.round((on?.opacity ?? 1) * 100);
   return (
     <>
       <label className="row two">
@@ -35,17 +34,7 @@ export function LayerBlend({ doc, layer, change }: { doc: Doc; layer: Layer; cha
             <span>{COPY.name}</span>
             <input type="text" value={on.name} onChange={(e) => edit({ name: e.target.value })} />
           </label>
-          <label className="row two">
-            <span>{COPY.blendType}</span>
-            <select value={on.blend} onChange={(e) => { const v = e.target.value; if (isBlend(v)) edit({ blend: v }); }}>
-              {BLENDS.map((b) => <option key={b} value={b}>{COPY.blends[b]}</option>)}
-            </select>
-          </label>
-          <label className="row">
-            <span>{COPY.opacity}</span>
-            <input type="range" min={0} max={100} value={percent} onChange={(e) => edit({ opacity: Number(e.target.value) / 100 })} />
-            <span className="num">{COPY.percent(percent)}</span>
-          </label>
+          <BlendFields blend={on.blend} opacity={on.opacity} set={edit} />
           <p className="about">{COPY.blendShared}</p>
           <button className="small" onClick={() => change((d) => withoutBlend(d, on.id))}>{COPY.deleteBlend}</button>
         </>

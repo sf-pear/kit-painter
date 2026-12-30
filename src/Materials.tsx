@@ -3,7 +3,7 @@ import { DEFAULT_MATERIALS, SLIDERS, blendOf, rampOf, type Material } from "./pa
 import type { HistoryEntry } from "./paint/painting";
 import { changeOf, isTuned, untuned, withChange, type Slider, type Who } from "./paint/tuning";
 import type { ColourActions } from "./ColourLists";
-import { coloursFor, listFor, sharesWith, withColoursFrom, withOwnColours, withPicked, withoutPalette, type Colour } from "./lists";
+import { canFollow, coloursFor, listFor, rowsOf, withColoursFrom, withEach, withOwnColours, withPicked, withoutPalette, type Colour } from "./lists";
 import { materialOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { BlendFields } from "./BlendFields";
@@ -15,6 +15,8 @@ import { COPY, materialName, shadeName } from "./copy";
 
 /** One of the window's characters, by the canvas it is on. `grey`: shown without its colours. */
 export type Shown = { key: string; character: Character; grey?: true };
+/** Before a palette's id in the menu of where colours are from: one is called "own" itself (Any colour). */
+const FOLLOWS = "follows:";
 /** How many of the colours the picture for All shows. */
 const FEW = 4;
 /** How many people a colour by itself is seen on. */
@@ -135,7 +137,14 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
     pickMaterial(back);
     change((d) => withoutPalette(d, m.id, back), COPY.stepDeleted(materialName(m)));
   };
-  const shares = sharesWith(doc, m), sharing = !!m.follows;
+  /** What it can follow, and what it does, even if that has no colours of its own any more. */
+  const leaders = doc.palettes.filter((x) => x.id === m.follows || canFollow(doc, m.id).includes(x));
+  const takeFrom = (to: string) => {
+    const leader = doc.palettes.find((x) => FOLLOWS + x.id === to);
+    setOnly(undefined);
+    change((d) => (to === "own" ? withOwnColours(d, m.id, COPY.newColour(1)) : withColoursFrom(d, m.id, leader ? { follows: leader.id } : "none")),
+      COPY.stepIn(materialName(m), leader ? COPY.followsIt(materialName(leader)) : to === "own" ? COPY.stepOwnColours : COPY.stepNoColours));
+  };
 
   const tuner = (s: Slider) => (
     <label className="tuner" key={s}>
@@ -169,12 +178,20 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
           <button className="small withicon" title={COPY.otherPeople} onClick={reroll}><DiceIcon /><span>{COPY.random}</span></button>
         </div>
         {!used && <p className="about">{COPY.materialUnused}</p>}
-        {shares && (
+        <div className="comparebar">
           <label className="check">
-            <input type="checkbox" checked={sharing} onChange={() => { setOnly(undefined); change((d) => (sharing ? withOwnColours(d, m.id, COPY.newColour(1)) : withColoursFrom(d, m.id, shares.id)), COPY.stepIn(materialName(m), sharing ? COPY.stepOwnColours : COPY.sameColoursAs(materialName(shares)))); }} />
-            {COPY.sameColoursAs(materialName(shares))}
+            <span>{COPY.coloursFrom}</span>
+            <select value={m.colours?.length ? "own" : m.follows ? FOLLOWS + m.follows : "none"} onChange={(e) => takeFrom(e.target.value)}>
+              <option value="own">{COPY.ownColours}</option>
+              {leaders.map((x) => <option key={x.id} value={FOLLOWS + x.id}>{COPY.followsIt(materialName(x))}</option>)}
+              <option value="none">{COPY.noColours}</option>
+            </select>
           </label>
-        )}
+          <label className="check">
+            <input type="checkbox" checked={!m.each} disabled={!rowsOf(doc, m)} onChange={(e) => { const each = !e.target.checked; change((d) => withEach(d, m.id, each), COPY.stepIn(materialName(m), each ? COPY.oneForEach : COPY.oneForAll)); }} />
+            {COPY.oneForAll}
+          </label>
+        </div>
 
         <RampStrip ramps={ramps} marks={marks} on={shade.id} move={pickShade}>
           <MarkButtons ramps={ramps} marks={marks} on={shade.id} move={pickShade} />

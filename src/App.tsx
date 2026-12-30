@@ -153,7 +153,7 @@ export function App() {
   const [tuneFrom, setTuneFrom] = useState(0);
   /** The colour changed by itself in the Palettes window. */
   const [tuneOnly, setTuneOnly] = useState<string>();
-  const newModels = (id: string) => setTunePeople(models(now.current.doc, id, MODELS, (p, o) => p.layers.some((l) => l.palette === id && painting.has(pictureKey(o, l)))));
+  const newModels = (id: string) => setTunePeople(models(now.current.doc, id, MODELS, (p, o) => p.layers.some((l) => !l.mask && painting.has(pictureKey(o, l)))));
   const showPalette = (id: string) => { newModels(id); setTuning(id); };
   const openMaterials = (id: string) => { setSettings(false); setTuneFrom(painting.made); setTuneOnly(undefined); showPalette(id); };
   const [ordering, setOrdering] = useState(false);

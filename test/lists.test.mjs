@@ -170,11 +170,7 @@ test("a palette that took another's colours gets back the ones its kind starts w
   const hair = back.palettes.find((m) => m.id === "hair");
   assert.deepEqual(hair.colours.map((c) => c.colour), start);
   assert.equal(hair.follows, undefined);
-  assert.equal(lists.sharesWith(back, hair), undefined);
   assert.ok(hair.colours.some((c) => c.id === lists.colourOf(back, back.character, "hair").id));
-  // Eyebrows can go with the hair again.
-  const own = lists.withOwnColours(doc, "brows");
-  assert.equal(lists.sharesWith(own, own.palettes.find((m) => m.id === "brows")).id, "hair");
 });
 test("a colour moved to another place: nobody looks different, and undone it is back", () => {
   const doc = made(), first = rows(doc, "hair")[0], bare = { ...doc, character: { picks: {}, colours: {} } };
@@ -185,4 +181,10 @@ test("a colour moved to another place: nobody looks different, and undone it is 
   assert.equal(lists.isLocked(next, next.character, "brows"), true, "the eyebrows still go with the hair");
   assert.deepEqual(rows(lists.steppedBack(next, next, bare), "hair"), rows(doc, "hair"));
   assert.equal(lists.withColourAt(doc, "hair", first.id, 0), doc);
+});
+test("a palette can follow the one whose id is own", () => {
+  const next = lists.withColoursFrom(made(), "hair", { follows: "own" }), hair = next.palettes.find((m) => m.id === "hair");
+  assert.equal(hair.follows, "own");
+  assert.equal(hair.colours, undefined);
+  assert.ok(lists.withOwnColours(next, "hair").palettes.find((m) => m.id === "hair").colours.length);
 });

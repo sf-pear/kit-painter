@@ -240,30 +240,27 @@ const sameHex = (colours: readonly Colour[], hex: string | undefined) => colours
  * its colour. Another palette's id: it follows that one, its own colours go, and a character keeps its colour where the
  * other palette has the same one. `none`: it has one look. `name`: what a first colour is called where there was none.
  */
-export function withColoursFrom(doc: Doc, id: string, to: string, name = ""): Doc {
+export function withColoursFrom(doc: Doc, id: string, from: string | { follows: string }, name = ""): Doc {
   const m = doc.palettes.find((x) => x.id === id);
-  if (!m || coloursFrom(m) === to || (to !== "own" && to !== "none" && !canFollow(doc, id).some((x) => x.id === to))) return doc;
+  // A palette may itself be called "own" (Any colour): `{ follows }` is always a palette.
+  const leader = typeof from === "object" ? from.follows : from === "own" || from === "none" ? undefined : from;
+  if (!m || (leader === undefined ? coloursFrom(m) === from && !(m.follows === from && !m.colours?.length) : (!m.colours?.length && m.follows === leader) || !canFollow(doc, id).some((x) => x.id === leader))) return doc;
   const was = rowsOf(doc, m)?.colours ?? [], axes = itsAxes(doc, m);
   const { colours: _c, follows: _f, ...bare } = m;
   const put = (next: Palette): Doc => ({ ...doc, palettes: doc.palettes.map((x) => (x.id === id ? next : x)) });
-  if (to === "own") {
+  if (from === "own") {
     const colours = was.length ? was.map((c, i) => ({ ...c, id: `${id}-${i + 1}` })) : [{ id: `${id}-1`, name, colour: "#808080" }];
     const next = put({ ...was.reduce((x, c, i) => tunedAs(x, c.id, colours[i]!.id), bare), colours });
     return everyCharacter(next, (c) => axes.reduce((x, a) => withColour(x, a, colours[Math.max(0, was.findIndex((w) => w.id === colourOf(doc, c, a).id))]!.id), c));
   }
   const plain = (m.colours ?? []).reduce((x, c) => untuned(x, c.id), bare);
-  if (to === "none") return everyCharacter(put(plain), (c) => without(c, axes));
-  const next = put({ ...plain, follows: to }), rows = rowsOf(next, next.palettes.find((x) => x.id === id))?.colours ?? [];
+  if (leader === undefined) return everyCharacter(put(plain), (c) => without(c, axes));
+  const next = put({ ...plain, follows: leader }), rows = rowsOf(next, next.palettes.find((x) => x.id === id))?.colours ?? [];
   return everyCharacter(next, (c) => axes.reduce((x, a) => {
     const same = was.length ? sameHex(rows, colourOf(doc, c, a).colour) : undefined, free = without(x, [a]);
     // Left with no choice of its own where that already shows the same: it then goes with what it follows.
     return !same || colourOf(next, free, a).id === same.id ? free : withColour(free, a, same.id);
   }, c));
-}
-/** The palette whose colours one can share: the one it follows, or the one its kind follows from the start (eyebrows: hair). */
-export function sharesWith(doc: Pick<Doc, "palettes">, m: Palette): Palette | undefined {
-  const id = m.follows ?? DEFAULT_MATERIALS.find((x) => x.id === (m.from ?? m.id))?.follows;
-  return id && id !== m.id ? doc.palettes.find((x) => x.id === id) : undefined;
 }
 /**
  * Colours of its own for a palette that had another's: the ones its kind starts with, where it has any (hair: its

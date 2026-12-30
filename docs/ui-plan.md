@@ -273,12 +273,12 @@ Undo, redo and the History list work the same everywhere. Today drawing has a Hi
 
 ### The Palettes window, simpler (2026-12-30)
 
-Decided by Sabrina, and it replaces what is said above about "One colour for the whole character" and "Follows another palette" as settings:
+Decided by Sabrina:
 
 - **What shows in several places is one component.** Blend mode and opacity are `src/BlendFields.tsx`, for a palette and for a layer's named blend; History is `src/History.tsx`.
-- Gone from the window: the "Colours: Follows ..." menu, "One colour for the whole character", "... is always the same colour", "Darkens what is under it", "Reset palette", "Reset all" and "See on". The kit still stores `follows`, `each` and fixed shades: a new palette has them from the one it was made from.
-- Only a palette that shares colours by its nature (eyebrows and beard with hair, lips and skin shading with skin) has a tick for it: "Same colours as Hair".
-- Every picture is a different person, wearing something the palette colours. Random shows other people. A colour picked by itself is on eight more.
+- Gone from the window: "... is always the same colour", "Darkens what is under it", "Reset palette", "Reset all" and "See on". The kit still stores fixed shades: a new palette has them from the one it was made from.
+- "Colours: Follows ..." and "One colour for the whole character" were taken out and put back the same day: whoever builds a kit has to be able to set them for any palette. **Still to design:** the words and the place confuse. Nothing about which palette goes with which may be fixed in the code.
+- Every picture is a different person, wearing something the palette colours. Everything else varies too, by how the kit is set up (which slots can be empty, which colours are locked or usual), never by what a slot or palette is called. Random shows other people. A colour picked by itself is on eight more.
 - Close up is only there when there is something to come closer to.
 
 ### Phase 9. Clean up

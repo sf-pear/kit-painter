@@ -1,6 +1,18 @@
 # The UI plan
 
-Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the app's interface better, in the order to build it. It takes in what was said in the other Kit Painter chats that day, so those chats are not needed once this is agreed. Nothing here is built. This file and `docs/materials-window-plan.md` are new and not committed.
+Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the app's interface better, in the order to build it. It takes in what was said in the other Kit Painter chats that day, so those chats are not needed once this is agreed. Built so far, on `main`: phase 3 steps 1 and 2, and Draw and Build as tabs. Nothing else here is built.
+
+## The goal (Sabrina, 2026-12-30)
+
+Make the app good enough to draw in that Sabrina can repaint the sample kit herself, in the app. She then exports it, and that file becomes the default kit. This decides what is built next, ahead of the phase numbers below.
+
+- The sample kit's art is hers to fix, not ours.
+- Before she starts repainting, everything that changes the kit format is finished: steps 3 to 6 of phase 3, above all shades and layers inside an item. She is told when it is safe to start.
+- From then on, a format change converts her kit. The app never deletes or refuses it.
+- Once her export is the default, `scripts/make-sample.mjs` does not overwrite it.
+- When choosing what is next, what makes drawing better comes first: brush feel, the iPad, the colour picker, layers inside an item.
+
+Fixed after the merge (4cf90f3): test characters, and palettes that follow another, keep their colours when a palette's settings change or it is deleted.
 
 ## What this is for
 
@@ -14,7 +26,7 @@ The app can now do nearly everything needed to build characters. What is wrong i
 Not a redesign. Keep what the app has and what is liked, and tune it:
 
 - Liked, and stays: the big preview of what is being drawn, in grey and in the real colours; the drawing showing on every test character at once; one menu at the top to get to any slot in one tap; folders with a pin.
-- Rules that hold all through: short plain words; rules that make sense, nothing special-cased in code; no old kits; art is never drawn by code; show it in the running app before going on.
+- Rules that hold all through: short plain words; rules that make sense, nothing special-cased in code; no old kits until Sabrina starts repainting (see the goal); art is never drawn by code; show it in the running app before going on.
 
 ## What the code is like today (measured, 2026-12-30)
 
@@ -85,7 +97,7 @@ Agreed with Sabrina on 2026-12-30, thinking from an empty kit and not from the s
 **Where it shows**
 
 - Draw, on each layer: its palette, as a small menu.
-- Build: under each slot, a row of dots per palette it uses, named after the palette. A palette shared by many slots shows once, at the top of the folder where most of them are (built on the branch `draw-build-tabs`).
+- Build: under each slot, a row of dots per palette it uses, named after the palette. A palette shared by many slots shows once, at the top of the folder where most of them are (built, on `main`).
 - The Palettes window: the grid. Its shade editing (the strip, the dragged boxes, the spheres, the close-up, the draft with History, Save and Cancel, the sizes) is as `docs/materials-window-plan.md` says; where that file says "material", read "palette". It also lists what uses each palette.
 
 **From an empty kit**
@@ -94,8 +106,8 @@ New kit, then "+ New" slot "Face". It asks which palette; there are none, so you
 
 **The order to build it**
 
-1. The data: palettes in place of materials and colour lists, the palette set on the layer, kit format 9, the sample kit made again. **Done on `draw-build-tabs` (2026-12-30), not committed:** the starter is renamed Sample (`public/kits/sample.kit.json`, `scripts/make-sample.mjs`), and a kit of another format kept in the browser is taken away on opening. Nothing looks different yet; the test of the default ramps still passes.
-2. The palette shown and chosen on each layer in Draw; Build's rows named after palettes; the locks become "follows". **Done on `draw-build-tabs` (2026-12-30), not committed:** in Draw every layer row ends with its palette's name, which is a menu of the kit's palettes and "New palette…" (a layer that keeps its colours says so; an opening has none). In Build a colour row is titled with its palette's name, and a slot whose palette is picked in another folder says "Skin, in Base". The Materials window is titled Palettes and has, under the palette's menu, "Colours" (Its own, Follows another, None) and "One colour for the whole character"; both keep every character's colour where they can (`withColoursFrom`, `withEach` in `src/lists.ts`). The window had saved nothing since step 1 and saves again. The palettes' names in `src/copy.ts` are now Skin, Hair, Iris and so on.
+1. The data: palettes in place of materials and colour lists, the palette set on the layer, kit format 9, the sample kit made again. **Done, on `main` (2026-12-30):** the starter is renamed Sample (`public/kits/sample.kit.json`, `scripts/make-sample.mjs`), and a kit of another format kept in the browser is taken away on opening. Nothing looks different yet; the test of the default ramps still passes.
+2. The palette shown and chosen on each layer in Draw; Build's rows named after palettes; the locks become "follows". **Done, on `main` (2026-12-30):** in Draw every layer row ends with its palette's name, which is a menu of the kit's palettes and "New palette…" (a layer that keeps its colours says so; an opening has none). In Build a colour row is titled with its palette's name, and a slot whose palette is picked in another folder says "Skin, in Base". The Materials window is titled Palettes and has, under the palette's menu, "Colours" (Its own, Follows another, None) and "One colour for the whole character"; both keep every character's colour where they can (`withColoursFrom`, `withEach` in `src/lists.ts`). The window had saved nothing since step 1 and saves again. The palettes' names in `src/copy.ts` are now Skin, Hair, Iris and so on.
 3. The Palettes window, in the steps of the Materials window plan (value along the strip, the draft, the strip and boxes, add and remove a shade, spheres and close-up, the rest).
 4. "None, keeps its colours" with the real colour brush.
 5. Layers inside an item: add, name, order and remove on an option; the Layers panel shows them.
@@ -105,7 +117,7 @@ Look at: after 2, Build and the layer rows; after 3, the window wide and on the 
 
 **Still open:** the word (Palette, or keep Material) and whether a new slot with two layers asks for a palette per layer.
 
-**Tried on the branch `draw-build-tabs` on 2026-12-30, uncommitted:** Draw and Build as tabs on the right; Character / Item and Colour / Grey under the canvas with the colour the drawn thing is shown in and "+ New"; Shade always grey; colours inside their folders in Build; Eyebrows and Beard as rows with a lock; folders that fold with the arrow on the left.
+**Built, on `main` (2026-12-30):** Draw and Build as tabs on the right; Character / Item and Colour / Grey under the canvas with the colour the drawn thing is shown in and "+ New"; Shade always grey; colours inside their folders in Build; Eyebrows and Beard as rows with a lock; folders that fold with the arrow on the left.
 
 ### Phase 4. Names
 
@@ -154,11 +166,11 @@ Also:
 - Rows are 44 px and dragged by the row itself, with a long press on touch.
 - To check when building: what tapping a colour dot does today. Sabrina expected it to change the colour on the character and it did not without the edit button.
 
-**Decided by Sabrina (2026-12-30), and tried in the app on the branch `draw-build-tabs`:**
+**Decided by Sabrina (2026-12-30), and built, on `main`:**
 
 - **Draw and Build are two tabs at the top of the right side**, not a switch at the top of the app. Draw is the thing being drawn (its options and the slots list). Build is the character: its colours and what it wears. The canvas, the tools and the test characters stay put under both, so dressing in Build never changes what is drawn. For now this is the Character panel; rows with a colour dot are a later refinement.
 - **The Colour beside Shade stays, and is only for drawing.** It sets which colour the shades and the drawing are shown in. It does not change what the character wears; the character's colours are in Build. A "Put on character" button appears when the two differ.
-- **Nothing hides by itself** is built on the branch: going to a slot, adding one or deleting one leaves the view alone. Whole character / Just this are still there as the switch.
+- **Nothing hides by itself** is built: going to a slot, adding one or deleting one leaves the view alone. Whole character / Just this are still there as the switch.
 
 So the two bullets above that say Colour leaves the left, and that the slot's colours sit under its tiles, are replaced by this.
 
@@ -218,4 +230,4 @@ Functions, not interface. They keep their place in `docs/plan.md`:
 - The Draw screen design chat, 2026-12-30: the showing rules and 44 px rows in phase 5 are its; its direction D (draw one thing, the list only in Build) was turned down: "it's way easier how it is right now. You see everything in one drop down."
 - `local/feedback.md`: the iPad list in phase 7, resizing the sidebars, what shows per slot, the colour picker, layers inside a drawing.
 - This plan's chat, 2026-12-30: components before the Materials window; the right side in two; borrow Pixel Forge's parts, icons and fonts; dressing kept apart from drawing, colours beside the options; panels that can be moved; "tune what we have, not a crazy overhaul".
-- On `main` when this was written: f168918, "iPad: the Pencil drags sliders instead of writing, a smoother pinch, and a closer Close up". `docs/plan.md` has lines from another chat that are not committed yet.
+- On `main` when this was written: f168918, "iPad: the Pencil drags sliders instead of writing, a smoother pinch, and a closer Close up".

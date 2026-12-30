@@ -1940,7 +1940,7 @@ export function App() {
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
-          doc={doc} change={(to, key) => changeColours(to, key, COPY.ramp)} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
+          doc={doc} change={(to, key) => changeColours(to, key, COPY.ramp)} colourActs={colourActions} id={tuning} choose={setTuning} ask={ask} small={small} ratio={W / H}
           undo={lastDone?.label === COPY.ramp ? undo : undefined} redo={nextUndone?.label === COPY.ramp ? redo : undefined}
           reroll={() => setTuneAs(randomCharacter(doc))} zoomed={tuneClose} setZoomed={setTuneClose} close={() => setTuning(undefined)}
         />

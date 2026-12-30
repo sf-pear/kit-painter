@@ -404,6 +404,12 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .who { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .who > * { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; height: auto; min-width: 0; padding: 8px 6px; border: 1px solid #3d3d45; border-radius: 8px; font-size: 12px; text-align: center; }
 .who > .only { border-color: transparent; color: #a3a1a8; }
+/* A colour's card: the card picks who changes, the dot on it is the colour itself and opens it. */
+.who > .whocell { position: relative; padding: 0; border: 0; }
+.who > .whocell > button:first-child { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; width: 100%; height: 100%; padding: 8px 6px; border: 1px solid #3d3d45; border-radius: 8px; font-size: 12px; }
+.who > .whocell > button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.who > .whocell > .dot { position: absolute; top: 4px; left: 4px; width: 32px; height: 32px; border: 2px solid #fff; box-shadow: 0 0 0 1px #0009; }
+.who > .addcolour { justify-content: center; border-style: dashed; color: #b9b7c0; }
 .who > button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
 .who canvas { display: block; width: 100%; max-width: 150px; height: auto; max-height: 190px; object-fit: contain; border-radius: 5px; background: #2f2a36; }
 .who .few { display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 3px; width: 100%; max-width: 150px; flex: 1; }

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { DEFAULT_MATERIALS, SLIDERS, blendOf, isFixed, rampHex, rampOf, takesColour, type Material, type Shade } from "./paint/ramp";
 import { changeOf, isTuned, untuned, withChange, type Slider, type Who } from "./paint/tuning";
-import { canFollow, coloursFor, coloursFrom, rowsOf, withColour, withColoursFrom, withEach, withoutPalette, type Colour } from "./lists";
+import type { ColourActions } from "./ColourLists";
+import { canFollow, coloursFor, coloursFrom, listFor, rowsOf, withColour, withColoursFrom, withEach, withoutPalette, type Colour } from "./lists";
 import { materialOf, wearingOnly, wornOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
@@ -31,10 +32,12 @@ const settled = (v: number) => (Math.abs(v) < 4 ? 0 : v / 100);
  * How each palette turns grey into colour. What is picked is what changes: a shade, for every colour or
  * for one, with three sliders. It edits the kit's own data, so what is seen here is what is kept, painted and exported.
  */
-export function Materials({ doc, change, undo, redo, id, choose, ask, small, ratio, reroll, zoomed, setZoomed, close }: {
+export function Materials({ doc, change, colourActs, undo, redo, id, choose, ask, small, ratio, reroll, zoomed, setZoomed, close }: {
   doc: Doc;
   /** Changes with the same key are undone together. */
   change: (change: (d: Doc) => Doc, key?: string) => void;
+  /** A colour itself is changed, and another added, as everywhere else. */
+  colourActs: Pick<ColourActions, "add" | "edit">;
   /** Absent: the last thing done wasn't done here. */
   undo: (() => void) | undefined;
   redo: (() => void) | undefined;
@@ -61,6 +64,8 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
   const [picked, setPicked] = useState("core");
   const [only, setOnly] = useState<string>();
   const colours = coloursFor(doc, m).map((c) => c.colour);
+  /** The choice these colours are of: where another is added, and the list they are changed in. */
+  const axis = coloursFor(doc, m)[0]?.axes[0];
   const who: Who = colours.some((c) => c.id === only) ? only : undefined;
   const marks = marksOf(m);
   const shade = m.shades.find((s) => s.id === picked) ?? m.shades.find((s) => s.id === m.base) ?? m.shades[0]!;
@@ -173,11 +178,15 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
             </button>
           )}
           {colours.map((c) => (
-            <button key={c.id} aria-pressed={who === c.id} onClick={() => setOnly(c.id)}>
-              {picture(c.id, 240)}
-              <span>{nameOf(c)}{isTuned(m, c.id) && ` · ${COPY.tuned}`}</span>
-            </button>
+            <div className="whocell" key={c.id}>
+              <button aria-pressed={who === c.id} onClick={() => setOnly(c.id)}>
+                {picture(c.id, 240)}
+                <span>{nameOf(c)}{isTuned(m, c.id) && ` · ${COPY.tuned}`}</span>
+              </button>
+              {axis && <button className="dot" style={{ background: c.colour }} title={COPY.changeColourOf(nameOf(c))} aria-label={COPY.changeColourOf(nameOf(c))} onClick={(e) => colourActs.edit(listFor(doc, axis).id, c.id, e.currentTarget.getBoundingClientRect())} />}
+            </div>
           ))}
+          {axis && colours.length > 0 && <button className="addcolour" onClick={(e) => colourActs.add(axis, e.currentTarget.getBoundingClientRect())}><span className="dot plus">+</span><span>{COPY.addColour}</span></button>}
           {!colours.length && <div className="only">{picture("one", 240)}<span>{COPY.inColour}</span></div>}
           <div className="only">{picture("grey", 240)}<span>{COPY.inGrey}</span></div>
         </div>

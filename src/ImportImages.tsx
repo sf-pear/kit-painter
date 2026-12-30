@@ -182,7 +182,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
   const editLayer = (l: Layer, change: Partial<Layer>) => {
     const next: Doc = { ...draft, parts: draft.parts.map((p) => ({ ...p, layers: p.layers.map((x) => (x.id === l.id ? { ...x, ...change } : x)) })) };
     setDraft(next);
-    if (change.material !== undefined) {
+    if (change.palette !== undefined) {
       setItems((all) => all?.map((x) => (x.place?.layerId === l.id && x.levelMode === "auto" ? { ...x, ...autoLevelFor(next, x.place, x.greys) } : x)));
     }
   };
@@ -297,8 +297,8 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
                       {isNew(part) && !layer.keep && (
                         <label className="row two">
                           <span>{COPY.material}</span>
-                          <select value={layer.material} onChange={(e) => editLayer(layer, { material: e.target.value })}>
-                            {draft.materials.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
+                          <select value={layer.palette} onChange={(e) => editLayer(layer, { palette: e.target.value })}>
+                            {draft.palettes.map((m) => <option key={m.id} value={m.id}>{materialName(m)}</option>)}
                           </select>
                         </label>
                       )}

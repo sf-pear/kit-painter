@@ -1,8 +1,8 @@
 /**
- * Builds public/kits/starter.kit.json (Format 7) directly from a folder of painted PNG layers.
- *   node scripts/make-starter.mjs <layers-folder> [out-path]
+ * Builds public/kits/sample.kit.json (format 9) directly from a folder of painted PNG layers.
+ *   node scripts/make-sample.mjs <layers-folder> [out-path]
  * Requires ImageMagick 7 (`magick`). This script alone makes the file: never patch the kit by hand, change this instead.
- * A layer is looked for in scripts/starter-layers/ first, then in the folder given. Kept there: the good Long wavy
+ * A layer is looked for in scripts/sample-layers/ first, then in the folder given. Kept there: the good Long wavy
  * pair, because the one in the layers folder was cut again on 29 Dec and now fades out at ear height.
  */
 import { execFileSync } from "node:child_process";
@@ -13,12 +13,12 @@ import { createServer } from "vite";
 
 const folder = process.argv[2];
 if (!folder) {
-  console.error("Usage: node scripts/make-starter.mjs <layers-folder> [out-path]");
+  console.error("Usage: node scripts/make-sample.mjs <layers-folder> [out-path]");
   process.exit(1);
 }
-const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/starter.kit.json", import.meta.url));
+const out = process.argv[3] ?? fileURLToPath(new URL("../public/kits/sample.kit.json", import.meta.url));
 
-const FORMAT = 8;
+const FORMAT = 9;
 const SIDE = 768;
 const EYE_LEFT = 318;
 const EYE_RIGHT = 450;
@@ -28,42 +28,14 @@ const BROW_TARGET_MEDIAN = 108;
 
 const magick = (args, input) => execFileSync("magick", args, { input, maxBuffer: 1 << 28 });
 
-// ----- Palette & materials (Format 7) -----
-const TONES = [
-  { id: "pale", name: "Pale", colour: "#f4d8c8" },
-  { id: "medium", name: "Medium", colour: "#c89068" },
-  { id: "brown", name: "Brown", colour: "#8a5a3c" },
-  { id: "deep", name: "Deep", colour: "#45271b" },
-];
-
-const makeList = (id, name, entries) => ({
-  id,
-  name,
-  colours: entries.map(([colourName, colour]) => ({
-    id: `${id}-${colour.slice(1).toLowerCase()}`,
-    name: colourName,
-    colour,
-  })),
-});
-
-const LISTS = [
-  makeList("hair", "Hair", [["Brown", "#4a3022"], ["Black", "#242026"], ["Auburn", "#9e4324"], ["Blonde", "#c99b52"]]),
-  makeList("eyes", "Eyes", [["Green", "#3c8c5c"], ["Blue", "#4b7cb5"], ["Brown", "#7a5332"], ["Amber", "#c4822e"]]),
-  makeList("eyeball", "Eyeball", [["Natural", "#ece6e0"], ["Bloodshot", "#e0b4ae"], ["Amber", "#e0c581"], ["Black", "#2c2634"]]),
-  makeList("pupil", "Pupil", [["Dark", "#120e12"], ["Crimson", "#7c1a20"], ["Golden", "#c9962e"], ["Pale", "#d8d4d0"]]),
-  makeList("clothes", "Clothes", [["Blue", "#35507f"], ["Red", "#a83840"], ["Cream", "#e8e4dc"], ["Charcoal", "#2b2b33"]]),
-  makeList("headwear", "Headwear", [["Plum", "#5a3d66"], ["Rust", "#7a3b34"], ["Slate", "#324c5c"], ["Moss", "#3e5942"]]),
-  makeList("accessories", "Accessories", [["Gold", "#b9a063"], ["Copper", "#c9803a"], ["Red", "#a83840"], ["Charcoal", "#2b2b33"]]),
-  makeList("makeup", "Makeup", [["Rose", "#a65152"], ["Berry", "#8c2f39"], ["Wine", "#591a26"], ["Terracotta", "#9c5844"]]),
-];
-
+// ----- Palettes -----
 // The app's own, so the two never differ.
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
 const MATERIALS = (await vite.ssrLoadModule("/src/paint/ramp.ts")).DEFAULT_MATERIALS;
 await vite.close();
 
 // ----- Image processing helpers -----
-const OWN_LAYERS = fileURLToPath(new URL("./starter-layers/", import.meta.url));
+const OWN_LAYERS = fileURLToPath(new URL("./sample-layers/", import.meta.url));
 const filePath = (name) => {
   const own = join(OWN_LAYERS, `${name}.png`);
   return existsSync(own) ? own : join(folder, `${name}.png`);
@@ -296,7 +268,7 @@ const put = (optionId, layerId, pngBuf) => { pictures[`${optionId}:${layerId}`] 
 // Body
 const bodyPart = {
   id: "body", name: "Body", group: "Base",
-  layers: [{ id: "body-skin", name: "Skin", material: "skin", warpsWithBuild: true }],
+  layers: [{ id: "body-skin", name: "Skin", palette: "skin", warpsWithBuild: true }],
   options: [{ id: "body-base", name: "Base" }],
 };
 put("body-base", "body-skin", encodeCanvas(loadCanvasRgba("body_base")));
@@ -308,7 +280,7 @@ if (hasFile("tattoo_swallows")) {
 }
 const bodyTattoosPart = {
   id: "bodytattoos", name: "Body tattoos", group: "Tattoos & Marks", many: true,
-  layers: [{ id: "bodytattoos-ink", name: "Ink", material: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }],
+  layers: [{ id: "bodytattoos-ink", name: "Ink", palette: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }],
   options: bodyTattooOptions.map(({ id, name, file }) => {
     put(id, "bodytattoos-ink", encodeCanvas(loadCanvasRgba(file), { keep: true }));
     return { id, name };
@@ -318,7 +290,7 @@ const bodyTattoosPart = {
 // Clothes (full RGBA, warps with build)
 const clothesPart = {
   id: "clothes", name: "Clothes", group: "Outfit", canBeEmpty: true,
-  layers: [{ id: "clothes-colour", name: "Colour", material: "own", keep: true, warpsWithBuild: true }],
+  layers: [{ id: "clothes-colour", name: "Colour", palette: "own", keep: true, warpsWithBuild: true }],
   options: [
     ["clothes-constable", "Constable greatcoat", "outfit_constable"],
     ["clothes-blacksmith", "Blacksmith apron", "outfit_blacksmith"],
@@ -331,7 +303,7 @@ const clothesPart = {
 // Ears
 const earsPart = {
   id: "ears", name: "Ears", group: "Base",
-  layers: [{ id: "ears-skin", name: "Skin", material: "skin" }],
+  layers: [{ id: "ears-skin", name: "Skin", palette: "skin" }],
   options: [
     ["ears-human", "Human", "ears_human"],
     ["ears-pointed", "Pointed", "ears_pointed_painted"],
@@ -344,7 +316,7 @@ const earsPart = {
 // Face
 const facePart = {
   id: "face", name: "Face", group: "Base",
-  layers: [{ id: "face-skin", name: "Skin", material: "skin" }],
+  layers: [{ id: "face-skin", name: "Skin", palette: "skin" }],
   options: [
     ["face-oval", "Soft oval", "head_oval"],
     ["face-angular", "Angular", "head_angular"],
@@ -358,7 +330,7 @@ const facePart = {
 // Face lines / Ageing
 const agePart = {
   id: "age", name: "Face lines", group: "Tattoos & Marks", many: true, fades: true,
-  layers: [{ id: "age-skin", name: "Skin", material: "skin" }],
+  layers: [{ id: "age-skin", name: "Skin", palette: "skin" }],
   options: [{ id: "age-weathered", name: "Weathered" }],
 };
 put("age-weathered", "age-skin", encodeCanvas(loadCanvasRgba("age_weathered_painted")));
@@ -366,7 +338,7 @@ put("age-weathered", "age-skin", encodeCanvas(loadCanvasRgba("age_weathered_pain
 // Blush (soft radial-gradient alpha masks matching prototype coordinates)
 const blushPart = {
   id: "blush", name: "Blush", group: "Makeup", canBeEmpty: true, fades: true,
-  layers: [{ id: "blush-blush", name: "Blush", material: "makeup", list: "makeup", makeupMask: true, clipToHead: true, exclude: "lids-opening" }],
+  layers: [{ id: "blush-blush", name: "Blush", palette: "makeup", makeupMask: true, clipToHead: true, exclude: "lids-opening" }],
   options: [
     ["blush-cheeks", "Soft Cheeks", [[302, 412, 54, 44, 0, 0.90], [466, 412, 54, 44, 0, 0.90]]],
     ["blush-across-nose", "Across Nose", [[298, 404, 64, 40, 0, 0.88], [470, 404, 64, 40, 0, 0.88], [384, 398, 58, 28, 0, 0.72]]],
@@ -380,7 +352,7 @@ const blushPart = {
 // Face tattoos
 const tattoosPart = {
   id: "tattoos", name: "Tattoos", group: "Tattoos & Marks", many: true,
-  layers: [{ id: "tattoos-ink", name: "Ink", material: "ink" }],
+  layers: [{ id: "tattoos-ink", name: "Ink", palette: "ink" }],
   options: [
     ["tattoos-forehead", "Forehead rune", "tattoo_forehead", [384, 246, 56]],
     ["tattoos-moon", "Crescent moon", "tattoo_moon", [384, 250, 86]],
@@ -395,7 +367,7 @@ const tattoosPart = {
 // Nose
 const nosePart = {
   id: "nose", name: "Nose", group: "Face",
-  layers: [{ id: "nose-shadow", name: "Shadow", material: "shadow" }],
+  layers: [{ id: "nose-shadow", name: "Shadow", palette: "shadow" }],
   options: [
     ["nose-delicate", "Delicate", "nose_delicate", [384, 396, 84]],
     ["nose-strong", "Strong", "nose_strong", [384, 396, 94]],
@@ -410,7 +382,7 @@ const nosePart = {
 // Facial hair
 const beardPart = {
   id: "beard", name: "Facial hair", group: "Hair", canBeEmpty: true,
-  layers: [{ id: "beard-hair", name: "Hair", material: "beard" }],
+  layers: [{ id: "beard-hair", name: "Hair", palette: "beard" }],
   options: [
     ["beard-short", "Short beard", "beard_short_painted"],
     ["beard-full", "Full beard", "beard_full_painted"],
@@ -443,8 +415,8 @@ function lipInside(maskRgba) {
 const mouthPart = {
   id: "mouth", name: "Mouth", group: "Face", fades: true,
   layers: [
-    { id: "mouth-lips", name: "Lips", material: "lips" },
-    { id: "mouth-lipstick", name: "Lipstick", material: "lipstick", list: "makeup" },
+    { id: "mouth-lips", name: "Lips", palette: "lips" },
+    { id: "mouth-lipstick", name: "Lipstick", palette: "lipstick" },
   ],
   options: [
     ["mouth-full", "Full neutral", "mouth_full", "mouth_full_lipmask", [384, 480, 128]],
@@ -479,7 +451,7 @@ const mouthPart = {
 // Accessories (full RGBA)
 const accessoriesPart = {
   id: "accessories", name: "Accessories", group: "Outfit", many: true,
-  layers: [{ id: "accessories-colour", name: "Colour", material: "own", list: "accessories", keep: true }],
+  layers: [{ id: "accessories-colour", name: "Colour", palette: "accessories", keep: true }],
   options: [{ id: "accessories-earrings", name: "Drop earrings" }],
 };
 put("accessories-earrings", "accessories-colour", encodeCanvas(loadClean("earrings_painted"), { keep: true }));
@@ -487,14 +459,14 @@ put("accessories-earrings", "accessories-colour", encodeCanvas(loadClean("earrin
 // 6-Part Modular Eyes (group: "Eyes")
 const whitesPart = {
   id: "whites", name: "Eyeball", group: "Eyes",
-  layers: [{ id: "whites-white", name: "White", material: "whites", clip: "lids-opening" }],
+  layers: [{ id: "whites-white", name: "White", palette: "whites", clip: "lids-opening" }],
   options: [{ id: "whites-globe", name: "Eyeball" }],
 };
 put("whites-globe", "whites-white", encodeCanvas(placeEyePairRgba(filePath("eyeball_globe"), { scale: 0.74, dy: -12, mirror: false })));
 
 const irisPart = {
   id: "iris", name: "Iris", group: "Eyes",
-  layers: [{ id: "iris-iris", name: "Iris", material: "eyes", clip: "lids-opening" }],
+  layers: [{ id: "iris-iris", name: "Iris", palette: "eyes", clip: "lids-opening" }],
   options: [{ id: "iris-painted", name: "Painted" }],
 };
 put("iris-painted", "iris-iris", encodeCanvas(placeEyePairRgba(filePath("iris_color_painted"), { scale: 0.74, dy: -12, mirror: false })));
@@ -502,14 +474,14 @@ put("iris-painted", "iris-iris", encodeCanvas(placeEyePairRgba(filePath("iris_co
 const { pupil: pupilRgba, shine: shineRgba } = splitIrisDetail("iris_detail_painted");
 const pupilsPart = {
   id: "pupils", name: "Pupil", group: "Eyes",
-  layers: [{ id: "pupils-pupil", name: "Pupil", material: "pupil", clip: "lids-opening" }],
+  layers: [{ id: "pupils-pupil", name: "Pupil", palette: "pupil", clip: "lids-opening" }],
   options: [{ id: "pupils-round", name: "Round" }],
 };
 put("pupils-round", "pupils-pupil", encodeCanvas(pupilRgba));
 
 const shinePart = {
   id: "shine", name: "Eye shine", group: "Eyes", canBeEmpty: true,
-  layers: [{ id: "shine-shine", name: "Shine", material: "plain", clip: "lids-opening" }],
+  layers: [{ id: "shine-shine", name: "Shine", palette: "plain", clip: "lids-opening" }],
   options: [{ id: "shine-spot", name: "Catchlight" }],
 };
 put("shine-spot", "shine-shine", encodeCanvas(shineRgba));
@@ -517,8 +489,8 @@ put("shine-spot", "shine-shine", encodeCanvas(shineRgba));
 const eyesPart = {
   id: "eyes", name: "Eyelids", group: "Eyes",
   layers: [
-    { id: "lids-opening", name: "Cutout", material: "plain", mask: true },
-    { id: "eyes-lids", name: "Lids", material: "skin" },
+    { id: "lids-opening", name: "Cutout", palette: "plain", mask: true },
+    { id: "eyes-lids", name: "Lids", palette: "skin" },
   ],
   options: [
     ["eyes-almond", "Almond", "lid_p_almond"],
@@ -534,7 +506,7 @@ const eyesPart = {
 
 const eyeMakeupPart = {
   id: "eyemakeup", name: "Eye makeup", group: "Eyes", many: true, fades: true,
-  layers: [{ id: "eyemakeup-makeup", name: "Makeup", material: "makeup", list: "makeup", makeupMask: true, exclude: "lids-opening" }],
+  layers: [{ id: "eyemakeup-makeup", name: "Makeup", palette: "makeup", makeupMask: true, exclude: "lids-opening" }],
   options: [{ id: "eyemakeup-smoky", name: "Smoky shadow" }],
 };
 put("eyemakeup-smoky", "eyemakeup-makeup", makeSoftMaskPng([
@@ -544,7 +516,7 @@ put("eyemakeup-smoky", "eyemakeup-makeup", makeSoftMaskPng([
 
 const lashesPart = {
   id: "lashes", name: "Eyelashes", group: "Eyes", canBeEmpty: true,
-  layers: [{ id: "lashes-lashes", name: "Lashes", material: "plain", snap: "lids-opening" }],
+  layers: [{ id: "lashes-lashes", name: "Lashes", palette: "plain", snap: "lids-opening" }],
   // The painting sits along the Sleepy eye's top edge, 4 px lower than its file has it: carried from there to the other shapes.
   options: [{ id: "lashes-dramatic", name: "Dramatic", drawnOn: "eyes-sleepy" }],
 };
@@ -553,7 +525,7 @@ put("lashes-dramatic", "lashes-lashes", encodeCanvas(placeEyePairRgba(filePath("
 // Eyebrows (median-calibrated levels to target 108)
 const browsPart = {
   id: "brows", name: "Eyebrows", group: "Face",
-  layers: [{ id: "brows-hair", name: "Brows", material: "brows" }],
+  layers: [{ id: "brows-hair", name: "Brows", palette: "brows" }],
   options: [
     ["brows-full", "Full natural", "brows_full_natural", [384, 304, 232]],
     ["brows-angular", "Strong angular", "brows_strong_angular", [384, 304, 232]],
@@ -574,8 +546,8 @@ const browsPart = {
 const hairPart = {
   id: "hair", name: "Hair", group: "Hair", canBeEmpty: true,
   layers: [
-    { id: "hair-back", name: "Back", material: "hair", warpsWithBuild: true },
-    { id: "hair-front", name: "Front", material: "hair", warpsWithBuild: true },
+    { id: "hair-back", name: "Back", palette: "hair", warpsWithBuild: true },
+    { id: "hair-front", name: "Front", palette: "hair", warpsWithBuild: true },
   ],
   options: [
     ["hair-short", "Short messy", "hair_short_chroma_back", "hair_short_chroma_front"],
@@ -595,7 +567,7 @@ const hairPart = {
 // Headwear
 const headwearPart = {
   id: "headwear", name: "Headwear", group: "Hair", canBeEmpty: true,
-  layers: [{ id: "headwear-colour", name: "Colour", material: "own", list: "headwear" }],
+  layers: [{ id: "headwear-colour", name: "Colour", palette: "headwear" }],
   options: [{ id: "headwear-headwrap", name: "Head wrap" }],
 };
 put("headwear-headwrap", "headwear-colour", encodeCanvas(loadCanvasRgba("headwear_headwrap")));
@@ -670,12 +642,10 @@ if (missingPics.length || orphanPics.length) {
 
 const doc = {
   format: FORMAT,
-  name: "Ready-made faces",
+  name: "Sample",
   width: SIDE,
   height: SIDE,
-  tones: TONES,
-  lists: LISTS,
-  materials: MATERIALS,
+  palettes: MATERIALS,
   blends: [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }],
   parts,
   folders: [...["Hair", "Face", "Eyes", "Makeup", "Outfit", "Tattoos & Marks"].map((name) => ({ name })), { name: "Base", keep: true }],
@@ -686,15 +656,16 @@ const doc = {
   levels,
   saved: [],
   character: {
-    toneId: "medium",
-    hair: "hair-9e4324",
-    eyes: "eyes-3c8c5c",
+    // By palette, or by layer where every layer of its palette has a choice of its own. Eyebrows and beard have none: they follow the hair.
     colours: {
-      "whites-white": "eyeball-ece6e0",
-      "pupils-pupil": "pupil-120e12",
+      skin: "medium",
+      hair: "hair-9e4324",
+      eyes: "eyes-3c8c5c",
+      whites: "eyeball-ece6e0",
+      pupil: "pupil-120e12",
+      lipstick: "makeup-591a26",
       "headwear-colour": "headwear-5a3d66",
       "blush-blush": "makeup-a65152",
-      "mouth-lipstick": "makeup-591a26",
       "eyemakeup-makeup": "makeup-8c2f39",
     },
     fades: {

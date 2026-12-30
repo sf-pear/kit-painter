@@ -8,7 +8,7 @@ before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   kit = await server.ssrLoadModule("/src/kit.ts");
   showing = await server.ssrLoadModule("/src/showing.ts");
-  doc = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
+  doc = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8")).doc;
 });
 after(() => server.close());
 const id = (name) => doc.parts.find((p) => p.name === name).id;
@@ -21,7 +21,7 @@ const again = (d) => kit.readDoc(JSON.parse(JSON.stringify(d)));
 const part = (d, name) => d.parts.find((p) => p.name === name);
 const listed = (d) => kit.slotList(d).map((g) => [g.name, g.parts.map((p) => p.name)]);
 
-test("the starter and a new kit come with Face, Body and Ears in Base, listed last and kept showing", () => {
+test("the sample and a new kit come with Face, Body and Ears in Base, listed last and kept showing", () => {
   for (const d of [doc, kit.newKit(768, 768, kit.USUAL_PARTS.map((u) => u.name))]) {
     const last = kit.slotList(d).at(-1);
     assert.deepEqual([last.name, last.keep, last.parts.map((p) => p.name).sort()], ["Base", true, BASE]);

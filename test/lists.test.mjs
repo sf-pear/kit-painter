@@ -15,74 +15,132 @@ const copy = (v) => JSON.parse(JSON.stringify(v));
 
 /** A kit with every kind of colour choice, and a preset. */
 const made = () => {
-  const layers = [["skin", "skin"], ["hair", "hair"], ["brows", "brows"], ["beard", "beard"], ["iris", "eyes"], ["white", "whites"], ["coat", "fabric"], ["trim", "own"], ["ring", "metal", "accessories"], ["blush", "own", "makeup"]];
-  const slot = (id, name, ids) => ({ id, name, layers: layers.filter(([l]) => ids.includes(l)).map(([l, material, list]) => ({ id: l, name: l, material, ...(list ? { list } : {}) })), options: [{ id: `${id}1`, name: "1" }] });
+  const layers = [["skin", "skin"], ["hair", "hair"], ["brows", "brows"], ["beard", "beard"], ["iris", "eyes"], ["white", "whites"], ["coat", "fabric"], ["trim", "own"], ["ring", "accessories"], ["blush", "makeup"]];
+  const slot = (id, name, ids) => ({ id, name, layers: layers.filter(([l]) => ids.includes(l)).map(([l, palette]) => ({ id: l, name: l, palette })), options: [{ id: `${id}1`, name: "1" }] });
   const parts = [slot("body", "Body", ["skin", "hair", "brows", "beard", "iris", "white"]), slot("coat", "Coat", ["coat", "trim"]), slot("acc", "Accessories", ["ring"]), slot("make", "Makeup", ["blush"])];
+  const more = [{ id: "clothes-123456", name: "Night", colour: "#123456" }, { id: "clothes-654321", name: "Bark", colour: "#654321" }];
+  const palettes = ramp.DEFAULT_MATERIALS.map((m) => (m.id === "skin" ? { ...m, colours: [{ id: "a", name: "A", colour: "#c89068" }, { id: "b", name: "B", colour: "#45271b" }] } : m.id === "own" || m.id === "fabric" ? { ...m, colours: [...m.colours, ...more] } : m));
   return kit.readDoc({
-    format: kit.FORMAT, name: "Made", width: 64, height: 64, tones: [{ id: "a", name: "A", colour: "#c89068" }, { id: "b", name: "B", colour: "#45271b" }], lists: lists.withList(lists.startLists(), "makeup").map((l) => (l.id === "clothes" ? { ...l, colours: [...l.colours, { id: "clothes-123456", name: "Night", colour: "#123456" }, { id: "clothes-654321", name: "Bark", colour: "#654321" }] } : l)), parts, stack: layers.map(([l]) => l), partId: "coat", layerId: "coat",
-    character: { picks: {}, toneId: "b", hair: "hair-9e4324", eyes: "eyes-4b7cb5", colours: { coat: "clothes-123456", trim: "clothes-a83840" } },
-    saved: [{ id: "s", name: "Sam", picks: {}, toneId: "a", hair: "hair-242026", eyes: "eyes-3c8c5c", brows: "hair-4a3022", colours: { coat: "clothes-654321", trim: "clothes-35507f" } }],
+    format: kit.FORMAT, name: "Made", width: 64, height: 64, palettes, parts, stack: layers.map(([l]) => l), partId: "coat", layerId: "coat",
+    character: { picks: {}, colours: { skin: "b", hair: "hair-9e4324", eyes: "eyes-4b7cb5", coat: "clothes-123456", trim: "clothes-a83840" } },
+    saved: [{ id: "s", name: "Sam", picks: {}, colours: { skin: "a", hair: "hair-242026", eyes: "eyes-3c8c5c", brows: "hair-4a3022", coat: "clothes-654321", trim: "clothes-35507f" } }],
   });
 };
-test("the starter kit and a kit file open", () => {
-  const file = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8"));
+const rows = (doc, id) => doc.palettes.find((m) => m.id === id).colours;
+const hex = (doc, c, axis) => lists.colourOf(doc, c, axis).colour;
+test("the sample kit and a kit file open", () => {
+  const file = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8"));
   assert.equal(lists.colourOf(file.doc, file.doc.character, "hair").name, "Auburn");
-  assert.equal(kit.readKitFile(JSON.stringify(file)).doc.character.hair, file.doc.character.hair);
+  assert.deepEqual(kit.readKitFile(JSON.stringify(file)).doc.character.colours, file.doc.character.colours);
 });
-test("a new kit and the starter have four colours in every list", () => {
+test("a new kit and the sample have four colours in every palette that has its own", () => {
   const doc = kit.newKit(64, 64, ["Face", "Tops", "Makeup", "Accessories"]);
-  for (const l of [{ colours: doc.tones }, ...doc.lists]) assert.equal(l.colours.length, 4);
-  assert.ok(doc.lists.some((l) => l.id === "makeup") && !kit.newKit(64, 64, ["Face"]).lists.some((l) => l.id === "makeup"));
-  assert.equal(new Set(doc.lists.flatMap((l) => l.colours.map((c) => c.id))).size, doc.lists.length * 4);
-  const starter = kit.readKitFile(readFileSync(new URL("../public/kits/starter.kit.json", import.meta.url), "utf8")).doc;
-  assert.deepEqual([starter.tones, ...starter.lists.map((l) => l.colours)].map((l) => l.length), Array(9).fill(4));
+  const own = (d) => d.palettes.filter((m) => m.colours);
+  for (const m of own(doc)) assert.equal(m.colours.length, 4, m.id);
+  for (const m of doc.palettes) assert.ok(!m.follows || lists.rowsOf(doc, m)?.colours.length === 4, m.id);
+  const sample = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8")).doc;
+  for (const m of own(sample)) assert.equal(m.colours.length, 4, m.id);
 });
 test("changing a colour changes everyone who wears it", () => {
   const doc = lists.editColour(made(), "hair", "hair-9e4324", { colour: "#ff0000" });
-  assert.equal(lists.colourOf(doc, doc.character, "hair").colour, "#ff0000");
-  assert.equal(lists.colourOf(doc, doc.character, "brows").colour, "#ff0000");
+  assert.equal(hex(doc, doc.character, "hair"), "#ff0000");
+  assert.equal(hex(doc, doc.character, "brows"), "#ff0000");
 });
-test("eyebrows and a beard are locked to the hair, or let go in the colour they had", () => {
-  const doc = made(), c = { ...doc.character, brows: undefined, beard: undefined }, look = (x) => lists.coloursOf(doc, x);
-  const free = lists.withLock(c, "brows", false);
+test("what follows another palette is locked to it, or let go in the colour it had", () => {
+  const doc = made(), c = doc.character, look = (x) => ["hair", "brows", "beard"].map((a) => hex(doc, x, a));
+  assert.ok(lists.isLocked(doc, c, "brows") && lists.isLocked(doc, c, "beard") && !lists.canLock(doc, "hair"));
+  const free = lists.withLock(doc, c, "brows", false);
   assert.deepEqual(look(free), look(c), "nothing looks different");
-  const dyed = lists.withPicked(free, "hair", "hair-242026");
-  assert.deepEqual([look(dyed).hair, look(dyed).brows, look(dyed).beard], ["#242026", look(c).hair, "#242026"]);
-  assert.equal(look(lists.withLock(dyed, "brows", true)).brows, "#242026");
-  const byBeard = lists.withPicked(free, "beard", "hair-c99b52");
-  assert.deepEqual([byBeard.hair, byBeard.beard, byBeard.brows], ["hair-c99b52", undefined, free.brows], "locked: the hair changes with it");
-  assert.equal(lists.withPicked(free, "brows", "hair-c99b52").hair, c.hair);
+  const dyed = lists.withPicked(doc, free, "hair", "hair-242026");
+  assert.deepEqual(look(dyed), ["#242026", look(c)[0], "#242026"]);
+  assert.equal(look(lists.withLock(doc, dyed, "brows", true))[1], "#242026");
+  const byBeard = lists.withPicked(doc, free, "beard", "hair-c99b52");
+  assert.deepEqual([byBeard.colours.hair, byBeard.colours.beard, byBeard.colours.brows], ["hair-c99b52", undefined, free.colours.brows], "locked: the hair changes with it");
+  assert.equal(lists.withPicked(doc, free, "brows", "hair-c99b52").colours.hair, c.colours.hair);
+  assert.equal(lists.withOnly(doc, c, "hair", "hair-242026").colours.brows, c.colours.hair, "for the hair alone, what was locked to it stays as it looked");
 });
-test("deleting a worn colour moves its wearers, and a list's last colour stays", () => {
+test("deleting a worn colour moves its wearers, and a palette's last colour stays", () => {
   const doc = made();
-  assert.equal(lists.wearersOf(doc, "clothes", "clothes-123456"), 1);
-  assert.equal(lists.wearersOf(doc, "clothes", "clothes-35507f"), 1, "the preset's trim");
+  assert.equal(lists.wearersOf(doc, "fabric", "clothes-123456"), 1);
+  assert.equal(lists.wearersOf(doc, "own", "clothes-35507f"), 1, "the preset's trim");
   const next = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
-  assert.equal(next.character.hair, "hair-c99b52");
-  assert.equal(next.character.brows, undefined, "still matching the hair");
-  assert.equal(next.saved[0].hair, doc.saved[0].hair);
+  assert.equal(next.character.colours.hair, "hair-c99b52");
+  assert.equal(next.character.colours.brows, undefined, "still matching the hair");
+  assert.equal(next.saved[0].colours.hair, doc.saved[0].colours.hair);
   let few = doc;
-  for (const c of doc.lists[0].colours) few = lists.withoutColour(few, "hair", c.id, few.lists[0].colours.find((x) => x.id !== c.id)?.id ?? c.id);
-  assert.equal(few.lists[0].colours.length, 1);
-  assert.equal(lists.colourOf(few, few.character, "hair").id, few.lists[0].colours[0].id);
+  for (const c of rows(doc, "hair")) few = lists.withoutColour(few, "hair", c.id, rows(few, "hair").find((x) => x.id !== c.id)?.id ?? c.id);
+  assert.equal(rows(few, "hair").length, 1);
+  assert.equal(lists.colourOf(few, few.character, "hair").id, rows(few, "hair")[0].id);
 });
-test("a layer's own list looks the same, and is then its own", () => {
+test("a layer's own palette looks the same, and is then its own", () => {
   const doc = made(), coat = doc.parts[1].layers[0];
-  const next = lists.withOwnList(doc, coat, "mine", "Coat");
-  assert.equal(lists.colourOf(next, next.character, "coat").colour, "#123456");
-  assert.equal(lists.colourOf(next, next.saved[0], "coat").colour, "#654321");
+  const next = lists.withOwnPalette(doc, coat, "mine", "Coat");
+  assert.equal(hex(next, next.character, "coat"), "#123456");
+  assert.equal(hex(next, next.saved[0], "coat"), "#654321");
+  assert.deepEqual(kit.stackOf(next, next.character, "#c89068").find((x) => x.id.endsWith(":coat")).ramp, kit.stackOf(doc, doc.character, "#c89068").find((x) => x.id.endsWith(":coat")).ramp);
   const red = lists.editColour(next, "mine", next.character.colours.coat, { colour: "#ff0000" });
-  assert.equal(lists.colourOf(red, red.character, "coat").colour, "#ff0000");
-  assert.deepEqual(red.lists.find((l) => l.id === "clothes"), doc.lists.find((l) => l.id === "clothes"));
+  assert.equal(hex(red, red.character, "coat"), "#ff0000");
+  assert.deepEqual(rows(red, "fabric"), rows(doc, "fabric"));
 });
-test("undo takes back the change to a list and nothing done since", () => {
+test("a layer coloured by another palette keeps its colour where that one has it too", () => {
+  const doc = made(), trim = doc.parts[1].layers[1];
+  const next = lists.withLayerPalette(doc, trim, "fabric");
+  assert.equal(hex(next, next.character, "trim"), hex(doc, doc.character, "trim"));
+  const shared = lists.withLayerPalette(doc, trim, "skin");
+  assert.equal(lists.axisOf(shared, shared.parts[1].layers[1]), "skin", "one choice for the whole character");
+});
+test("undo takes back the change to a palette and nothing done since", () => {
   const doc = made(), gone = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
-  const since = kit.newPart({ ...gone, name: "Renamed", character: { ...gone.character, eyes: "eyes-4b7cb5" } }, "Tops");
+  const since = kit.newPart({ ...gone, name: "Renamed", character: lists.withColour(gone.character, "eyes", "eyes-3c8c5c") }, "Tops");
   const back = lists.steppedBack(since, gone, doc);
-  assert.deepEqual(back.lists.find((l) => l.id === "hair"), doc.lists.find((l) => l.id === "hair"));
-  assert.deepEqual([back.character.hair, back.character.eyes, back.name, back.parts.length], ["hair-9e4324", "eyes-4b7cb5", "Renamed", doc.parts.length + 1]);
+  assert.deepEqual(rows(back, "hair"), rows(doc, "hair"));
+  assert.deepEqual([back.character.colours.hair, back.character.colours.eyes, back.name, back.parts.length], ["hair-9e4324", "eyes-3c8c5c", "Renamed", doc.parts.length + 1]);
   const redone = lists.steppedBack(back, doc, gone);
-  assert.deepEqual([redone.character.hair, redone.lists], ["hair-c99b52", gone.lists]);
-  const own = lists.withOwnList(doc, doc.parts[1].layers[0], "mine", "Coat"), undone = lists.steppedBack(own, own, doc);
-  assert.ok(!undone.lists.some((l) => l.id === "mine") && lists.colourOf(undone, undone.character, "coat").colour === "#123456");
+  assert.deepEqual([redone.character.colours.hair, redone.palettes], ["hair-c99b52", gone.palettes]);
+  const own = lists.withOwnPalette(doc, doc.parts[1].layers[0], "mine", "Coat"), undone = lists.steppedBack(own, own, doc);
+  assert.ok(!undone.palettes.some((m) => m.id === "mine") && hex(undone, undone.character, "coat") === "#123456");
+});
+
+test("a palette set to follow another loses its colours, and characters keep theirs where the other has it", () => {
+  const doc = made(), sam = doc.saved[0];
+  // Fabric gets Hair's colours: the coat was in colours Hair has not, so it has no choice left and goes with the first.
+  const next = lists.withColoursFrom(doc, "fabric", "hair");
+  const fabric = next.palettes.find((m) => m.id === "fabric");
+  assert.equal(fabric.follows, "hair");
+  assert.equal(fabric.colours, undefined);
+  assert.equal(next.character.colours.coat, undefined);
+  assert.equal(hex(next, next.character, "coat"), rows(next, "hair")[0].colour);
+  // Eyebrows that had a colour of their own keep it when they get their own colours, and are no longer locked.
+  const own = lists.withColoursFrom(doc, "brows", "own");
+  assert.equal(lists.coloursFrom(own.palettes.find((m) => m.id === "brows")), "own");
+  assert.equal(hex(own, own.saved[0], "brows"), hex(doc, sam, "brows"));
+  assert.equal(hex(own, own.character, "brows"), hex(doc, doc.character, "hair"));
+  assert.equal(lists.canLock(own, "brows"), false);
+  // And back: the one whose eyebrows are as the hair is locked again, the other keeps its own.
+  const back = lists.withColoursFrom(own, "brows", "hair");
+  assert.equal(lists.isLocked(back, back.character, "brows"), true);
+  assert.equal(lists.isLocked(back, back.saved[0], "brows"), false);
+  assert.equal(hex(back, back.saved[0], "brows"), hex(doc, sam, "brows"));
+  // One look: no colours, and no choices left behind.
+  const none = lists.withColoursFrom(doc, "hair", "none");
+  assert.equal(lists.coloursFrom(none.palettes.find((m) => m.id === "hair")), "none");
+  assert.equal(none.character.colours.hair, undefined);
+  // Itself, or one with no colours of its own, can't be followed.
+  assert.equal(lists.withColoursFrom(doc, "hair", "hair"), doc);
+  assert.equal(lists.withColoursFrom(doc, "hair", "brows"), doc);
+});
+
+test("one colour for the whole character, or one a layer: nobody changes colour", () => {
+  const doc = made();
+  const each = lists.withEach(doc, "hair", true);
+  assert.equal(lists.axisOf(each, each.parts[0].layers.find((l) => l.id === "hair")), "hair");
+  assert.equal(each.character.colours.hair, "hair-9e4324");
+  // Fabric has one layer here, the coat: its colour becomes the whole character's.
+  const whole = lists.withEach(doc, "fabric", false);
+  assert.equal(whole.palettes.find((m) => m.id === "fabric").each, undefined);
+  assert.equal(whole.character.colours.fabric, "clothes-123456");
+  assert.equal(whole.character.colours.coat, undefined);
+  assert.equal(hex(whole, whole.saved[0], "fabric"), "#654321");
+  assert.equal(lists.withEach(whole, "fabric", true).character.colours.coat, "clothes-123456");
+  assert.equal(lists.withEach(doc, "fabric", true), doc);
 });

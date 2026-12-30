@@ -8,7 +8,7 @@ import { blendOf } from "./paint/ramp";
 import type { Blend } from "./paint/blend";
 import type { Painting } from "./paint/painting";
 import { materialOf, wearingOnly, wornOf, type Character, openingOf, type Doc, type Layer, type Part } from "./kit";
-import { axisOf, withColour } from "./lists";
+import { axisOf, withOnly } from "./lists";
 import { bytes, canvasOf, coloured, cutNow, cutsOf, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade, type Shown } from "./bake";
 import { download } from "./download";
 
@@ -167,10 +167,10 @@ ${names.map((n) => `#   ${n}`).join("\n")}
 
 /** Picrew's canvases, square and tall, and twice their size, which it advises. */
 const PICREW = [[600, 600], [540, 960]] as const;
-/** The character on the canvas, in one of the colours a part is had in. Hair leaves the eyebrows and beard as they are. */
+/** The character on the canvas, in one of the colours a part is had in. What is locked to that choice stays as it is. */
 const inShade = (doc: Doc, leader: Layer, s: Shade): Character => {
   const c = doc.character, axis = axisOf(doc, leader)!;
-  return withColour(axis === "hair" ? { ...c, brows: c.brows ?? c.hair, beard: c.beard ?? c.hair } : c, axis, s.id);
+  return withOnly(doc, c, axis, s.id);
 };
 /** Folders by part, layer and colour, files by item number: what Picrew's bulk upload takes one colour of one layer at a time. */
 export async function exportPicrew(doc: Doc, painting: Painting) {

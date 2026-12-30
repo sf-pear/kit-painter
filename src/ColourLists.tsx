@@ -2,7 +2,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { ColourPanel } from "./ColourDot";
 import { colourOf, editColour, listFor, wearersOf, withoutColour, type ColourList } from "./lists";
 import type { Character, Doc } from "./kit";
-import { COPY } from "./copy";
+import { COPY, materialName } from "./copy";
 import { MoreIcon, PencilIcon } from "./icons";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
@@ -17,7 +17,7 @@ export type ColourActions = {
 };
 
 /** One choice of colour: its list as swatches, the one worn by name. The pencil opens the colour; the dots, or a right-click, its menu. */
-export function ColourPick({ doc, character, axis, title, actions, children }: {
+export function ColourPick({ doc, character, axis, title, actions, children, after, locked }: {
   doc: Doc;
   character: Character;
   axis: string;
@@ -25,18 +25,25 @@ export function ColourPick({ doc, character, axis, title, actions, children }: {
   actions: ColourActions;
   /** Before the title. */
   children?: ReactNode;
+  /** After the buttons on the right. */
+  after?: ReactNode;
+  /** What it says in place of the colour's name while it takes its colour from elsewhere: nothing here can be picked then. */
+  locked?: string | undefined;
 }) {
   const list = listFor(doc, axis), on = colourOf(doc, character, axis);
   return (
-    <div className="colourpick" role="group" aria-label={title}>
+    <div className={`colourpick${locked ? " locked" : ""}`} role="group" aria-label={title}>
       <div className="heading">
         {children}
         <span>{title}</span>
-        <span className="colourname">{on.name || COPY.unnamedColour}</span>
+        <span className="colourname">{locked ?? (on.name || COPY.unnamedColour)}</span>
+        {!locked && <>
         <button className="bare" title={COPY.changeColour} aria-label={`${COPY.changeColour}: ${on.name || COPY.unnamedColour}`} onClick={(e) => actions.edit(list.id, on.id, e.currentTarget.getBoundingClientRect())}><PencilIcon /></button>
         <button className="bare" aria-haspopup="menu" title={COPY.menuFor(on.name || COPY.unnamedColour)} aria-label={COPY.menuFor(on.name || COPY.unnamedColour)} onClick={(e) => actions.menu(e, axis, on.id)}><MoreIcon /></button>
+        </>}
+        {after}
       </div>
-      <div className="swatches">
+      <div className="swatches" inert={!!locked}>
         {list.colours.map((c) => (
           <button
             key={c.id} className="swatch" style={{ background: c.colour }} aria-pressed={c.id === on.id} aria-label={c.name} title={c.name}
@@ -103,10 +110,10 @@ export function DeleteColour({ doc, list, colourId, change, close }: { doc: Doc;
   );
 }
 
-/** What a choice of colour is called: "Hair colour", or the slot's name, with the layer's where the slot has several. */
+/** What a choice of colour is called: its palette's name, or the slot's, with the layer's where the slot has several. */
 export function axisName(doc: Doc, axis: string): string {
-  const shared: Record<string, string> = COPY.axes;
-  if (shared[axis]) return shared[axis];
+  const palette = doc.palettes.find((m) => m.id === axis);
+  if (palette) return materialName(palette);
   const part = doc.parts.find((p) => p.layers.some((l) => l.id === axis)), layer = part?.layers.find((l) => l.id === axis);
   return !part || !layer ? "" : part.layers.filter((l) => !l.mask).length > 1 ? `${part.name} · ${layer.name}` : COPY.colourOfList(part.name);
 }

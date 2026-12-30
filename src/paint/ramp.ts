@@ -9,12 +9,6 @@
 import { isBlend, type Blend } from "./blend";
 
 export type Tone = { id: string; name: string; colour: string };
-/** The colours a character is shown in. */
-export type Colours = { skin: string; hair: string; eyes: string; /** The eyebrows' own colour; absent: the hair's. */ brows?: string | undefined; /** The beard's; absent: the hair's. */ beard?: string | undefined };
-
-/** Where a material's colour comes from: one of the character's, one of the layer's own, or nowhere (only fixed steps). */
-export const SOURCES = ["skin", "hair", "eyes", "brows", "beard", "own", "none"] as const;
-export type Source = (typeof SOURCES)[number];
 /**
  * The source colour changed, in OKLab. Lightness becomes `light` times what it was, then `white` of the way to
  * white. Its colourfulness follows the lightness, at most `limit` times up, times `chroma`; its hue turns by
@@ -32,13 +26,24 @@ export const SLIDERS = ["value", "saturation", "temperature"] as const;
 export type Change = Record<(typeof SLIDERS)[number], number>;
 /** Only the places that are changed. */
 export type Changes = Partial<Record<Place, Change>>;
-export type Material = {
+/**
+ * A palette: the colours a character can have in it (its rows), and the shades each is painted with (its steps).
+ * A layer is coloured by one palette. One with no colours of its own and following none has one look.
+ */
+export type Palette = {
   id: string;
   /** Absent for the ones every kit starts with, until renamed: the app has the words for those. */
   name?: string | undefined;
-  /** One of your own: the starting material it was made from, which Reset goes back to. */
+  /** One of your own: the starting palette it was made from. */
   from?: string | undefined;
-  source: Source;
+  /** Its own colours to choose from. Absent: it follows another palette, or has one look. */
+  colours?: Tone[] | undefined;
+  /** The id of the palette whose colours it takes: its own shades, and the same choice until a character has one of its own for it. */
+  follows?: string | undefined;
+  /** Every layer in it has a choice of its own (a coat and a hat); absent: one choice for the whole character. */
+  each?: true | undefined;
+  /** Most characters have its first colour (the white of an eye): Random picks another only now and then. */
+  usual?: true | undefined;
   /** In order along the grey scale. Colours between two steps are mixed. */
   steps: Step[];
   /** Where on the grey scale the picked colour itself sits: the grey to start painting with, and the place called Base. */
@@ -54,6 +59,10 @@ export type Material = {
   /** Only for a layer that keeps its colours (see `keptAs`): how it is mixed with what is under it. */
   blend?: Blend | undefined;
 };
+/** The older word, still used all over: a palette's shades were a material. */
+export type Material = Palette;
+/** Whether it is shown in a colour that is chosen. */
+export const takesColour = (m: Palette): boolean => !!m.colours?.length || !!m.follows;
 export const isFixed = (s: Step): s is { at: number; name?: string | undefined; fixed: string } => "fixed" in s;
 
 type Rgb = [number, number, number];
@@ -144,7 +153,7 @@ function tuned(stops: Stop[], m: Material, id: string | undefined): Stop[] {
   const all = [...stops, ...places.filter((p) => !stops.some(([at]) => Math.abs(at - p.at) < 1e-6)).map(({ at }): Stop => { const i = Math.round(at * 255) * 4; return [at, [plain[i]!, plain[i + 1]!, plain[i + 2]!]]; })].sort((a, b) => a[0] - b[0]);
   const last = places.at(-1)!;
   // A colour fixed beyond the highlight, on a material that takes a colour (the white catchlight in an iris), is nobody's to tune.
-  const apart = (at: number) => m.source !== "none" && at > last.at + 1e-6 && m.steps.some((s) => s.at === at && isFixed(s));
+  const apart = (at: number) => takesColour(m) && at > last.at + 1e-6 && m.steps.some((s) => s.at === at && isFixed(s));
   return all.map(([at, colour]): Stop => {
     if (apart(at)) return [at, colour];
     const next = places.find((p) => p.at >= at - 1e-6) ?? last, before = places.filter((p) => p.at <= at + 1e-6).at(-1) ?? next;
@@ -163,6 +172,20 @@ const named = (name: string, s: Step): Step => ({ ...s, name });
 const places = (occlusion?: number, core?: number, halftone?: number, highlight?: number): Material["places"] => Object.fromEntries(Object.entries({ occlusion, core, halftone, highlight }).filter(([, at]) => at !== undefined));
 
 /** Hair's steps, which eyebrows, beards and a layer's own colour start from too. */
+type Named = readonly (readonly [name: string, hex: string])[];
+const coloursOf = (list: string, start: Named): Tone[] => start.map(([name, colour]) => ({ id: `${list}-${colour.slice(1).toLowerCase()}`, name, colour }));
+/** The colours a new kit has, by the list they were once kept in: the ids stay as they were. */
+const START = {
+  skin: [{ id: "pale", name: "Pale", colour: "#f4d8c8" }, { id: "medium", name: "Medium", colour: "#c89068" }, { id: "brown", name: "Brown", colour: "#8a5a3c" }, { id: "deep", name: "Deep", colour: "#45271b" }],
+  hair: coloursOf("hair", [["Brown", "#4a3022"], ["Black", "#242026"], ["Auburn", "#9e4324"], ["Blonde", "#c99b52"]]),
+  eyes: coloursOf("eyes", [["Green", "#3c8c5c"], ["Blue", "#4b7cb5"], ["Brown", "#7a5332"], ["Amber", "#c4822e"]]),
+  eyeball: coloursOf("eyeball", [["Natural", "#ece6e0"], ["Bloodshot", "#e0b4ae"], ["Amber", "#e0c581"], ["Black", "#2c2634"]]),
+  pupil: coloursOf("pupil", [["Dark", "#120e12"], ["Crimson", "#7c1a20"], ["Golden", "#c9962e"], ["Pale", "#d8d4d0"]]),
+  clothes: coloursOf("clothes", [["Blue", "#35507f"], ["Red", "#a83840"], ["Cream", "#e8e4dc"], ["Charcoal", "#2b2b33"]]),
+  headwear: coloursOf("headwear", [["Plum", "#5a3d66"], ["Rust", "#7a3b34"], ["Slate", "#324c5c"], ["Moss", "#3e5942"]]),
+  accessories: coloursOf("accessories", [["Gold", "#b9a063"], ["Copper", "#c9803a"], ["Red", "#a83840"], ["Charcoal", "#2b2b33"]]),
+  makeup: coloursOf("makeup", [["Rose", "#a65152"], ["Berry", "#8c2f39"], ["Wine", "#591a26"], ["Terracotta", "#9c5844"]]),
+} satisfies Record<string, Tone[]>;
 const HAIR = {
   steps: [step(0, 0.24, 0.9, -16), step(0.24, 0.56, 1.1, -8), picked(0.54), step(0.76, 1.15, 1, 6, 0.1, 1.5), named("shine", step(0.94, 1.3, 0.75, 10, 0.3, 1.25)), step(1, 1.3, 0.75, 10, 0.3, 1.25)],
   base: 0.54,
@@ -172,100 +195,103 @@ const HAIR = {
 /** The materials every kit starts with. A step's place is what the grey in a drawing means, so places are best left alone. */
 export const DEFAULT_MATERIALS: readonly Material[] = [
   {
-    id: "skin", source: "skin", base: 0.86, opacity: 1,
+    id: "skin", colours: START.skin, base: 0.86, opacity: 1,
     steps: [step(0, 0.2, 0.9, -28), named("line", step(0.32, 0.35, 1.1, -22)), step(0.55, 0.58, 1.2, -14), step(0.7, 0.79, 1.18, -8), step(0.79, 0.9, 1.1, -4), picked(0.86), step(0.94, 1.06, 0.9, 8, 0.16), step(1, 1.06, 0.9, 8, 0.16)],
     places: places(0, 0.55, 0.79, 0.94),
   },
   {
     // Shadows and lines laid over skin (a nose): its lightest grey is still a soft shadow, so it never leaves a seam.
-    id: "shadow", source: "skin", base: 0.84, opacity: 0.88,
+    id: "shadow", follows: "skin", base: 0.84, opacity: 0.88,
     steps: [step(0, 0.35, 1.1, -22), step(0.42, 0.65, 1.2, -12), step(0.84, 0.84, 1.14, -6), step(1, 0.84, 1.14, -6)],
     places: places(0, 0.42),
   },
   {
     // A rosier, slightly darker shade of the skin.
-    id: "lips", source: "skin", base: 0.68, opacity: 0.94,
+    id: "lips", follows: "skin", base: 0.68, opacity: 0.94,
     steps: [step(0, 0.356, 0.981, -14, 0.039), step(0.35, 0.599, 1.162, -20, 0.007), step(0.68, 0.826, 1.194, -16.3), step(0.92, 0.91, 1.082, -10, 0.003), step(1, 0.91, 1.082, -10, 0.003)],
     places: places(0, 0.35, 0.52, 0.92),
   },
-  { id: "hair", source: "hair", ...HAIR },
-  { id: "brows", source: "brows", ...HAIR },
-  { id: "beard", source: "beard", ...HAIR },
+  { id: "hair", colours: START.hair, ...HAIR },
+  { id: "brows", follows: "hair", ...HAIR },
+  { id: "beard", follows: "hair", ...HAIR },
   {
     // The iris: its lightest grey is a white catchlight.
-    id: "eyes", source: "eyes", base: 0.62, opacity: 0.92,
+    id: "eyes", colours: START.eyes, base: 0.62, opacity: 0.92,
     steps: [step(0, 0.388, 0.93, -6.4, 0.064), step(0.35, 0.388, 0.93, -6.4, 0.064), picked(0.62), step(0.88, 0.967, 0.449, 7, 0.508, 1.5), named("catchlight", fixed(1, "#ffffff"))],
     places: places(0, 0.35, undefined, 0.88),
   },
   {
     // The white of the eye: mostly light greys, which stay near the picked colour, so a black or amber one is shaded too.
-    id: "whites", source: "own", base: 0.9, opacity: 1,
+    id: "whites", colours: START.eyeball, usual: true, base: 0.9, opacity: 1,
     steps: [step(0, 0.3, 1.1, -6), step(0.4, 0.62, 1.2, -6), step(0.72, 0.84, 1.15, -4), picked(0.9), step(1, 1.04, 0.9, 0, 0.12)],
     places: places(0, 0.4, 0.72, 1),
   },
   {
     // The pupil: near black as it is, with room above for a glow.
-    id: "pupil", source: "own", base: 0.3, opacity: 1,
+    id: "pupil", colours: START.pupil, usual: true, base: 0.3, opacity: 1,
     steps: [step(0, 0.4, 0.9, -8), picked(0.3), step(0.65, 1.2, 1.1, 4, 0.12, 1.5), step(1, 1.3, 0.8, 8, 0.4)],
     places: places(0, undefined, undefined, 1),
   },
-  { id: "own", source: "own", ...HAIR },
+  { id: "own", colours: START.clothes, each: true, ...HAIR },
   // Three for clothes. They share the own colour's base, so a drawing can go from one to another.
   {
     // Matte: the light spreads and never shines.
-    id: "fabric", source: "own", base: 0.54, opacity: 1,
+    id: "fabric", colours: START.clothes, each: true, base: 0.54, opacity: 1,
     steps: [step(0, 0.3, 1, -8), step(0.24, 0.64, 1.05, -5), picked(0.54), step(0.76, 1.05, 0.97, 2, 0.04), step(1, 1.09, 0.92, 4, 0.09)],
     places: places(0, 0.24, 0.39, 1),
   },
   {
     // Deep folds and a soft shine.
-    id: "leather", source: "own", base: 0.54, opacity: 1,
+    id: "leather", colours: START.clothes, each: true, base: 0.54, opacity: 1,
     steps: [step(0, 0.16, 0.8, -10), step(0.24, 0.46, 1.08, -8), picked(0.54), step(0.76, 1.1, 1, 4, 0.05), step(0.88, 1.2, 0.85, 6, 0.18), named("shine", step(0.96, 1.3, 0.55, 8, 0.4)), step(1, 1.3, 0.55, 8, 0.4)],
     places: places(0, 0.24, 0.39, 0.88),
   },
   {
     // Near black to near white, the shine losing the metal's colour.
-    id: "metal", source: "own", base: 0.54, opacity: 1,
+    id: "metal", colours: START.clothes, each: true, base: 0.54, opacity: 1,
     steps: [step(0, 0.1, 0.7, -6), step(0.24, 0.4, 0.85, -6), step(0.4, 0.7, 0.95, -3), picked(0.54), step(0.7, 1.15, 0.9, 3, 0.15), step(0.84, 1.25, 0.6, 5, 0.5), named("shine", step(0.94, 1.3, 0.25, 6, 0.85)), step(1, 1.3, 0.25, 6, 0.85)],
     places: places(0, 0.24, 0.4, 0.84),
   },
   {
     // Never coloured: eye whites and lashes, from near black to warm white.
-    id: "plain", source: "none", base: 0.84, opacity: 1,
+    id: "plain", base: 0.84, opacity: 1,
     steps: [fixed(0, "#0f0d0f"), fixed(0.35, "#292426"), fixed(0.6, "#6b6361"), fixed(0.84, "#d6cfc9"), fixed(0.96, "#ede6e0"), fixed(1, "#faf7f2")],
     places: places(0, 0.35, 0.6, 1),
   },
   {
     // Ink on the skin (a tattoo): the skin's shading shows through.
-    id: "ink", source: "none", base: 0.2, opacity: 0.78, multiply: true,
+    id: "ink", base: 0.2, opacity: 0.78, multiply: true,
     steps: [fixed(0, "#000000"), fixed(1, "#ffffff")],
     places: places(),
   },
   {
     // Blush, eye makeup: how much is painted is how strongly it covers, and it is blended with the skin. Soft shades, no shine.
-    id: "makeup", source: "own", base: 0.6, opacity: 1, blend: "skin-makeup",
+    id: "makeup", colours: START.makeup, each: true, usual: true, base: 0.6, opacity: 1, blend: "skin-makeup",
     steps: [step(0, 0.35, 1, -6), step(0.28, 0.66, 1.04, -4), picked(0.6), step(0.84, 1.15, 0.88, 3, 0.15), step(1, 1.22, 0.8, 4, 0.25)],
     places: places(0, 0.28, 0.44, 0.84),
   },
   {
     // Satin lipstick (paired with a mouth's sculpted shading): rich shadows and a satin lower-lip highlight across every shade.
-    id: "lipstick", source: "own", base: 0.68, opacity: 0.96,
+    id: "lipstick", colours: START.makeup, usual: true, base: 0.68, opacity: 0.96,
     steps: [step(0, 0.3, 0.95, -8), step(0.35, 0.64, 1.08, -5), picked(0.68), step(0.92, 1.18, 0.72, 4, 0.28, 1.35), step(1, 1.24, 0.65, 4, 0.34, 1.35)],
     places: places(0, 0.35, 0.52, 0.92),
   },
+  // Clothes' shades with other colours to choose from.
+  { id: "accessories", from: "own", colours: START.accessories, each: true, ...HAIR },
+  { id: "headwear", from: "own", colours: START.headwear, each: true, ...HAIR },
 ];
 
 /**
  * What a layer that keeps its pictures' own colours is shown as, in place of a material: no colour is looked up, only
  * these say how solid it is and how it is mixed with what is under it. Never among a kit's materials.
  */
-export const KEPT: Material = { id: "keep", source: "none", base: 0.2, opacity: 1, steps: [fixed(0, "#000000"), fixed(1, "#ffffff")], places: {} };
+export const KEPT: Material = { id: "keep", base: 0.2, opacity: 1, steps: [fixed(0, "#000000"), fixed(1, "#ffffff")], places: {} };
 export const keptAs = (blend: Blend = "normal", opacity = 1): Material => (blend === "normal" && opacity === 1 ? KEPT : { ...KEPT, blend, opacity });
 export const blendOf = (m: Material): Blend => m.blend ?? (m.multiply ? "multiply" : "normal");
 export const isKept = (m: Material) => m.id === KEPT.id;
 
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
-const FIELDS = ["id", "name", "from", "source", "steps", "base", "opacity", "multiply", "blend", "places", "tune"];
+const FIELDS = ["id", "name", "from", "colours", "follows", "each", "usual", "steps", "base", "opacity", "multiply", "blend", "places", "tune"];
 const HEX = /^#[0-9a-f]{6}$/i;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** Saved changes without what can't be read or changes nothing; nothing where none are left. */
@@ -285,10 +311,15 @@ export function readTune(v: unknown): Material["tune"] {
   const all = readChanges(v["all"]), colours = Object.entries(isObj(v["colours"]) ? v["colours"] : {}).flatMap(([id, c]) => { const read = readChanges(c); return read ? [[id, read] as const] : []; });
   return all || colours.length ? { ...(all ? { all } : {}), ...(colours.length ? { colours: Object.fromEntries(colours) } : {}) } : undefined;
 }
+/** A saved palette's colours, or what it follows: colours that can't be read are left out, and the same id twice is once. */
+function rows(m: Partial<Palette>): Pick<Palette, "colours" | "follows" | "each" | "usual"> {
+  const colours = (Array.isArray(m.colours) ? m.colours : []).filter((c, i, all) => !!c && typeof c.id === "string" && !!c.id && typeof c.colour === "string" && HEX.test(c.colour) && all.findIndex((x) => x?.id === c.id) === i).map((c) => ({ id: c.id, name: String(c.name ?? ""), colour: c.colour }));
+  return { ...(colours.length ? { colours } : typeof m.follows === "string" && m.follows && m.follows !== m.id ? { follows: m.follows } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}) };
+}
 /** Saved materials, made whole: what can't be read is left out, and every default that is missing is put back. */
 export function readMaterials(v: unknown): Material[] {
   const read = (Array.isArray(v) ? (v as Partial<Material>[]) : []).flatMap((m): Material[] => {
-    if (!m || typeof m !== "object" || typeof m.id !== "string" || !m.id || !SOURCES.includes(m.source as Source) || !Array.isArray(m.steps)) return [];
+    if (!m || typeof m !== "object" || typeof m.id !== "string" || !m.id || !Array.isArray(m.steps)) return [];
     const steps = (m.steps as (Partial<Shift> & { at?: unknown; name?: unknown; fixed?: unknown })[]).filter((s) => !!s && typeof s === "object" && typeof s.at === "number").map((s): Step => {
       const at = num(s.at, 0, 1, 0), name = typeof s.name === "string" && s.name ? { name: s.name } : {};
       if (typeof s.fixed === "string" && HEX.test(s.fixed)) return { at, ...name, fixed: s.fixed };
@@ -300,7 +331,7 @@ export function readMaterials(v: unknown): Material[] {
     const own = Object.fromEntries(PLACES.flatMap((p) => (p !== "base" && typeof at[p] === "number" ? [[p, num(at[p], 0, 1, 0)] as const] : [])));
     const tune = readTune(m.tune);
     const more = Object.fromEntries(Object.entries(m).filter(([k]) => !FIELDS.includes(k)));
-    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), source: m.source as Source, steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), places: own, ...(tune ? { tune } : {}) }];
+    return [{ ...more, id: m.id, ...(typeof m.name === "string" && m.name ? { name: m.name } : {}), ...(typeof m.from === "string" ? { from: m.from } : {}), ...rows(m), steps, base, opacity: num(m.opacity, 0, 1, 1), ...(m.multiply === true ? { multiply: true } : {}), ...(isBlend(m.blend) && m.blend !== "normal" ? { blend: m.blend } : {}), places: own, ...(tune ? { tune } : {}) }];
   });
   const found = read.filter((m, i) => read.findIndex((x) => x.id === m.id) === i);
   return [...DEFAULT_MATERIALS.map((d) => found.find((m) => m.id === d.id) ?? d), ...found.filter((m) => !DEFAULT_MATERIALS.some((d) => d.id === m.id))];
@@ -309,23 +340,11 @@ export function readMaterials(v: unknown): Material[] {
 /** Grey shown as it is kept: the "ramp" of the plain grey view. */
 export const GREY = build([[0, [0, 0, 0]], [1, [255, 255, 255]]]);
 
-/** The colour a layer with a colour of its own has until one is picked. */
-export const OWN_COLOUR = "#b9a063";
-/** The colour a material is worked out from; nothing for one that takes none. */
-export const sourceColour = (material: Material, c: Colours, own?: string): string => {
-  switch (material.source) {
-    case "own": return own ?? OWN_COLOUR;
-    case "brows": return c.brows ?? c.hair;
-    case "beard": return c.beard ?? c.hair;
-    case "none": return "";
-    default: return c[material.source];
-  }
-};
 // bounded: a material's ramps go with it when it is changed, and are emptied at 300 (dragging in a colour picker makes one per colour passed)
 const cache = new WeakMap<Material, Map<string, Uint8Array>>();
-/** The ramp a material is shown through, for a character's colours. `id`: its colour's, for what is tuned on that one only. Never change a material in place: a changed one is a new object. */
-export function rampOf(material: Material, c: Colours, own?: string, id?: string): Uint8Array {
-  const colour = sourceColour(material, c, own), its = id !== undefined && material.tune?.colours?.[id] ? id : undefined;
+/** The ramp a material is shown through, in a colour (nothing: it takes none). `id`: its colour's, for what is tuned on that one only. Never change a material in place: a changed one is a new object. */
+export function rampOf(material: Material, colour = "", id?: string): Uint8Array {
+  const its = id !== undefined && material.tune?.colours?.[id] ? id : undefined;
   const key = its === undefined ? colour : `${colour} ${its}`;
   let known = cache.get(material);
   if (!known) cache.set(material, (known = new Map()));

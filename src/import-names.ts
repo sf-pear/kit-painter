@@ -120,13 +120,13 @@ export function guessAll(doc: Doc, paths: readonly string[], into?: string): (Gu
 
 /** Where a file goes: an option and a layer of one part. */
 export type Place = { optionId: string; layerId: string };
-export const placeKey = (p: Place) => pictureKey({ id: p.optionId, name: "" }, { id: p.layerId, name: "", material: "" });
+export const placeKey = (p: Place) => pictureKey({ id: p.optionId, name: "" }, { id: p.layerId, name: "", palette: "" });
 export const partOfPlace = (doc: Doc, p: Place): Part | undefined => doc.parts.find((x) => x.options.some((o) => o.id === p.optionId) && x.layers.some((l) => l.id === p.layerId));
 
 /** A new part by name, a usual one with its usual layers. What is being drawn on stays as it was. */
 export function withPart(doc: Doc, name: string): [Doc, Part] {
   const usual = USUAL_PARTS.some((u) => u.name === name);
-  const next = newPart(doc, name, usual ? undefined : { name, material: "own", many: false, canBeEmpty: true });
+  const next = newPart(doc, name, usual ? undefined : { name, palette: "own", many: false, canBeEmpty: true });
   return [{ ...next, partId: doc.partId, layerId: doc.layerId }, next.parts.at(-1)!];
 }
 export function withOption(doc: Doc, partId: string, name: string): [Doc, string] {

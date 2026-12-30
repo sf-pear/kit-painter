@@ -1,151 +1,152 @@
 /**
- * The kit's colour lists. A colour is an id, a name and a colour, as a skin tone is, and characters keep the id: a
- * colour changed in its list changes on everyone who wears it. Skin tones are a list too, kept in `tones`.
+ * The kit's palettes, as the screens ask about them. A colour is an id, a name and a colour, and characters keep the id: a
+ * colour changed in its palette changes on everyone who wears it. A character's choices are kept by what they are for:
+ * a palette's id (one choice for the whole character), or a layer's (a palette where every layer has its own).
  * No screens in here, and nothing imported from kit.ts but types: kit.ts builds on this.
  */
-import { keptAs, rampOf, type Colours, type Material, type Tone } from "./paint/ramp";
+import { keptAs, rampOf, type Palette, type Tone } from "./paint/ramp";
 import { tunedAs, untuned } from "./paint/tuning";
 import type { Character, Doc, Layer, Part } from "./kit";
 
 export type Colour = Tone;
+/** The colours to choose from, and the palette they are kept in. */
 export type ColourList = { id: string; name: string; colours: Colour[] };
+/** The palette the skin-aware blends and the test characters' tones look at, where the kit has one by this id. */
 export const SKIN = "skin";
 
-const HEX = /^#[0-9a-f]{6}$/i;
-/** The id of a colour a new kit starts with. */
-const idFor = (list: string, hex: string) => `${list}-${hex.slice(1).toLowerCase()}`;
-type Named = readonly (readonly [name: string, hex: string])[];
-/** The lists by id, with the four colours a new kit has in each. */
-const LISTS: Record<string, { name: string; start: Named }> = {
-  hair: { name: "Hair", start: [["Brown", "#4a3022"], ["Black", "#242026"], ["Auburn", "#9e4324"], ["Blonde", "#c99b52"]] },
-  eyes: { name: "Eyes", start: [["Green", "#3c8c5c"], ["Blue", "#4b7cb5"], ["Brown", "#7a5332"], ["Amber", "#c4822e"]] },
-  eyeball: { name: "Eyeball", start: [["Natural", "#ece6e0"], ["Bloodshot", "#e0b4ae"], ["Amber", "#e0c581"], ["Black", "#2c2634"]] },
-  pupil: { name: "Pupil", start: [["Dark", "#120e12"], ["Crimson", "#7c1a20"], ["Golden", "#c9962e"], ["Pale", "#d8d4d0"]] },
-  clothes: { name: "Clothes", start: [["Blue", "#35507f"], ["Red", "#a83840"], ["Cream", "#e8e4dc"], ["Charcoal", "#2b2b33"]] },
-  headwear: { name: "Headwear", start: [["Plum", "#5a3d66"], ["Rust", "#7a3b34"], ["Slate", "#324c5c"], ["Moss", "#3e5942"]] },
-  accessories: { name: "Accessories", start: [["Gold", "#b9a063"], ["Copper", "#c9803a"], ["Red", "#a83840"], ["Charcoal", "#2b2b33"]] },
-  makeup: { name: "Makeup", start: [["Rose", "#a65152"], ["Berry", "#8c2f39"], ["Wine", "#591a26"], ["Terracotta", "#9c5844"]] },
-};
-/** Every kit has these; makeup comes with its slot. */
-const ALWAYS = ["hair", "eyes", "eyeball", "pupil", "clothes", "accessories"];
-const startList = (id: string): ColourList => ({ id, name: LISTS[id]!.name, colours: LISTS[id]!.start.map(([name, colour]) => ({ id: idFor(id, colour), name, colour })) });
-export const startLists = (): ColourList[] => ALWAYS.map(startList);
-/** The lists with one a new slot brings, if it isn't there. */
-export const withList = (lists: ColourList[], id: string | undefined): ColourList[] => (!id || !LISTS[id] || lists.some((l) => l.id === id) ? lists : [...lists, startList(id)]);
-
 // ----- which colour a layer is in -----
-/** The material a layer is coloured as; a layer that keeps its colours has one of its own. */
-export const materialOf = (doc: Pick<Doc, "materials" | "blends">, layer: Layer): Material => {
-  if (!layer.keep || layer.mask) return doc.materials.find((m) => m.id === layer.material) ?? doc.materials[0]!;
+/** The palette a layer is coloured by; a layer that keeps its colours has one of its own. */
+export const materialOf = (doc: Pick<Doc, "palettes" | "blends">, layer: Layer): Palette => {
+  if (!layer.keep || layer.mask) return doc.palettes.find((m) => m.id === layer.palette) ?? doc.palettes[0]!;
   const sits = doc.blends.find((b) => b.id === layer.blendId);
   return keptAs(sits?.blend, sits?.opacity);
 };
-/** Every layer whose colour is its own, not the hair's or the skin's. */
-export const hasOwnColour = (doc: Doc, layer: Layer) => materialOf(doc, layer).source === "own";
-/** The list for an own colour that names none: by what the material is for. */
-const usualList = (m: Material) => { const kind = m.from ?? m.id; return kind === "whites" ? "eyeball" : kind === "pupil" ? "pupil" : kind === "makeup" || kind === "lipstick" ? "makeup" : "clothes"; };
-/** Whether a material is for things worn, not for eyes. */
-export const clothesMaterial = (m: Material) => usualList(m) === "clothes";
+/** The palette whose colours one offers: itself, or the one it follows. Nothing: it has one look. */
+export function rowsOf(doc: Pick<Doc, "palettes">, m: Palette | undefined): Palette | undefined {
+  for (let i = 0; m && i < 8; i++) {
+    if (m.colours?.length) return m;
+    const id: string | undefined = m.follows;
+    m = id ? doc.palettes.find((x) => x.id === id) : undefined;
+  }
+  return undefined;
+}
+/** Every layer whose colour is chosen for it alone, not for the whole character. */
+export const hasOwnColour = (doc: Doc, layer: Layer) => { const m = materialOf(doc, layer); return !!m.each && !!rowsOf(doc, m); };
 /**
- * What a character's colour choice is for: "skin", "hair", "eyes", "brows", "beard", or a layer's id. Layers with the
- * same one change colour together. Nothing: the layer has one look.
+ * What a character's colour choice is for: a palette's id, or a layer's where every layer in its palette has its own.
+ * Layers with the same one change colour together. Nothing: the layer has one look.
  */
 export function axisOf(doc: Doc, layer: Layer): string | undefined {
-  const { source } = materialOf(doc, layer);
-  return source === "none" ? undefined : source === "own" ? layer.id : source;
+  const m = materialOf(doc, layer);
+  return !rowsOf(doc, m) ? undefined : m.each ? layer.id : m.id;
 }
-const layerOf = (doc: Doc, axis: string) => doc.parts.flatMap((p) => p.layers).find((l) => l.id === axis);
-const SHARED: Record<string, string> = { skin: SKIN, hair: "hair", brows: "hair", beard: "hair", eyes: "eyes" };
-/** The list a choice is made from. */
+/** The palette a choice is made in. */
+export const paletteFor = (doc: Doc, axis: string): Palette | undefined => {
+  const own = doc.palettes.find((m) => m.id === axis);
+  if (own) return own;
+  const layer = doc.parts.flatMap((p) => p.layers).find((l) => l.id === axis);
+  return layer && materialOf(doc, layer);
+};
+/** The colours a choice is made from. */
 export function listFor(doc: Doc, axis: string): ColourList {
-  if (axis === SKIN) return { id: SKIN, name: "Skin", colours: doc.tones };
-  const find = (id: string | undefined) => doc.lists.find((l) => l.id === id);
-  const layer = SHARED[axis] ? undefined : layerOf(doc, axis);
-  return find(SHARED[axis]) ?? find(layer?.list) ?? find(layer && usualList(materialOf(doc, layer))) ?? doc.lists[0]!;
+  const rows = rowsOf(doc, paletteFor(doc, axis)) ?? doc.palettes.find((m) => m.colours?.length);
+  return { id: rows?.id ?? "", name: rows?.name ?? "", colours: rows?.colours ?? [] };
 }
-const chosen = (c: Character, axis: string): string | undefined =>
-  axis === SKIN ? c.toneId : axis === "hair" ? c.hair : axis === "eyes" ? c.eyes : axis === "brows" ? c.brows ?? c.hair : axis === "beard" ? c.beard ?? c.hair : c.colours?.[axis];
-/** The colour a character has for a choice; the list's first where it has none. */
+const follows = (doc: Doc, axis: string): string | undefined => { const m = doc.palettes.find((x) => x.id === axis); return m && !m.each && m.follows ? m.follows : undefined; };
+const chosen = (doc: Doc, c: Character, axis: string, deep = 0): string | undefined => {
+  const to = follows(doc, axis);
+  return c.colours?.[axis] ?? (to && deep < 8 ? chosen(doc, c, to, deep + 1) : undefined);
+};
+/** The colour a character has for a choice; the first where it has none. */
 export function colourOf(doc: Doc, c: Character, axis: string): Colour {
-  const { colours } = listFor(doc, axis), id = chosen(c, axis);
-  return colours.find((x) => x.id === id) ?? colours[0]!;
+  const { colours } = listFor(doc, axis), id = chosen(doc, c, axis);
+  return colours.find((x) => x.id === id) ?? colours[0] ?? { id: "", name: "", colour: "#808080" };
 }
-export const withColour = (c: Character, axis: string, id: string): Character =>
-  axis === SKIN ? { ...c, toneId: id } : axis === "hair" || axis === "eyes" || axis === "brows" || axis === "beard" ? { ...c, [axis]: id } : { ...c, colours: { ...c.colours, [axis]: id } };
-/** What can be locked to the hair's colour: it is, for as long as it has none of its own. */
-export const WITH_HAIR = ["brows", "beard"] as const;
-export type WithHair = (typeof WITH_HAIR)[number];
-export const canLock = (axis: string | undefined): axis is WithHair => WITH_HAIR.some((a) => a === axis);
-export const isLocked = (c: Character, axis: string): boolean => canLock(axis) && c[axis] === undefined;
-/** Locked to the hair, or let go in the colour it has now, so nothing looks different. */
-export const withLock = (c: Character, axis: WithHair, locked: boolean): Character => ({ ...c, [axis]: locked ? undefined : c[axis] ?? c.hair });
-/** A colour picked for a character: on something locked to the hair it is the hair's, and all that is locked goes with it. */
-export const withPicked = (c: Character, axis: string, id: string): Character => withColour(c, isLocked(c, axis) ? "hair" : axis, id);
-/** The colour a character shows a layer in, when it is the layer's own. */
-export const ownColourOf = (doc: Doc, c: Character, layer: Layer): string | undefined => (hasOwnColour(doc, layer) ? colourOf(doc, c, layer.id).colour : undefined);
-/** The colours a character's materials are worked out from. `skin`: another skin colour than its own. */
-export const coloursOf = (doc: Doc, c: Character, skin = colourOf(doc, c, SKIN).colour): Colours => ({
-  skin, hair: colourOf(doc, c, "hair").colour, eyes: colourOf(doc, c, "eyes").colour, brows: colourOf(doc, c, "brows").colour, beard: colourOf(doc, c, "beard").colour,
-});
-/** The ramp a character shows a layer through. */
+export const withColour = (c: Character, axis: string, id: string): Character => ({ ...c, colours: { ...c.colours, [axis]: id } });
+/** What can be locked to another palette's colour: it is, for as long as the character has none of its own for it. */
+export const canLock = (doc: Doc, axis: string | undefined): axis is string => !!axis && !!follows(doc, axis);
+/** The palette a choice is locked to, when it can be. */
+export const lockedTo = (doc: Doc, axis: string): Palette | undefined => { const to = follows(doc, axis); return to ? doc.palettes.find((m) => m.id === to) : undefined; };
+export const isLocked = (doc: Doc, c: Character, axis: string): boolean => canLock(doc, axis) && c.colours?.[axis] === undefined;
+/** Locked, or let go in the colour it has now, so nothing looks different. */
+export const withLock = (doc: Doc, c: Character, axis: string, locked: boolean): Character => {
+  if (!locked) return withColour(c, axis, colourOf(doc, c, axis).id);
+  const { [axis]: _gone, ...colours } = c.colours ?? {};
+  return { ...c, colours };
+};
+/** A colour picked for a character: on something locked it is picked for what it is locked to, and all that is locked goes with it. */
+export const withPicked = (doc: Doc, c: Character, axis: string, id: string, deep = 0): Character => {
+  const to = follows(doc, axis);
+  return to && deep < 8 && isLocked(doc, c, axis) ? withPicked(doc, c, to, id, deep + 1) : withColour(c, axis, id);
+};
+/** A colour for one choice alone: what is locked to it is let go first, in the colour it has. */
+export const withOnly = (doc: Doc, c: Character, axis: string, id: string): Character =>
+  withColour(doc.palettes.filter((m) => follows(doc, m.id) === axis && isLocked(doc, c, m.id)).reduce((x, m) => withLock(doc, x, m.id, false), c), axis, id);
+/** The choices made once for the whole character that Random and the test characters vary: not what is locked to another, nor what mostly has its first colour. */
+export const variedAxes = (doc: Doc): string[] => axesOf(doc).filter((a) => { const m = doc.palettes.find((x) => x.id === a); return !!m && !m.usual && !canLock(doc, a); });
+/** The ramp a character shows a layer through. `skin`: another skin colour than its own. */
 export function layerRamp(doc: Doc, c: Character, layer: Layer, skin?: string) {
-  const axis = axisOf(doc, layer);
-  return rampOf(materialOf(doc, layer), coloursOf(doc, c, skin), ownColourOf(doc, c, layer), axis && colourOf(doc, c, axis).id);
+  const m = materialOf(doc, layer), axis = axisOf(doc, layer);
+  if (!axis) return rampOf(m);
+  const colour = colourOf(doc, c, axis);
+  return rampOf(m, skin && listFor(doc, axis).id === SKIN ? skin : colour.colour, colour.id);
 }
-/** Every colour a material is had in, each with the choices that take it: from the lists of the layers it is on, or the one it would use. */
-export function coloursFor(doc: Doc, m: Material): { colour: Colour; axes: string[] }[] {
-  if (m.source === "none") return [];
-  const on = doc.parts.flatMap((p) => p.layers).filter((l) => l.material === m.id && !l.keep && !l.mask);
-  const axes = m.source !== "own" ? [m.source] : on.map((l) => l.id), out = new Map<string, { colour: Colour; axes: string[] }>();
-  for (const axis of axes) for (const colour of listFor(doc, axis).colours) { const there = out.get(colour.id); if (there) there.axes.push(axis); else out.set(colour.id, { colour, axes: [axis] }); }
-  if (!axes.length) return (doc.lists.find((l) => l.id === usualList(m)) ?? doc.lists[0]!).colours.map((colour) => ({ colour, axes: [] }));
-  return [...out.values()];
+/** Every colour a palette is had in, each with the choices that take it. */
+export function coloursFor(doc: Doc, m: Palette): { colour: Colour; axes: string[] }[] {
+  const rows = rowsOf(doc, m);
+  if (!rows) return [];
+  const axes = m.each ? doc.parts.flatMap((p) => p.layers).filter((l) => l.palette === m.id && !l.keep && !l.mask).map((l) => l.id) : [m.id];
+  return rows.colours!.map((colour) => ({ colour, axes }));
 }
-const withMaterials = (doc: Doc, change: (m: Material) => Material): Doc => { const materials = doc.materials.map(change); return materials.some((m, i) => m !== doc.materials[i]) ? { ...doc, materials } : doc; };
-/** Every choice of colour a kit, or one slot of it, has; skin first. */
+const withPalettes = (doc: Doc, change: (m: Palette) => Palette): Doc => { const palettes = doc.palettes.map(change); return palettes.some((m, i) => m !== doc.palettes[i]) ? { ...doc, palettes } : doc; };
+/** Every choice of colour a kit, or one slot of it, has: the ones for the whole character first, in the palettes' order. */
 export function axesOf(doc: Doc, part?: Part): string[] {
   const all = new Set((part ? [part] : doc.parts).flatMap((p) => p.layers.filter((l) => !l.mask).flatMap((l) => axisOf(doc, l) ?? [])));
-  return [...["skin", "hair", "brows", "beard", "eyes"].filter((a) => all.has(a)), ...[...all].filter((a) => !SHARED[a])];
+  return [...doc.palettes.filter((m) => all.has(m.id)).map((m) => m.id), ...[...all].filter((a) => !doc.palettes.some((m) => m.id === a))];
 }
 
-// ----- changing the lists -----
-/** The kit with one list's colours changed; skin tones are its `tones`. */
+// ----- changing the colours -----
+/** The kit with one palette's colours changed. */
 export const withColours = (doc: Doc, listId: string, change: (colours: Colour[]) => Colour[]): Doc =>
-  listId === SKIN ? { ...doc, tones: change(doc.tones) } : { ...doc, lists: doc.lists.map((l) => (l.id === listId ? { ...l, colours: change(l.colours) } : l)) };
+  withPalettes(doc, (m) => (m.id === listId ? { ...m, colours: change(m.colours ?? []) } : m));
 export const editColour = (doc: Doc, listId: string, id: string, patch: Partial<Omit<Colour, "id">>): Doc =>
   withColours(doc, listId, (all) => all.map((c) => (c.id === id ? { ...c, ...patch } : c)));
 /** A colour's copy, right after it, tuned as it is. */
 export const withCopy = (doc: Doc, listId: string, id: string, copy: { id: string; name: string }): Doc =>
-  withMaterials(withColours(doc, listId, (all) => all.flatMap((c) => (c.id === id ? [c, { ...c, ...copy }] : [c]))), (m) => tunedAs(m, id, copy.id));
+  withPalettes(withColours(doc, listId, (all) => all.flatMap((c) => (c.id === id ? [c, { ...c, ...copy }] : [c]))), (m) => tunedAs(m, id, copy.id));
 const everyCharacter = (doc: Doc, change: (c: Character) => Character): Doc => ({ ...doc, character: change(doc.character), saved: doc.saved.map((s) => ({ ...change(s), id: s.id, name: s.name })) });
-/** Every choice made from a list, whether or not a layer shows it now. */
-const choicesFrom = (doc: Doc, listId: string) => [...new Set([...Object.keys(SHARED), ...axesOf(doc)])].filter((a) => listFor(doc, a).id === listId);
+/** Every choice made from a palette's colours, whether or not a layer shows it now. */
+const choicesFrom = (doc: Doc, listId: string) => [...new Set([...doc.palettes.filter((m) => !m.each).map((m) => m.id), ...axesOf(doc)])].filter((a) => listFor(doc, a).id === listId);
 /** How many characters show a colour: the presets, and the one on the canvas unless it is one of them. */
 export function wearersOf(doc: Doc, listId: string, id: string): number {
   const axes = axesOf(doc).filter((a) => listFor(doc, a).id === listId);
-  const look = ({ picks, toneId, hair, eyes, brows, beard, colours, fades }: Character) => JSON.stringify([picks, toneId, hair, eyes, brows, beard, colours, fades]);
+  const look = ({ picks, colours, fades }: Character) => JSON.stringify([picks, colours, fades]);
   const all: Character[] = [...(doc.saved.some((s) => look(s) === look(doc.character)) ? [] : [doc.character]), ...doc.saved];
   return all.filter((c) => axes.some((a) => colourOf(doc, c, a).id === id)).length;
 }
-/** The kit without a colour, and what was tuned on it; who wore it wears `to`. A list's last colour stays. */
+/** The kit without a colour, and what was tuned on it; who wore it wears `to`. A palette's last colour stays. */
 export function withoutColour(doc: Doc, listId: string, id: string, to: string): Doc {
-  if ((listId === SKIN ? doc.tones : doc.lists.find((l) => l.id === listId)?.colours ?? []).length < 2) return doc;
+  if ((doc.palettes.find((m) => m.id === listId)?.colours ?? []).length < 2) return doc;
   const axes = choicesFrom(doc, listId);
-  // Eyebrows and a beard that match the hair go on doing so.
-  const moved = everyCharacter(doc, (c) => axes.reduce((x, a) => ((a === "brows" || a === "beard") && !c[a] ? x : colourOf(doc, c, a).id === id ? withColour(x, a, to) : x), c));
-  return withMaterials(withColours(moved, listId, (all) => all.filter((c) => c.id !== id)), (m) => untuned(m, id));
+  // What is locked to another goes on being so.
+  const moved = everyCharacter(doc, (c) => axes.reduce((x, a) => (isLocked(doc, c, a) ? x : colourOf(doc, c, a).id === id ? withColour(x, a, to) : x), c));
+  return withPalettes(withColours(moved, listId, (all) => all.filter((c) => c.id !== id)), (m) => untuned(m, id));
 }
-/** A layer takes its colour from another list: each character keeps its colour where that list has it too. */
-export function withLayerList(doc: Doc, layer: Layer, listId: string): Doc {
-  const next: Doc = { ...doc, parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, list: listId } : l)) })) };
+/** A layer is coloured by another palette: where it has a choice of its own, each character keeps its colour if that palette has it too. */
+export function withLayerPalette(doc: Doc, layer: Layer, paletteId: string): Doc {
+  const next: Doc = { ...doc, parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, palette: paletteId } : l)) })) };
+  const now = { ...layer, palette: paletteId }, was = axisOf(doc, layer);
+  if (axisOf(next, now) !== layer.id) return next;
   const { colours } = listFor(next, layer.id);
-  return everyCharacter(next, (c) => { const was = colourOf(doc, c, layer.id); return withColour(c, layer.id, (colours.find((x) => x.colour.toLowerCase() === was.colour.toLowerCase()) ?? colours[0]!).id); });
+  if (!colours.length) return next;
+  return everyCharacter(next, (c) => { const had = was ? colourOf(doc, c, was).colour.toLowerCase() : ""; return withColour(c, layer.id, (colours.find((x) => x.colour.toLowerCase() === had) ?? colours[0]!).id); });
 }
-/** A layer gets a list of its own, starting with the colours it was offered: nothing looks different. */
-export function withOwnList(doc: Doc, layer: Layer, id: string, name: string): Doc {
-  const was = listFor(doc, layer.id).colours, colours = was.map((c, i) => ({ ...c, id: `${id}-${i + 1}` }));
-  const next = withMaterials(doc, (m) => (m.id === layer.material ? was.reduce((x, c, i) => tunedAs(x, c.id, colours[i]!.id), m) : m));
-  return withLayerList({ ...next, lists: [...doc.lists, { id, name, colours }] }, layer, id);
+/** A layer gets a palette of its own, starting as the one it had with the colours it was offered: nothing looks different. */
+export function withOwnPalette(doc: Doc, layer: Layer, id: string, name: string): Doc {
+  const m = materialOf(doc, layer), axis = axisOf(doc, layer), was = axis ? listFor(doc, axis).colours : [], colours = was.map((c, i) => ({ ...c, id: `${id}-${i + 1}` }));
+  const { follows: _gone, ...rest } = was.reduce((x, c, i) => tunedAs(x, c.id, colours[i]!.id), m);
+  const own: Palette = { ...rest, id, name, from: m.from ?? m.id, ...(colours.length ? { colours, each: true as const } : {}) };
+  return withLayerPalette({ ...doc, palettes: [...doc.palettes, own] }, layer, id);
 }
 
 /** Things by id, stepped back: the ones the change touched are as they were, the others stay. */
@@ -154,7 +155,7 @@ function backTo<T extends { id: string }>(now: readonly T[], after: readonly T[]
   return [...now.flatMap((x) => { const a = find(after, x.id), b = find(before, x.id); return a === b ? [x] : b ? [b] : []; }), ...before.filter((x) => !find(after, x.id) && !find(now, x.id))];
 }
 /**
- * Undoing a change to the lists or the materials: from how the kit was `after` it to how it was `before`, leaving alone what has
+ * Undoing a change to the palettes: from how the kit was `after` it to how it was `before`, leaving alone what has
  * changed since. Both are whole kits, which costs nothing: a kit is never changed in place.
  */
 export function steppedBack(now: Doc, after: Doc, before: Doc): Doc {
@@ -162,27 +163,23 @@ export function steppedBack(now: Doc, after: Doc, before: Doc): Doc {
   const was = layers(before), is = layers(after);
   const back = (c: Character, a: Character | undefined, b: Character | undefined): Character => {
     if (!a || !b) return c;
-    const out: Character = { ...c, colours: { ...c.colours } };
-    for (const k of ["toneId", "hair", "eyes"] as const) if (a[k] !== b[k] && c[k] === a[k]) out[k] = b[k];
-    for (const k of ["brows", "beard"] as const) if (a[k] !== b[k] && c[k] === a[k]) out[k] = b[k];
+    const colours = { ...c.colours };
     for (const id of new Set([...Object.keys(a.colours ?? {}), ...Object.keys(b.colours ?? {})])) {
       const x = a.colours?.[id], y = b.colours?.[id];
       if (x === y || c.colours?.[id] !== x) continue;
-      if (y === undefined) delete out.colours![id]; else out.colours![id] = y;
+      if (y === undefined) delete colours[id]; else colours[id] = y;
     }
-    return out;
+    return { ...c, colours };
   };
   return {
     ...now,
-    tones: after.tones === before.tones ? now.tones : before.tones,
-    lists: backTo(now.lists, after.lists, before.lists),
-    materials: backTo(now.materials, after.materials, before.materials),
+    palettes: backTo(now.palettes, after.palettes, before.palettes),
     parts: now.parts.map((p) => ({
       ...p,
       layers: p.layers.map((l) => {
         const a = is.get(l.id), b = was.get(l.id);
         if (!a || !b) return l;
-        return { ...l, ...(a.list !== b.list && l.list === a.list ? { list: b.list } : {}), ...(a.material !== b.material && l.material === a.material ? { material: b.material } : {}) };
+        return { ...l, ...(a.palette !== b.palette && l.palette === a.palette ? { palette: b.palette } : {}) };
       }),
     })),
     character: back(now.character, after.character, before.character),
@@ -190,20 +187,58 @@ export function steppedBack(now: Doc, after: Doc, before: Doc): Doc {
   };
 }
 
-// ----- reading them -----
-/** Saved lists, made whole; the ones every kit has are put back when they are missing. */
-export function readLists(v: unknown): ColourList[] {
-  const read = (Array.isArray(v) ? (v as Partial<ColourList>[]) : []).flatMap((l): ColourList[] => {
-    if (!l || typeof l !== "object" || typeof l.id !== "string" || !l.id || l.id === SKIN || !Array.isArray(l.colours)) return [];
-    const colours = l.colours.filter((c, i, all) => !!c && typeof c.id === "string" && HEX.test(c.colour) && all.findIndex((x) => x?.id === c.id) === i).map((c) => ({ ...c, name: String(c.name ?? "") }));
-    return colours.length ? [{ ...l, id: l.id, name: String(l.name ?? ""), colours }] : [];
-  });
-  const once = read.filter((l, i) => read.findIndex((x) => x.id === l.id) === i);
-  return [...once, ...startLists().filter((l) => !once.some((x) => x.id === l.id))];
-}
 /** A name no colour of the list has. */
 export function newColourName(colours: readonly Colour[], name: (n: number) => string): string {
   let n = colours.length + 1;
   while (colours.some((c) => c.name === name(n))) n++;
   return name(n);
+}
+
+// ----- a palette's two settings -----
+/** The palettes one can follow: the others that have colours of their own. */
+export const canFollow = (doc: Pick<Doc, "palettes">, id: string): Palette[] => doc.palettes.filter((m) => m.id !== id && !!m.colours?.length);
+/** Where a palette's colours are from: `own`, `none` (one look), or the id of the palette it follows. */
+export const coloursFrom = (m: Palette): string => (m.colours?.length ? "own" : m.follows ?? "none");
+const itsLayers = (doc: Doc, id: string) => doc.parts.flatMap((p) => p.layers).filter((l) => l.palette === id && !l.keep && !l.mask);
+/** The choices characters make in a palette: one, or one a layer. */
+const itsAxes = (doc: Doc, m: Palette): string[] => (m.each ? itsLayers(doc, m.id).map((l) => l.id) : [m.id]);
+const without = (c: Character, axes: string[]): Character => ({ ...c, colours: Object.fromEntries(Object.entries(c.colours ?? {}).filter(([a]) => !axes.includes(a))) });
+const sameHex = (colours: readonly Colour[], hex: string | undefined) => colours.find((x) => x.colour.toLowerCase() === hex?.toLowerCase());
+/**
+ * A palette's colours come from elsewhere. `own`: it gets copies of the ones it was offered, and every character keeps
+ * its colour. Another palette's id: it follows that one, its own colours go, and a character keeps its colour where the
+ * other palette has the same one. `none`: it has one look. `name`: what a first colour is called where there was none.
+ */
+export function withColoursFrom(doc: Doc, id: string, to: string, name = ""): Doc {
+  const m = doc.palettes.find((x) => x.id === id);
+  if (!m || coloursFrom(m) === to || (to !== "own" && to !== "none" && !canFollow(doc, id).some((x) => x.id === to))) return doc;
+  const was = rowsOf(doc, m)?.colours ?? [], axes = itsAxes(doc, m);
+  const { colours: _c, follows: _f, ...bare } = m;
+  const put = (next: Palette): Doc => ({ ...doc, palettes: doc.palettes.map((x) => (x.id === id ? next : x)) });
+  if (to === "own") {
+    const colours = was.length ? was.map((c, i) => ({ ...c, id: `${id}-${i + 1}` })) : [{ id: `${id}-1`, name, colour: "#808080" }];
+    const next = put({ ...was.reduce((x, c, i) => tunedAs(x, c.id, colours[i]!.id), bare), colours });
+    return everyCharacter(next, (c) => axes.reduce((x, a) => withColour(x, a, colours[Math.max(0, was.findIndex((w) => w.id === colourOf(doc, c, a).id))]!.id), c));
+  }
+  const plain = (m.colours ?? []).reduce((x, c) => untuned(x, c.id), bare);
+  if (to === "none") return everyCharacter(put(plain), (c) => without(c, axes));
+  const next = put({ ...plain, follows: to }), rows = rowsOf(next, next.palettes.find((x) => x.id === id))?.colours ?? [];
+  return everyCharacter(next, (c) => axes.reduce((x, a) => {
+    const same = was.length ? sameHex(rows, colourOf(doc, c, a).colour) : undefined, free = without(x, [a]);
+    // Left with no choice of its own where that already shows the same: it then goes with what it follows.
+    return !same || colourOf(next, free, a).id === same.id ? free : withColour(free, a, same.id);
+  }, c));
+}
+/** One colour for the whole character, or one for each layer: every character goes on showing what it did (the first layer's, where they differed). */
+export function withEach(doc: Doc, id: string, each: boolean): Doc {
+  const m = doc.palettes.find((x) => x.id === id);
+  if (!m || !!m.each === each) return doc;
+  const { each: _e, ...bare } = m, to: Palette = each ? { ...bare, each: true } : bare;
+  const next: Doc = { ...doc, palettes: doc.palettes.map((x) => (x.id === id ? to : x)) };
+  const from = itsAxes(doc, m), axes = itsAxes(next, to);
+  if (!rowsOf(doc, m) || !from.length) return next;
+  return everyCharacter(next, (c) => {
+    const had = colourOf(doc, c, from[0]!).id, free = without(c, [...from, ...axes]);
+    return axes.reduce((x, a) => (colourOf(next, x, a).id === had ? x : withColour(x, a, had)), free);
+  });
 }

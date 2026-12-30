@@ -1,5 +1,5 @@
 import { materialOf, pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
-import { axesOf, axisOf, listFor } from "./lists";
+import { SKIN, axesOf, axisOf, colourOf, listFor, variedAxes, withColour } from "./lists";
 
 /**
  * The test characters: a few different people who all wear what is being drawn. One of them is on the canvas, and
@@ -46,9 +46,7 @@ export function rolled(doc: Doc): Cast {
     });
   };
   for (const p of doc.parts) if (!p.many) deal(p.options.map((o) => o.id), (c) => pickOf(c, p)?.id ?? null, (c, id) => withPick(c, p.id, id));
-  deal(doc.tones.map((t) => t.id), (c) => c.toneId, (c, toneId) => ({ ...c, toneId }));
-  deal(listFor(doc, "hair").colours.map((x) => x.id), (c) => c.hair, (c, hair) => ({ ...c, hair }));
-  deal(listFor(doc, "eyes").colours.map((x) => x.id), (c) => c.eyes, (c, eyes) => ({ ...c, eyes }));
+  for (const a of variedAxes(doc)) deal(listFor(doc, a).colours.map((x) => x.id), (c) => colourOf(doc, c, a).id, (c, id) => withColour(c, a, id));
   return { on, people: all };
 }
 
@@ -68,9 +66,7 @@ export function crowd(doc: Doc, columns: number, rows = PEOPLE): Character[] {
     }
   };
   for (const p of doc.parts) if (!p.many) spread(p.options.map((o) => o.id), (c) => pickOf(c, p)?.id ?? null, (c, id) => withPick(c, p.id, id));
-  spread(doc.tones.map((t) => t.id), (c) => c.toneId, (c, toneId) => ({ ...c, toneId }));
-  spread(listFor(doc, "hair").colours.map((x) => x.id), (c) => c.hair, (c, hair) => ({ ...c, hair }));
-  spread(listFor(doc, "eyes").colours.map((x) => x.id), (c) => c.eyes, (c, eyes) => ({ ...c, eyes }));
+  for (const a of variedAxes(doc)) spread(listFor(doc, a).colours.map((x) => x.id), (c) => colourOf(doc, c, a).id, (c, id) => withColour(c, a, id));
   return all;
 }
 
@@ -109,14 +105,16 @@ export function withNewPerson(doc: Doc, i: number, part: Part): Doc {
 }
 /** The canvas's character made anew around the slot being drawn, which stays with its colours, as do the skin tone and the name. */
 export function around(doc: Doc, part: Part): Character {
-  const c = doc.character, next = someone(doc), same: Partial<Character> = {};
-  for (const a of axesOf(doc, part)) if (a === "hair" || a === "eyes" || a === "brows" || a === "beard") Object.assign(same, { [a]: c[a] });
-  const own = Object.fromEntries(part.layers.flatMap((l) => (c.colours?.[l.id] ? [[l.id, c.colours[l.id]!]] : [])));
+  const c = doc.character, next = someone(doc), colours = { ...next.colours };
+  // Its choices stay as they are, locked ones locked; so does the skin.
+  for (const a of axesOf(doc, part)) { const id = c.colours?.[a]; if (id === undefined) delete colours[a]; else colours[a] = id; }
+  const skin = c.colours?.[SKIN];
+  if (skin !== undefined) colours[SKIN] = skin;
   const fade = c.fades?.[part.id];
   return {
-    ...next, ...same, name: c.name, toneId: c.toneId,
+    ...next, name: c.name,
     picks: { ...next.picks, [part.id]: part.many ? wornOf(c, part).map((o) => o.id) : pickOf(c, part)?.id ?? null },
-    colours: { ...next.colours, ...own },
+    colours,
     fades: { ...next.fades, ...(fade === undefined ? {} : { [part.id]: fade }) },
   };
 }

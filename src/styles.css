@@ -62,6 +62,11 @@ select.add { height: 36px; border-style: dashed; background: #232328; }
 
 /* The Ramp: colours over their greys. --end: how far in from the sides black and white are. */
 .rampstrip { --end: 10px; }
+.rampstrip.slim { --end: 7px; }
+.slim .ramps { height: 16px; border-radius: 6px; }
+.shades { display: flex; gap: 4px; }
+.shadebox { flex: 1; min-width: 0; height: 34px; padding: 0; border: 1px solid #0008; border-radius: 5px; }
+.shadebox[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #000; }
 .rampband { position: relative; border-radius: 6px; }
 .rampband.live { touch-action: none; cursor: pointer; }
 .ramps { display: flex; flex-direction: column; height: 34px; border-radius: 6px 6px 0 0; overflow: hidden; }
@@ -374,8 +379,12 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .tuning .rampstrip { --end: 28px; }
 .tuning .ramps { height: 72px; }
 .tuning .greys { height: 28px; }
-.markbuttons { position: relative; height: calc(var(--rows) * 40px - 4px); margin: 6px var(--end) 0; }
-.markbuttons button { position: absolute; top: calc(var(--row) * 40px); height: 36px; white-space: nowrap; }
+.rampband.grab { touch-action: none; cursor: ew-resize; }
+.markbuttons { position: relative; height: calc(var(--rows) * 62px - 6px); margin: 6px var(--end) 0; }
+.markbuttons button { position: absolute; top: calc(var(--row) * 62px); display: flex; flex-direction: column; gap: 4px; height: 56px; padding: 4px 6px; font-size: 12px; white-space: nowrap; touch-action: none; cursor: ew-resize; }
+.markbuttons button[aria-pressed="true"] { border-color: #fff; box-shadow: 0 0 0 1px #fff; }
+.markbuttons .its { display: flex; width: 100%; min-width: 44px; height: 26px; border-radius: 4px; overflow: hidden; }
+.markbuttons .its i { flex: 1; }
 .who { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .who > * { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; height: auto; min-width: 0; padding: 8px 6px; border: 1px solid #3d3d45; border-radius: 8px; font-size: 12px; text-align: center; }
 .who > .only { border-color: transparent; color: #a3a1a8; }

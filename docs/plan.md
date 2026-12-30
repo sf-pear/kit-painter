@@ -22,15 +22,15 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 - Today's materials are the defaults and look the same as now. Fabric, Leather and Metal are added for clothes.
 - People can add their own materials.
 - A layer is either **Greyscale** (drawn in grey and coloured through a colour list, as every layer is now) or **Keep colours** (the picture's own colours, never recoloured). Keep colours is for coloured tattoos and multicoloured pieces, and for anything that is always one colour: draw it that way. These pictures come in through import, which asks Greyscale or Keep colours for each; the brushes stay grey. Greyscale is the default, so kits from before don't change.
-- Points stay where they are on the grey scale by default, because moving them changes what existing drawings mean. Moving, adding, naming and deleting them is under More, with a note that says so.
+- A place is dragged along the ramp, on the strip or by its box below, which shows the colour it has now in every colour of the material. Its colour goes with it and the points on both sides spread; places never cross. Where a place is, is the same for every colour. Moving one changes what finished drawings look like. The other points, and adding, naming and deleting them, are under More.
 
 **Tuning**
 - The whole strip is the **Ramp**, over the greys it is painted in, numbered 1 (black) to 9 (white). The words are Value, Saturation, Temperature and Hue, in the colour picker too.
-- Five named places, the same on every material that has them: Occlusion shadow, Core shadow, Halftone, Base, Highlight. They are picked, not dragged. Shading on skin, the iris and the pupil have fewer; tattoo ink has only Base. Makeup has all five: the shade says how dark it is, and how much is painted says how strongly it covers.
+- Five named places, the same on every material that has them: Occlusion shadow, Core shadow, Halftone, Base, Highlight. They are picked and dragged. Shading on skin, the iris and the pupil have fewer; tattoo ink has only Base. Makeup has all five: the shade says how dark it is, and how much is painted says how strongly it covers.
 - One rule: what is picked is what changes. A place, for All colours or for one, with three sliders: Value, Saturation, Temperature. One colour is tuned on top of what is shared, and later shared changes still reach it. "Same as the others" clears it.
 - A change fades into the points between two places. Untouched, a material is exactly what it was. The white catchlight in the iris is never tuned.
 - The preview is the kit's own character in every colour of the material, and once in grey. It follows the drag, and one drag is one undo step.
-- Painting has the same ramp in place of a row of shades: tap or drag anywhere, and a tap near a named place lands on it.
+- Painting has a swatch for each named place, and a slim ramp under them for the shades between: tap or drag anywhere, and a tap near a named place lands on it.
 - A preset is a saved set of values for all materials. It adds to the per-material settings; it does not replace them.
 
 **Greys of a drawing**

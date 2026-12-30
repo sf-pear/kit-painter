@@ -128,6 +128,23 @@ test("moving a point takes its place along; taking it out leaves the place", () 
   assert.equal(tuning.moveStep(skin, skin.steps.findIndex((s) => s.at === 0.86), 0.84).base, 0.84);
 });
 
+test("a place is dragged with its colour, for every material: what is on both sides is spread, and places never cross", () => {
+  for (const m of ramp.DEFAULT_MATERIALS) for (const { place, at: was } of ramp.placesOf(m)) for (const to of [-1, was - 0.07, was + 0.05, 2]) {
+    const moved = tuning.movePlace(m, place, to), now = ramp.placesOf(moved), here = now.find((p) => p.place === place).at, name = `${m.id} ${place} to ${to}`;
+    assert.deepEqual(now.map((p) => p.place), ramp.placesOf(m).map((p) => p.place), name);
+    assert.ok(moved.steps.every((s, i) => s.at >= 0 && s.at <= 1 && (!i || s.at > moved.steps[i - 1].at)), name);
+    for (const p of now) if (p.place !== place) assert.equal(p.at, ramp.placesOf(m).find((x) => x.place === p.place).at, name);
+    // Ink's Base lies between two fixed points: only the mark moves.
+    if (m.steps.some((s) => Math.abs(s.at - was) < 1e-6)) assert.ok(at(of(moved), here).every((v, i) => Math.abs(v - at(of(m), was)[i]) <= 12), `${name}: ${at(of(m), was)} is ${at(of(moved), here)}`);
+  }
+});
+test("dragged away and back in one go, a place leaves the ramp as it was; its tuning goes along", () => {
+  const skin = material("skin"), away = tuning.movePlace(skin, "core", 0.4), back = tuning.movePlace(away, "core", 0.55);
+  assert.ok(of(back).every((v, i) => Math.abs(v - of(skin)[i]) <= 1));
+  const t = tuning.withChange(skin, undefined, "core", "value", 1);
+  assert.ok(at(of(tuning.movePlace(t, "core", 0.4)), 0.4).every((v, i) => Math.abs(v - at(of(t), 0.55)[i]) <= 4));
+});
+
 /** A kit tuned for all and for one, on a material of every kind of source. */
 const tuned = () => {
   let doc = starter();

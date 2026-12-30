@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MATERIALS, SLIDERS, SOURCES, isFixed, placesOf, rampCss, rampGradient, rampHex, rampOf, type Material, type Shift, type Source, type Step } from "./paint/ramp";
-import { addStep, changeOf, isTuned, moveStep, nameStep, removeStep, untuned, withChange, type Slider, type Who } from "./paint/tuning";
+import { DEFAULT_MATERIALS, PLACES, SLIDERS, SOURCES, isFixed, placesOf, rampCss, rampGradient, rampHex, rampOf, type Material, type Shift, type Source, type Step } from "./paint/ramp";
+import { addStep, changeOf, isTuned, movePlace, moveStep, nameStep, removeStep, untuned, withChange, type Slider, type Who } from "./paint/tuning";
 import { coloursFor, withColour, type Colour } from "./lists";
 import { materialOf, wearingOnly, wornOf, type Character, type Doc } from "./kit";
 import type { Ask } from "./Ask";
 import { ColourDot } from "./ColourDot";
 import { DiceIcon, RedoIcon, UndoIcon } from "./icons";
-import { MarkButtons, RampStrip, marksOf } from "./RampStrip";
+import { MarkButtons, RampStrip, marksOf, type MoveMark } from "./RampStrip";
 import { COPY, materialAbout, materialName, pointName } from "./copy";
 
 /** One of the window's characters, by the canvas it is on. `grey`: shown without its colours. */
@@ -65,6 +65,11 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
   const places = placesOf(m), marks = marksOf(m).filter((x) => places.some((p) => p.place === x.id));
   const place = places.find((p) => p.place === placed)?.place ?? "base";
   const by = changeOf(m, who, place);
+  /** Where a place is, is the same for every colour. */
+  const movePlaces: MoveMark = {
+    take: (its) => { drag.current++; setPlaced(its); },
+    to: (its, at) => { const p = PLACES.find((x) => x === its); if (p) edit((x) => movePlace(x, p, at), `place:${p}`); },
+  };
   const nameOf = (c: Colour) => c.name || COPY.unnamedColour;
   const one = colours.find((c) => c.id === who);
   const title = [COPY.places[place], ...(one ? [COPY.onlyColour(nameOf(one))] : colours.length ? [COPY.everyColour[m.source]] : [])].join(" · ");
@@ -163,8 +168,8 @@ export function Materials({ doc, change, undo, redo, id, choose, ask, small, rat
         </div>
         {!used && <p className="about">{COPY.materialUnused}</p>}
 
-        <RampStrip ramps={ramps} marks={marks} on={place}>
-          <MarkButtons marks={marks} on={place} pick={setPlaced} />
+        <RampStrip ramps={ramps} marks={marks} on={place} move={movePlaces}>
+          <MarkButtons ramps={ramps} marks={marks} on={place} move={movePlaces} />
         </RampStrip>
 
         <div className="who" role="group" aria-label={COPY.whoChanges}>

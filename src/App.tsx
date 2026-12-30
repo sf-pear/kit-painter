@@ -3,7 +3,7 @@ import { BrushPicker } from "./BrushPicker";
 import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { GREY, blendOf, hexRgb, isKept, placesOf } from "./paint/ramp";
+import { GREY, blendOf, hexRgb, isKept, placesOf, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
 import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
@@ -33,7 +33,7 @@ import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
 import { COPY } from "./copy";
-import { RampStrip, marksOf } from "./RampStrip";
+import { RampStrip, swatchesOf } from "./RampStrip";
 import { readStarterKit } from "./starter";
 import { exportForGodot } from "./export";
 import { LayerBlend } from "./LayerBlend";
@@ -245,7 +245,7 @@ export function App() {
   const ramp = greyView ? GREY : material.multiply ? onSkin : colourRamp;
   const greys = useMemo(() => (levelsOpen && target && painting.has(target) ? greysOf(painting.layer(target).snapshot()) : levelsOpen ? new Float64Array(256) : undefined), [levelsOpen, target, painting, edits, ready]);
   /** The places marked on what is being drawn. The one the brush is on, by name. */
-  const marks = marksOf(material);
+  const marks = swatchesOf(material);
   const strength = tool[strengthOf(tool.use)];
   const shadeless = tool.use === "erase" || strengthOf(tool.use) !== "strength";
   const shadeOn = shadeless ? undefined : marks.find((x) => Math.abs(tool.shade - Math.round(x.at * 255)) < 2);
@@ -1467,7 +1467,10 @@ export function App() {
           </div> : <div className="group">
             {colourOfLayer}
             <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.materialsOpen} aria-label={COPY.materialsOpen} onClick={() => openMaterials(layer.material)}><SlidersIcon /></button></div>
-            <RampStrip ramps={[ramp]} marks={marks} on={shadeOn?.id} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
+            <div className="shades" role="group" aria-label={COPY.shades}>
+              {marks.map((x) => <button key={x.id} className="shadebox" style={{ background: rampCss(ramp, x.at * 255) }} aria-pressed={x.id === shadeOn?.id} aria-label={x.name} title={x.name} onClick={() => setTool((t) => ({ ...t, shade: Math.round(x.at * 255), use: toPaint(t.use) }))} />)}
+            </div>
+            <RampStrip bare ramps={[ramp]} marks={marks} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
           </div>}
           <div className="group">
             <div className="heading">

@@ -52,6 +52,8 @@ export const COPY = {
   lassoCopyTo: "Copy to…",
   shade: "Shade",
   pointNames: { line: "Line", shine: "Shine", catchlight: "Catchlight" },
+  shades: "Shades",
+  dragPlace: (place: string) => `${place}: drag to move`,
   places: { occlusion: "Occlusion shadow", core: "Core shadow", halftone: "Halftone", base: "Base", highlight: "Highlight" },
   askDelete: (name: string) => `Delete ${name}?`,
   askClear: (name: string) => `Clear what is drawn on ${name}?`,

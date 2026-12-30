@@ -1049,6 +1049,7 @@ export function App() {
     kept: castOf(doc).people.map((p) => !!p.kept),
   }, {
     only, hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)),
+    switchLayer: (p, l) => setDoc((d) => ({ ...d, parts: d.parts.map((x) => (x.id === p.id ? { ...x, layers: x.layers.map((y) => (y.id === l.id ? { ...y, optional: y.optional ? undefined : true } : y)) } : x)) })),
     newOption: (p) => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); },
     renameSlot: (p) => void renameSlot(p),
     toFolder: (p, to) => setDoc((d) => inFolder(d, p.id, to)),
@@ -1742,7 +1743,7 @@ export function App() {
 
       {panelOpen && sideTab === "kit" ? (
           <KitPanel
-            tabs={sideTabs} doc={doc} part={part} isDrawn={isDrawn} colours={colourActions}
+            tabs={sideTabs} doc={doc} part={part} isDrawn={isDrawn} colours={colourActions} small={small}
             act={{
               draw: (p, o) => {
                 if (p.id !== part.id) choosePart(p);

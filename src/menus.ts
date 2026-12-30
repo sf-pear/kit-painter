@@ -32,6 +32,8 @@ export type MenuActs = {
   only: (what: Part | string) => void;
   hide: (ids: string[]) => void;
   hideLayer: (id: string) => void;
+  /** A layer the player can turn off in the game, or no longer. */
+  switchLayer: (p: Part, l: Layer) => void;
   newOption: (p: Part) => void;
   renameSlot: (p: Part) => void;
   /** Nothing: to no folder. */
@@ -121,6 +123,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
         { name: COPY.levels, disabled: none || (!!l.keep && !l.mask), pick: () => act.levels(p, l) },
         { name: COPY.clearShort, disabled: none, pick: () => act.clear(p, l) },
         "-",
+        ...(l.mask ? [] : [{ name: COPY.switchLayer, on: !!l.optional, pick: () => act.switchLayer(p, l) }]),
         { name: COPY.layerSettings, pick: () => act.settings(p, l) },
       ];
     }

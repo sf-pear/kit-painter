@@ -1489,7 +1489,7 @@ export function App() {
 
   // ----- characters kept in Build -----
   const keepCharacter = async () => {
-    const name = character.name?.trim() || (await ask.name(COPY.nameCharacter, COPY.character(doc.saved.length + 1)));
+    const name = (await ask.name(COPY.nameCharacter, COPY.character(doc.saved.length + 1)))?.trim();
     if (name) setDoc((d) => ({ ...d, saved: [...d.saved, { ...d.character, id: crypto.randomUUID(), name }] }));
   };
 
@@ -1922,6 +1922,7 @@ export function App() {
               <span>{COPY.characters}</span>
               <button className="small" onClick={() => void keepCharacter()}>{COPY.keepCharacter}</button>
             </div>
+            <p className="about">{COPY.presetsAbout}</p>
             {doc.saved.map((s) => (
               <div className="kept" key={s.id}>
                 <button className="small" onClick={() => setDoc({ ...doc, character: (({ id: _id, ...c }) => c)(s) })}>{s.name}</button>

@@ -160,18 +160,18 @@ input[aria-invalid="true"] { border-color: #c45555; }
 .dot.own { border-style: dashed; }
 .veil.clear { background: none; display: block; padding: 0; }
 .colourpanel { position: fixed; width: 300px; max-width: calc(100vw - 16px); box-shadow: 0 8px 30px #000a; }
-.colourfield { position: relative; height: 200px; border-radius: 8px; cursor: crosshair; touch-action: none; }
-.huebar { position: relative; height: 28px; margin: 8px 0; border-radius: 14px; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); cursor: ew-resize; touch-action: none; }
-/* The bar is 28 high to look at and 44 to press. */
-.huebar::before { content: ""; position: absolute; inset: -8px 0; }
-.colourfield > i, .huebar > i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0009, 0 1px 4px #0008; pointer-events: none; }
-.huebar > i { top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
-.colourfield:focus-visible, .huebar:focus-visible { outline: 2px solid #8fa3d9; outline-offset: 2px; }
-.colourwas { display: flex; align-items: stretch; height: 44px; }
-.colourwas > button, .colourwas > span { flex: none; width: 44px; padding: 0; border: 1px solid #4a4a54; }
-.colourwas > button { border-right: 0; border-radius: 8px 0 0 8px; }
-.colourwas > span { border-radius: 0 8px 8px 0; }
-.colourwas > input { flex: 1; min-width: 0; margin-left: 8px; font-family: ui-monospace, monospace; }
+.colourfield { position: relative; height: 180px; margin-bottom: 4px; border-radius: 8px; cursor: crosshair; touch-action: none; }
+.colourslide { position: relative; height: 24px; margin: 2px 0; border-radius: 12px; box-shadow: inset 0 0 0 1px #0006; cursor: ew-resize; touch-action: none; }
+/* A slider is 24 high to look at and 44 to press. */
+.colourslide::before { content: ""; position: absolute; inset: -10px 0; }
+.colourfield > i, .colourslide > i { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #0009, 0 1px 4px #0008; pointer-events: none; }
+.colourslide > i { top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.colourfield:focus-visible, .colourslide:focus-visible { outline: 2px solid #8fa3d9; outline-offset: 2px; }
+.colourwas { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+/* Before and now, as one box in two halves. */
+.colourwas .pair2 { flex: none; display: flex; width: 88px; height: 36px; overflow: hidden; border: 1px solid #4a4a54; border-radius: 8px; }
+.colourwas .pair2 > * { flex: 1; min-width: 0; min-height: 0; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; }
+.colourwas > input { flex: 1; min-width: 0; height: 36px; margin: 0; font-family: ui-monospace, monospace; }
 .colourbar { display: block; width: 100%; height: 44px; padding: 0; border: 1px solid #4a4a54; border-radius: 8px; }
 .stage { position: relative; }
 .hint { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); padding: 8px 12px; border-radius: 8px; background: #000c; color: #fff; font-size: 13px; pointer-events: none; white-space: nowrap; }

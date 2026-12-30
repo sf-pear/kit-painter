@@ -18,8 +18,8 @@ function toHex(h: number, s: number, v: number): string {
 const within = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
- * A colour's picker: one field to tap or drag in (richer to the right, lighter to the top), the hue as a bar under
- * it, and the colour's code. For a finger and a Pencil as much as a mouse. The app's own panel, placed by what opened
+ * A colour's picker: the classic kind. One field to tap or drag in (richer to the right, lighter to the top), then
+ * hue, saturation and brightness as three sliders that move with it, and the colour's code. For a finger and a Pencil as much as a mouse. The app's own panel, placed by what opened
  * it (`by`) so it is always whole inside the window.
  */
 export function ColourPanel({ value, onChange, label, by, close, before, after }: {
@@ -60,13 +60,22 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
       to(within((e.clientX - r.left) / r.width), within((e.clientY - r.top) / r.height));
     },
   });
-  /** Arrow keys, for the field and the bar. */
-  const keys = (e: KeyboardEvent<HTMLDivElement>, hue: boolean) => {
+  /** Arrow keys: across and up, as steps. */
+  const keys = (e: KeyboardEvent<HTMLDivElement>, to: (dx: number, dy: number) => [number, number, number]) => {
     const dx = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0, dy = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
     if (!dx && !dy) return;
     e.preventDefault();
-    set(hue ? [Math.min(360, Math.max(0, h + (dx || dy) * 3)), s, v] : [h, within(s + dx * 0.02), within(v + dy * 0.02)]);
+    set(to(dx, dy));
   };
+  /** One of the three sliders: a bar in the colours it goes through, dragged or tapped. */
+  const slide = (name: string, at: number, background: string, to: (x: number) => [number, number, number]) => (
+    <div
+      className="colourslide" role="slider" tabIndex={0} aria-label={name} title={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(at * 100)} style={{ background }}
+      {...dragged((x) => set(to(x)))} onKeyDown={(e) => keys(e, (dx, dy) => to(within(at + (dx || dy) * 0.02)))}
+    >
+      <i style={{ left: `${at * 100}%`, background: toHex(h, s, v) }} />
+    </div>
+  );
   return (
     <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={panel} className="window colourpanel" role="dialog" aria-label={label} style={at}>
@@ -75,19 +84,18 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
         <div
           className="colourfield" role="slider" tabIndex={0} aria-label={COPY.colourField} aria-valuetext={text}
           style={{ background: `linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, ${toHex(h, 1, 1)})` }}
-          {...dragged((x, y) => set([h, x, 1 - y]))} onKeyDown={(e) => keys(e, false)}
+          {...dragged((x, y) => set([h, x, 1 - y]))} onKeyDown={(e) => keys(e, (dx, dy) => [h, within(s + dx * 0.02), within(v + dy * 0.02)])}
         >
           <i style={{ left: `${s * 100}%`, top: `${(1 - v) * 100}%`, background: toHex(h, s, v) }} />
         </div>
-        <div
-          className="huebar" role="slider" tabIndex={0} aria-label={COPY.hue} aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(h)}
-          {...dragged((x) => set([x * 360, s, v]))} onKeyDown={(e) => keys(e, true)}
-        >
-          <i style={{ left: `${(h / 360) * 100}%`, background: toHex(h, 1, 1) }} />
-        </div>
+        {slide(COPY.hue, h / 360, "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)", (x) => [x * 360, s, v])}
+        {slide(COPY.saturation, s, `linear-gradient(to right, ${toHex(h, 0, v)}, ${toHex(h, 1, v)})`, (x) => [h, x, v])}
+        {slide(COPY.brightness, v, `linear-gradient(to right, #000, ${toHex(h, s, 1)})`, (x) => [h, s, x])}
         <div className="colourwas">
-          <button type="button" style={{ background: was }} title={COPY.colourBefore} aria-label={COPY.colourBefore} onClick={() => { setHsv(toHsv(was)); setText(was); onChange(was); }} />
-          <span style={{ background: toHex(h, s, v) }} />
+          <span className="pair2">
+            <button type="button" style={{ background: was }} title={COPY.colourBefore} aria-label={COPY.colourBefore} onClick={() => { setHsv(toHsv(was)); setText(was); onChange(was); }} />
+            <i style={{ background: toHex(h, s, v) }} />
+          </span>
           <input
             type="text" aria-label={COPY.code} value={text} spellCheck={false}
             onChange={(e) => {

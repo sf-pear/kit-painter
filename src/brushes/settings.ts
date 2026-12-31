@@ -49,7 +49,20 @@ const dabOf = (s: Settings, pressure: number) => ({
 /** The size to give the engine for strokes `width` wide at this pressure (rim to rim; a soft edge fades inside it). */
 export function engineSize(text: string, width: number, pressure: number): number {
   const { radius, scatter } = dabOf(settingsOf(text), pressure);
-  return width / (radius + scatter);
+  // A brush from a file can answer to pressure in any way: never to nothing, or beyond the canvas.
+  return width / between(radius + scatter, 0.02, 100);
+}
+/** How wide a brush was made to paint, in picture pixels, within what Size goes to. `wide`: its measured width for each pixel of the engine's size. */
+export const madeWidth = (text: string, wide: number): number => Math.round(between(2 * Math.exp(settingsOf(text)["radius_logarithmic"]?.base_value ?? 2) * wide, 3, 300));
+/** How much wider a brush paints at this pressure than another does at that one. */
+export function widerBy(text: string, pressure: number, than: string, at: number): number {
+  const by = strokeWidth(text, 24, pressure) / strokeWidth(than, 24, at);
+  return Number.isFinite(by) ? between(by, 0.05, 4) : 1;
+}
+/** What a brush needs there to show anything: paint to rub out or paint over, or paint to drag along. Most need nothing. */
+export function needsPaint(text: string): "under" | "beside" | undefined {
+  const s = settingsOf(text), much = (name: string) => value(s, name, 0.7) > 0.7;
+  return much("eraser") || much("lock_alpha") ? "under" : much("smudge") ? "beside" : undefined;
 }
 
 /** How wide one stroke is where paint can be seen, for a size given to the engine. */

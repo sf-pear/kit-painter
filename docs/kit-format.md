@@ -48,7 +48,7 @@ A character: `picks` (by slot: an option's id, `null` for left off, a list where
 
 ## In the browser
 
-A kit is kept under `doc:<id>`, its drawings under `picture:<id>:<option id>:<layer id>`.
+A kit is kept under `doc:<id>`, its drawings under `picture:<id>:<option id>:<layer id>`. Brushes opened from files are under `brushes`, for every kit: `{ id, name, brushes }` for each set, each brush `{ id, name, text, size, mouse, wide }`, with `text` a `.myb` and `wide` how wide it was measured to paint. They are never in a kit or its file.
 
 ## The game file (`kit.json` in the Godot export)
 

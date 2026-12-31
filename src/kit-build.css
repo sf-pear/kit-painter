@@ -23,7 +23,11 @@
 .rowface > canvas { background: #6d6d72; }
 .rowface .names { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .rowface .names b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.rowface .names > span { display: flex; gap: 8px; color: var(--text-soft); white-space: nowrap; }
+.rowface .names > span { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; color: var(--text-soft); white-space: nowrap; }
+.rowface .kitdots { flex-basis: 100%; margin: 3px 0 0; padding: 0 0 0 3px; }
+.rowface .kitdots:empty { display: none; }
+.rowface .kitdots i { width: 12px; height: 12px; }
+.featurerow > .more { flex: none; }
 .notyet { display: block; min-height: 60px; border: 1px dashed var(--outline); border-radius: var(--radius-picture); }
 .facecard canvas, .bigface, .way canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: var(--radius-control); background: var(--canvas); }
 .kitside { gap: 14px; }

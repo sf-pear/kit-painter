@@ -70,8 +70,7 @@ export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
       <div className={`featurerow${p === part ? " on" : ""}${features.dragging === p.id ? " dragging" : ""}`} key={p.id} data-move={p.id} data-thing>
         <button className="rowface" aria-pressed={p === part} onClick={() => act.pick(p)}>
           {undrawn < p.options.length ? <canvas width={96} height={96} ref={small(`slot:${p.id}`)} /> : <span className="notyet" />}
-          <span className="names"><b>{p.name}</b><span><small>{COPY.optionCount(p.options.length)}</small>{undrawn > 0 && <span className="todraw">{COPY.toDraw(undrawn)}</span>}</span></span>
-          <Dots doc={doc} id={paletteOf(p)} />
+          <span className="names"><b>{p.name}</b><span><small>{COPY.optionCount(p.options.length)}</small>{undrawn > 0 && <span className="todraw">{COPY.toDraw(undrawn)}</span>}<Dots doc={doc} id={paletteOf(p)} /></span></span>
         </button>
         <MoreButton name={p.name} on={{ kind: "slot", id: p.id, kit: true }} open={act.menu} />
         <button className="grip" title={COPY.tips.move} aria-label={COPY.dragFeature(p.name)} {...features.handle(p.id)}><GripIcon /></button>

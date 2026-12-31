@@ -147,7 +147,7 @@ export const COPY = {
   zoomOut: "Zoom out",
   madeBy: "Made by",
   at: "at",
-  move: "Move (Space)",
+  move: "Move",
   fit: (percent: number) => `Fit the whole picture (now ${percent}%)`,
   nothingToDraw: "Pick an option to draw",
   hue: "Hue",

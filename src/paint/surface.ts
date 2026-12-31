@@ -1,5 +1,5 @@
 import { isPlain, levelsTable, type Levels } from "./levels";
-import type { MyPaint } from "./mypaint";
+import type { Painter } from "./mypaint";
 import { Push } from "./push";
 import { Retouch, joined, type Box } from "./retouch";
 import { Smudge } from "./smudge";
@@ -23,8 +23,8 @@ export type Brush = {
   shade: number;
   /** Paint in this colour (red, green, blue, 0–255) in place of the grey: for a layer that keeps its colours. */
   colour?: readonly [number, number, number] | undefined;
-  /** Paint with a MyPaint brush (a `.myb` file's text) in place of the round one. */
-  myPaint?: { engine: MyPaint; text: string } | undefined;
+  /** Paint with one of the brushes in place of the round one: its engine, and what that is given (a `.myb` file's text). */
+  painter?: { engine: Painter; text: string } | undefined;
 };
 /** What a pen says besides where it is and how hard it presses: when (milliseconds), and its tilt (−1 to 1). */
 export type PenMore = { time: number; tiltX: number; tiltY: number };
@@ -76,7 +76,7 @@ export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((
 export class Surface {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** A MyPaint stroke in a colour: the layer before it, and what is shown. */ tinted?: { under: ImageData; out: ImageData; colour: readonly [number, number, number] } | undefined; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined; smudge?: { on: Smudge; image: ImageData } | undefined } | undefined;
+  private stroke: { brush: Brush; tip: HTMLCanvasElement; x: number; y: number; p: number; left: number; /** A brush's stroke in a colour: the layer before it, and what is shown. */ tinted?: { under: ImageData; out: ImageData; colour: readonly [number, number, number] } | undefined; /** Dodge and burn: the layer being worked out again, and what changed on each side since it was last shown. */ retouch?: { on: Retouch; image: ImageData; here?: Box | undefined; there?: Box | undefined } | undefined; smudge?: { on: Smudge; image: ImageData } | undefined } | undefined;
 
   /** Liquify: the drawing as it was before the first push, kept from push to push so none of them blurs the last. */
   private pushed: { on: Push; image: ImageData } | undefined;
@@ -105,7 +105,7 @@ export class Surface {
   work(ms: number): boolean {
     const s = this.stroke;
     if (!s) return false;
-    if (s.brush.myPaint) { this.showMyPaint(s.brush.myPaint.engine); return false; }
+    if (s.brush.painter) { this.showPainter(s.brush.painter.engine); return false; }
     if (s.brush.kind !== "push" || !this.pushed) { this.showRetouch(); return false; }
     if (!this.ahead.length) return false;
     const { on, image } = this.pushed, { size, soft, strength, mirror } = s.brush, until = performance.now() + ms;
@@ -164,8 +164,8 @@ export class Surface {
     if (s.brush.mirror !== undefined && Math.abs(x - s.brush.mirror) >= 0.5) this.ctx.drawImage(s.tip, 2 * s.brush.mirror - x - d / 2, y - d / 2, d, d);
   }
 
-  /** Puts what the MyPaint brush changed on the layer. */
-  private showMyPaint(engine: MyPaint) {
+  /** Puts what the brush changed on the layer. */
+  private showPainter(engine: Painter) {
     const box = engine.changed();
     if (!box) return;
     const tinted = this.stroke?.tinted;
@@ -190,8 +190,8 @@ export class Surface {
       return;
     }
     this.settle();
-    if (brush.myPaint) {
-      const { engine, text } = brush.myPaint;
+    if (brush.painter) {
+      const { engine, text } = brush.painter;
       const under = this.snapshot(), colour = brush.kind === "paint" ? brush.colour : undefined;
       engine.begin(colour ? new Uint8ClampedArray(under.data.length) : under.data, this.w, this.h, text, colour ? { ...brush, shade: 255 } : brush, { x, y, pressure: p, time: 0, ...more });
       this.stroke = { brush, tip: this.canvas, x, y, p, left: 0, ...(colour ? { tinted: { under, out: new ImageData(new Uint8ClampedArray(under.data), this.w, this.h), colour } } : {}) };
@@ -224,8 +224,8 @@ export class Surface {
   move(x: number, y: number, p: number, more?: PenMore) {
     const s = this.stroke;
     if (!s) return;
-    if (s.brush.myPaint) {
-      s.brush.myPaint.engine.move({ x, y, pressure: p, time: 0, ...more });
+    if (s.brush.painter) {
+      s.brush.painter.engine.move({ x, y, pressure: p, time: 0, ...more });
       return;
     }
     if (s.brush.kind === "push") { this.ahead.push({ x, y, p }); return; }
@@ -245,7 +245,7 @@ export class Surface {
   }
 
   end() {
-    this.stroke?.brush.myPaint?.engine.end();
+    this.stroke?.brush.painter?.engine.end();
     this.work(Infinity);
     this.stroke = undefined;
     this.ctx.globalAlpha = 1;

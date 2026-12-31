@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { brushFor, previewPaint, softOfTip, tipOf, type TipId } from "./brushes";
+import { isStamp, painterFor, previewPaint, softOfTip, tipOf, type Painters, type TipId } from "./brushes";
+import { loadPics } from "./brushes/own";
 import { needsPaint } from "./brushes/settings";
-import type { MyPaint } from "./paint/mypaint";
 import { Surface } from "./paint/surface";
 
 /** The picture's own size: twice what it is shown at, for sharp screens. */
@@ -12,13 +12,17 @@ const shownSize = (size: number) => (size <= 16 ? Math.max(2, size) : 16 + 14 * 
 /** A stroke of the brush as it is set now, painted by the brush itself. `tip`: absent for the round tools (eraser, smudge). */
 export function BrushStroke({ tip, size, soft, strength, colour: [r, g, b], small }: { tip: TipId | undefined; size: number; soft: number; strength: number; colour: readonly [number, number, number]; /** In the list of brushes: painted wider, as it is shown smaller. */ small?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [engine, setEngine] = useState<MyPaint>();
+  const [engine, setEngine] = useState<Painters>();
   // The app says it when the brushes can't be fetched.
   useEffect(() => { let live = true; previewPaint().then((e) => { if (live) setEngine(e); }, () => undefined); return () => { live = false; }; }, []);
+  /** The brush whose pictures are here. */
+  const [ready, setReady] = useState<TipId>();
+  useEffect(() => { let live = true; if (tip && isStamp(tip)) void loadPics(tip).then((its) => { if (live && its) setReady(tip); }); return () => { live = false; }; }, [tip]);
   useEffect(() => {
     const to = canvas.current?.getContext("2d");
     if (!to || (tip && !engine)) return;
-    const wide = shownSize(size) * SHARP * (small ? 1.7 : 1), made = tip && brushFor(tip, wide, soft), press = tip ? tipOf(tip).mouse : 1;
+    const wide = shownSize(size) * SHARP * (small ? 1.7 : 1), made = tip && engine && painterFor(tip, wide, soft, engine), press = tip ? tipOf(tip).mouse : 1;
+    if (tip && !made) return;
     // The dry and airy brushes fade when pressed lightly: they keep to about what a mouse gives.
     const light = press < 1 ? 0.8 : 0.25;
     const surface = new Surface(W, H);
@@ -28,14 +32,14 @@ export function BrushStroke({ tip, size, soft, strength, colour: [r, g, b], smal
       return [edge + t * (W - 2 * edge), H / 2 - Math.sin(t * Math.PI * 2) * 20, press * (light + (1 - light) * Math.sin(t * Math.PI)), { time: i * 8, tiltX: 0, tiltY: 0 }] as const;
     };
     // A brush that only rubs out, or drags paint along, is shown on some.
-    const on = made && needsPaint(made.text);
+    const on = made && tip && !isStamp(tip) && needsPaint(made.painter.text);
     if (on) { const c = surface.canvas.getContext("2d")!; c.fillStyle = "#8c8c8c"; if (on === "under") c.fillRect(20, 24, W - 40, H - 48); else c.fillRect(0, 0, W * 0.4, H); }
-    surface.begin({ kind: "paint", size: made?.size ?? wide, soft, strength, shade: 255, ...(on ? {} : { colour: [r, g, b] as const }), ...(made && engine ? { myPaint: { engine, text: made.text } } : {}) }, ...spot(0));
+    surface.begin({ kind: "paint", size: made?.size ?? wide, soft, strength, shade: 255, ...(on ? {} : { colour: [r, g, b] as const }), ...(made ? { painter: made.painter } : {}) }, ...spot(0));
     for (let i = 1; i <= STEPS; i++) surface.move(...spot(i));
     surface.end();
     to.clearRect(0, 0, W, H);
     to.drawImage(surface.canvas, 0, 0);
-  }, [engine, tip, size, soft, strength, r, g, b, small]);
+  }, [engine, ready, tip, size, soft, strength, r, g, b, small]);
   return <canvas ref={canvas} className={small ? "brushline" : "brushpreview"} width={W} height={H} aria-hidden="true" />;
 }
 

@@ -1,13 +1,12 @@
 import { OrderPreview } from "./OrderPreview";
 import { featureAxis, paletteFor, linkColour, unlinkColour } from "./lists";
 import { CloseButton } from "./CloseButton";
-import { TIPS, brushFor, myPaint, softOfTip, tipOf, widthOf, type TipId } from "./brushes";
-import { changeSets, ownBrush, useOwnSets } from "./brushes/own";
+import { TIPS, canvasPaint, isStamp, painterFor, softOfTip, tipOf, widthOf, type Painters, type TipId } from "./brushes";
+import { changeSets, holdPics, ownBrush, useOwnSets } from "./brushes/own";
 import { withBrushNamed, withSetNamed, withoutBrush, withoutSet } from "./brushes/sets";
 import { BrushPicker, brushName } from "./BrushPicker";
 import { BrushStroke } from "./BrushStroke";
 import { maskFrom, trimmed } from "./paint/auto-mask";
-import type { MyPaint } from "./paint/mypaint";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
@@ -981,10 +980,11 @@ export function App() {
   const selects = tool.use === "select" || tool.use === "transform", picking = tool.use === "pick";
   const choose = useCallback((use: Use) => setTool((t) => ({ ...t, use })), []);
   /** The brushes' engine, there a moment after the app opens, and the size each brush was last used at. */
-  const engine = useRef<MyPaint | null>(null);
-  useEffect(() => { myPaint().then((e) => { engine.current = e; }, () => void ask.tell(COPY.brushFailed)); }, []);
+  const engine = useRef<Painters | null>(null);
+  useEffect(() => { canvasPaint().then((e) => { engine.current = e; }, () => void ask.tell(COPY.brushFailed)); }, []);
   const tipSizes = useRef<Partial<Record<TipId, number>>>({});
   const chooseTip = (tip: TipId) => {
+    holdPics(tip);
     tipSizes.current[tool.tip] = tool.size;
     setTool({ ...tool, tip, size: tipSizes.current[tip] ?? tipOf(tip).size, soft: softOfTip(tip) });
   };
@@ -1247,13 +1247,12 @@ export function App() {
     // Alt held: dodge burns and burn dodges.
     const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
     if (!hasBrush(use) || (keeps && use !== "erase" && use !== "smudge" && use !== "paint")) return;
-    const made = use === "paint" ? brushFor(tip, size, soft) : undefined;
+    const made = use === "paint" && engine.current ? painterFor(tip, size, soft, engine.current) : undefined;
+    // The brush isn't here yet: its pictures are fetched when it is picked, and again here in case that was long ago.
+    if (use === "paint" && !made) { holdPics(tip); return; }
     const brush: Brush = { kind: use, size: made?.size ?? size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined, ...(keeps && use === "paint" ? { colour: hexRgb(now.current.ink) } : {}) };
-    if (made) {
-      if (!engine.current) return;
-      brush.myPaint = { engine: engine.current, text: made.text };
-    }
-    const [x, y] = fitted(at(e)), p = pressure(e, brush.myPaint && tipOf(tip).mouse), more = penMore(e);
+    if (made) brush.painter = made.painter;
+    const [x, y] = fitted(at(e)), p = pressure(e, brush.painter && tipOf(tip).mouse), more = penMore(e);
     const toolName = use === "paint" ? brushName(tip) : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
     const stepLabel = `${toolName} · ${part.name}`;
     const begin = () => { painting.remember(target, false, stepLabel); noteShape(); fence(); painting.layer(target).begin(brush, x, y, p, more); };
@@ -1273,7 +1272,7 @@ export function App() {
     };
     // A tap with liquify changes nothing, so it is no undo step: it begins with the first drag.
     const finger = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : undefined;
-    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && tipOf(tip).mouse, begin: use === "push" || finger ? begin : undefined, finger };
+    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.painter && tipOf(tip).mouse, begin: use === "push" || finger ? begin : undefined, finger };
     working.current = { id: target, lifted: false };
     if (drawing.current.begin) return;
     begin();
@@ -1925,7 +1924,7 @@ export function App() {
             {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} menu={openCtx} ask={ask} />}
             <BrushStroke tip={tool.use === "paint" ? tool.tip : undefined} size={tool.size} soft={tool.soft} strength={strength} colour={strokeColour} />
             {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`, `${COPY.size} (${keyHint("smaller")} ${keyHint("larger")})`)}
-            {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
+            {!(tool.use === "paint" && isStamp(tool.tip)) && slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div> },
     preview: { body: <div className="group nowdrawing" data-thing>

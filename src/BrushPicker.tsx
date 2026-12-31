@@ -43,9 +43,9 @@ export function BrushPicker({ value, onChange, menu, ask }: { value: TipId; onCh
     setBusy(true);
     try {
       const read = await Promise.all(picked.map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer().then((b) => new Uint8Array(b), () => new Uint8Array()) })));
-      const paints = await brushTester().catch(() => undefined);
-      if (!paints) { await ask.tell(COPY.brushFailed); return; }
-      const { sets: found, failed } = readFiles(read, paints);
+      const tries = await brushTester().catch(() => undefined);
+      if (!tries) { await ask.tell(COPY.brushFailed); return; }
+      const { sets: found, failed } = readFiles(read, tries);
       if (found.length) {
         try { await addSets(found, COPY.looseBrushes); } catch { await ask.tell(COPY.brushesNotKept); return; }
         setFresh(found[0]!.name ?? COPY.looseBrushes);

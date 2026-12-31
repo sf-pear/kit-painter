@@ -45,6 +45,17 @@ export async function removeAll(start: string): Promise<void> {
   });
 }
 
+/** Several at once: all of them, or none when there is no room. */
+export async function writeAll(all: readonly (readonly [string, unknown])[]): Promise<void> {
+  const db = await open();
+  await new Promise<void>((done, fail) => {
+    const tx = db.transaction(STORE, "readwrite");
+    for (const [key, value] of all) tx.objectStore(STORE).put(value, key);
+    tx.oncomplete = () => done();
+    tx.onerror = tx.onabort = () => fail(tx.error);
+  });
+}
+
 export async function write(key: string, value: unknown): Promise<void> {
   const db = await open();
   await new Promise<void>((done, fail) => {

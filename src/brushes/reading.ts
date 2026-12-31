@@ -1,11 +1,18 @@
 /**
- * Reading MyPaint brushes someone else made: a `.myb` file, or a set of them as a zip. No screens in here.
- * What comes out is a `.myb` text the engine can paint with as it is, whatever was in the file.
+ * Reading brushes someone else made: MyPaint's (`.myb`), sets of them as a zip, and pictures to stamp with (`.png`).
+ * What comes out can be painted with as it is, whatever was in the file. No screens in here.
  */
 import { strFromU8, unzipSync } from "fflate";
+import type { Pics, StampBrush } from "../paint/stamps";
+import { isPng, readPng } from "./png";
+import { PLAIN_STAMP, fitted, solidOf, trimmed } from "./tips";
 
-/** `wide`: how wide its stroke is, measured, for each pixel of the size given to the engine; 0 when it couldn't be. */
-export type ReadBrush = { name: string; text: string; wide: number };
+/**
+ * `text`: a `.myb`, or for a brush that stamps pictures its settings (`StampBrush`), with the pictures in `pics` and
+ * how big a stamp is in `size`. `wide`: how wide its stroke is, measured, for each pixel of the size given to the
+ * engine; 0 when it couldn't be.
+ */
+export type ReadBrush = { name: string; text: string; wide: number; pics?: Pics; size?: number };
 export type ReadSet = { /** Absent: a brush opened on its own. */ name?: string | undefined; brushes: ReadBrush[] };
 export type Opened = { sets: ReadSet[]; /** The files that couldn't be read, by name. */ failed: string[] };
 
@@ -112,7 +119,7 @@ export function readBrush(file: string): string {
 const isBrush = (path: string) => /\.myb$/i.test(path);
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** A file's name as a brush's: `classic/dry_brush#1.myb` is "dry brush". */
-export const nameOf = (path: string) => fileOf(path).replace(/\.(myb|zip|bundle)$/i, "").replace(/#\d+$/, "").replace(/_+/g, " ").trim() || fileOf(path);
+export const nameOf = (path: string) => fileOf(path).replace(/\.(myb|zip|bundle|png)$/i, "").replace(/#\d+$/, "").replace(/_+/g, " ").trim() || fileOf(path);
 
 /** MyPaint's list of what is in a set: "Group: name", then its brushes' paths without the ending. */
 function groupsOf(order: string, folder: string): Map<string, string> {
@@ -159,16 +166,30 @@ function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, r
   return [...sets].map(([name, brushes]) => ({ name, brushes }));
 }
 
+/** How brushes are tried before they are let in, each on its engine: gives how wide it paints, or `undefined` when it can't. */
+export type Tries = { myb: (text: string) => number | undefined; stamp: (brush: StampBrush, pics: Pics) => number | undefined };
+
+/** A picture opened as it is, to stamp with. */
+function pictureBrush(name: string, bytes: Uint8Array, tries: Tries): ReadBrush {
+  const tip = trimmed(solidOf(readPng(bytes)));
+  if (!tip) throw new Error("empty");
+  return stampBrush(name, PLAIN_STAMP, { tips: [fitted(tip)] }, Math.max(tip.w, tip.h), tries);
+}
+function stampBrush(name: string, brush: StampBrush, pics: Pics, size: number, tries: Tries): ReadBrush {
+  const wide = tries.stamp(brush, pics);
+  if (wide === undefined) throw new Error("paints nothing");
+  return { name, text: JSON.stringify(brush), wide, pics, size };
+}
+
 /**
  * Everything that can be read in the files picked; one that can't doesn't stop the others.
- * `paints`: tries it on the engine before it is let in (`testing` in `src/paint/mypaint.ts`).
  */
-export function readFiles(files: readonly { name: string; bytes: Uint8Array }[], paints: (text: string) => number | undefined): Opened {
+export function readFiles(files: readonly { name: string; bytes: Uint8Array }[], tries: Tries): Opened {
   const sets: ReadSet[] = [], failed: string[] = [], alone: ReadBrush[] = [];
   const read = (path: string, file: string): ReadBrush | undefined => {
     try {
       const text = readBrush(file);
-      const wide = paints(text);
+      const wide = tries.myb(text);
       if (wide !== undefined) return { name: nameOf(path), text, wide };
     } catch { /* Said below. */ }
     failed.push(fileOf(path));
@@ -183,6 +204,8 @@ export function readFiles(files: readonly { name: string; bytes: Uint8Array }[],
         if (its.length) sets.push(...its);
         else if (failed.length === before) failed.push(name);
       } catch { failed.push(name); }
+    } else if (isPng(bytes)) {
+      try { alone.push(pictureBrush(nameOf(name), bytes, tries)); } catch { failed.push(name); }
     } else if (bytes.length > MOST_BYTES) failed.push(name);
     else { const brush = read(name, strFromU8(bytes)); if (brush) alone.push(brush); }
   }

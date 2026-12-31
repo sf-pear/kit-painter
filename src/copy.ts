@@ -63,7 +63,7 @@ export const COPY = {
   openBrushes: "Open brush files",
   /** The set for brushes opened on their own. */
   looseBrushes: "My brushes",
-  brushesUnread: (files: string[]) => `Couldn't read ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}. Only MyPaint brushes (.myb), or a .zip of them, open here.`,
+  brushesUnread: (files: string[]) => `Couldn't read ${files.slice(0, 5).join(", ")}${files.length > 5 ? ` and ${files.length - 5} more` : ""}. Only MyPaint brushes (.myb), a .zip of them, or a .png to stamp with open here.`,
   brushesNotKept: "The brushes couldn't be saved in this browser.",
   askDeleteBrushes: (name: string, n: number) => `Delete ${name} and its ${n === 1 ? "brush" : `${n} brushes`}?`,
   brushFailed: "The brushes couldn't be loaded. Check your connection and reload.",

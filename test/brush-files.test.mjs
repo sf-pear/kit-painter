@@ -4,12 +4,14 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { strToU8, zipSync } from "fflate";
 import { createServer } from "vite";
-import { readBrush, readFiles, nameOf } from "../src/brushes/reading.ts";
-import { MyPaint, testing } from "../src/paint/mypaint.ts";
+import { MyPaint, testing, widthPainted } from "../src/paint/mypaint.ts";
+import { Stamps } from "../src/paint/stamps.ts";
+import { pngOf } from "./png.mjs";
 
 const code = new WebAssembly.Module(readFileSync(new URL("../src/brushes/engine.wasm", import.meta.url)));
 const engine = () => new MyPaint(new WebAssembly.Instance(code).exports);
 const paints = testing(engine);
+const tries = { myb: paints, stamp: (brush, pics) => { const s = new Stamps(); s.use(brush, pics); return widthPainted(s, "", 1) || undefined; } };
 const builtIn = (name) => readFileSync(new URL(`../src/brushes/${name}.myb`, import.meta.url), "utf8");
 const myb = (settings, more = {}) => JSON.stringify({ version: 3, settings: { radius_logarithmic: { base_value: 2, inputs: {} }, ...settings }, ...more });
 const file = (name, text) => ({ name, bytes: typeof text === "string" ? strToU8(text) : text });
@@ -26,9 +28,10 @@ function paint(text, layer = new Uint8ClampedArray(W * H * 4)) {
 }
 const alpha = (d) => { let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return n; };
 
-let server, sets, sizes;
+let server, sets, sizes, readBrush, readFiles, nameOf;
 before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
+  ({ readBrush, readFiles, nameOf } = await server.ssrLoadModule("/src/brushes/reading.ts"));
   [sets, sizes] = await Promise.all(["sets", "settings"].map((x) => server.ssrLoadModule(`/src/brushes/${x}.ts`)));
 });
 after(() => server.close());
@@ -83,9 +86,9 @@ test("how wide a brush paints is measured: scattered by chance it is wider, and 
 });
 test("a brush that crashes the engine is refused, and the next still paints", () => {
   let made = 0;
-  const tries = testing(() => { if (made++ === 0) return { begin() { throw new WebAssembly.RuntimeError("unreachable"); } }; return engine(); });
-  assert.equal(tries(readBrush(builtIn("ink"))), undefined);
-  assert.ok(tries(readBrush(builtIn("ink"))) > 0.5);
+  const once = testing(() => { if (made++ === 0) return { begin() { throw new WebAssembly.RuntimeError("unreachable"); } }; return engine(); });
+  assert.equal(once(readBrush(builtIn("ink"))), undefined);
+  assert.ok(once(readBrush(builtIn("ink"))) > 0.5);
 });
 
 const BAD = {
@@ -94,25 +97,25 @@ const BAD = {
   "points.myb": myb({ opaque: { base_value: 1, inputs: { pressure: [[0], ["a", 1]] } } }), "future.myb": "version 9\nopaque 1.0",
 };
 test("files that aren't brushes are named, and don't stop the others", () => {
-  const { sets, failed } = readFiles([...Object.entries(BAD).map(([n, t]) => file(n, t)), file("photo.png", new Uint8Array([137, 80, 78, 71, 0, 255])), file("broken.zip", new Uint8Array([80, 75, 3, 4, 9, 9])), file("Good_one.myb", builtIn("ink"))], paints);
+  const { sets, failed } = readFiles([...Object.entries(BAD).map(([n, t]) => file(n, t)), file("photo.png", new Uint8Array([137, 80, 78, 71, 0, 255])), file("broken.zip", new Uint8Array([80, 75, 3, 4, 9, 9])), file("Good_one.myb", builtIn("ink"))], tries);
   assert.deepEqual(failed, [...Object.keys(BAD), "photo.png", "broken.zip"]);
   assert.deepEqual(sets.map((s) => [s.name, s.brushes.map((b) => b.name)]), [[undefined, ["Good one"]]]);
 });
 test("a set as MyPaint saves it: its groups, in its order", () => {
-  const ink = builtIn("ink"), { sets, failed } = readFiles([file("set.zip", zip({ "me/b.myb": ink, "me/a_2.myb": ink, "me/a_2_prev.png": "x", "you/c#1.myb": ink, "extra.myb": ink, "order.conf": "# order\nGroup: Mine\nme/b\nme/a_2\nme/gone\nGroup: Yours\nyou/c#1\n" }))], paints);
+  const ink = builtIn("ink"), { sets, failed } = readFiles([file("set.zip", zip({ "me/b.myb": ink, "me/a_2.myb": ink, "me/a_2_prev.png": "x", "you/c#1.myb": ink, "extra.myb": ink, "order.conf": "# order\nGroup: Mine\nme/b\nme/a_2\nme/gone\nGroup: Yours\nyou/c#1\n" }))], tries);
   assert.deepEqual(failed, []);
   assert.deepEqual(sets.map((s) => [s.name, s.brushes.map((b) => b.name)]), [["Mine", ["b", "a 2"]], ["Yours", ["c"]], ["set", ["extra"]]]);
 });
 test("a zip with no list: by folder, else by the zip's name; a bad file in it is named", () => {
-  const ink = builtIn("ink"), { sets, failed } = readFiles([file("My_set.zip", zip({ "one/a.myb": ink, "b.myb": ink, "one/bad.myb": "no", "__MACOSX/one/._a.myb": "no" }))], paints);
+  const ink = builtIn("ink"), { sets, failed } = readFiles([file("My_set.zip", zip({ "one/a.myb": ink, "b.myb": ink, "one/bad.myb": "no", "__MACOSX/one/._a.myb": "no" }))], tries);
   assert.deepEqual(sets.map((s) => [s.name, s.brushes.map((b) => b.name)]), [["one", ["a"]], ["My set", ["b"]]]);
   assert.deepEqual(failed, ["bad.myb"]);
 });
 test("a zip with no brushes in it is named", () => {
-  assert.deepEqual(readFiles([file("photos.zip", zip({ "a.png": "x" }))], paints), { sets: [], failed: ["photos.zip"] });
+  assert.deepEqual(readFiles([file("photos.zip", zip({ "a.png": "x" }))], tries), { sets: [], failed: ["photos.zip"] });
 });
 test("a Krita bundle that holds .myb files is a set named after it", () => {
-  const { sets } = readFiles([file("Mine.bundle", zip({ "paintoppresets/a.myb": builtIn("ink"), "META-INF/manifest.xml": "x" }))], paints);
+  const { sets } = readFiles([file("Mine.bundle", zip({ "paintoppresets/a.myb": builtIn("ink"), "META-INF/manifest.xml": "x" }))], tries);
   assert.deepEqual(sets.map((s) => s.name), ["Mine"]);
 });
 test("names", () => assert.deepEqual(["classic/dry_brush#1.myb", "100%_Opaque.myb", "Set.zip"].map(nameOf), ["dry brush", "100% Opaque", "Set"]));
@@ -129,4 +132,31 @@ test("sets: opened again nothing doubles; renamed, and gone with the last brush"
   assert.equal(now[0].brushes[0].name, "New");
   now = sets.withoutBrush(sets.withoutBrush(now, first.id), second.id);
   assert.deepEqual(now.map((s) => s.name), ["My brushes"]);
+});
+
+const grey = (w, h, at) => { const rgba = new Uint8Array(w * h * 4); for (let i = 0; i < w * h; i++) rgba.set(at(i % w, Math.floor(i / w)), i * 4); return { w, h, rgba }; };
+test("a picture opens as a brush that stamps it: dark paints, light and see-through don't, and its empty edge goes", () => {
+  const dark = pngOf(grey(40, 30, (x, y) => (x >= 10 && x < 30 && y >= 5 && y < 15 ? [0, 0, 0, 255] : [255, 255, 255, 255])));
+  const white = pngOf(grey(20, 20, (x) => (x < 8 ? [255, 255, 255, 255] : [0, 0, 0, 0])));
+  const { sets: found, failed } = readFiles([file("My_leaf.png", dark), file("white.png", white), file("nothing.png", pngOf(grey(9, 9, () => [255, 255, 255, 255]))), file("cut.png", dark.slice(0, 60))], tries);
+  assert.deepEqual(failed, ["nothing.png", "cut.png"]);
+  const [leaf, pale] = found[0].brushes;
+  assert.equal(leaf.name, "My leaf");
+  assert.deepEqual([leaf.pics.tips[0].w, leaf.pics.tips[0].h, leaf.size], [20, 10, 20]);
+  assert.ok(leaf.pics.tips[0].alpha.every((a) => a === 255));
+  assert.deepEqual([pale.pics.tips[0].w, pale.pics.tips[0].h], [8, 20]);
+});
+test("a big picture is kept small enough to paint with", () => {
+  const { sets: found } = readFiles([file("big.png", pngOf(grey(1500, 700, () => [0, 0, 0, 255])))], tries);
+  assert.ok(Math.max(found[0].brushes[0].pics.tips[0].w, found[0].brushes[0].pics.tips[0].h) <= 512);
+});
+test("sets with pictures: each brush's are handed over once, and another picture is another brush", () => {
+  const one = (n) => readFiles([file("a.png", pngOf(grey(12, 12, (x) => (x < n ? [0, 0, 0, 255] : [255, 255, 255, 255]))))], tries).sets;
+  const kept = [], keep = (id) => kept.push(id);
+  let now = sets.withSets([], one(6), "Mine", keep);
+  now = sets.withSets(now, one(6), "Mine", keep);
+  assert.equal(now[0].brushes.length, 1);
+  now = sets.withSets(now, one(7), "Mine", keep);
+  assert.deepEqual(kept, now[0].brushes.map((b) => b.id));
+  assert.equal(kept.length, 2);
 });

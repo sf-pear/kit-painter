@@ -6,6 +6,15 @@ export type Spot = { x: number; y: number; /** 0–1. */ pressure: number; /** M
 export type StrokeSettings = { /** Diameter in picture pixels. */ size: number; /** 0–1. */ strength: number; /** The grey painted with, 0–255. */ shade: number; /** The upright line strokes are mirrored over. */ mirror?: number | undefined };
 export type Changed = { x: number; y: number; w: number; h: number };
 
+/** What paints a stroke on a layer: MyPaint's engine, or the one that stamps pictures (`stamps.ts`). */
+export interface Painter {
+  begin(layer: Uint8ClampedArray, w: number, h: number, brush: string, s: StrokeSettings, at: Spot): void;
+  move(at: Spot): void;
+  end(): void;
+  changed(): Changed | undefined;
+  pixels(): Uint8ClampedArray<ArrayBuffer>;
+}
+
 type Raw = {
   memory: { buffer: ArrayBuffer };
   take(n: number): number; give(at: number, n: number): void;
@@ -16,7 +25,7 @@ type Raw = {
   finish(e: number): void; flush(e: number): number;
 };
 
-export class MyPaint {
+export class MyPaint implements Painter {
   private raw: Raw;
   private engine = 0;
   private w = 0;
@@ -67,16 +76,11 @@ function layingDown(text: string): string {
   for (const name of ["smudge", "eraser", "lock_alpha"]) delete brush.settings[name];
   return JSON.stringify(brush);
 }
-/**
- * Tries a brush from a file before it is let in. Gives how wide its stroke is for each pixel of the size the engine is
- * given, 0 when it leaves nothing to measure, and `undefined` when it can't be painted with. Measured and not worked
- * out: many scatter or shift their dabs by chance, speed or direction. One that crashes the engine leaves it unusable,
- * so the next gets a new one.
- */
-export function testing(fresh: () => MyPaint, pressure = 0.7): (text: string) => number | undefined {
-  const SIDE = 320, SIZE = 12, FROM = 90, TO = 230, layer = new Uint8ClampedArray(SIDE * SIDE * 4);
-  let engine: MyPaint | undefined;
-  const width = (e: MyPaint, text: string, down: boolean) => {
+const SIDE = 320, SIZE = 12;
+/** How wide a brush's stroke is for each pixel of the size it is given, or 0 when it leaves nothing. */
+export function widthPainted(e: Painter, text: string, pressure: number): number {
+  const FROM = 90, TO = 230, layer = new Uint8ClampedArray(SIDE * SIDE * 4);
+  const width = (down: boolean) => {
     const spot = (i: number) => { const along = FROM + ((TO - FROM) * i) / 40; return { x: down ? SIDE / 2 : along, y: down ? along : SIDE / 2, pressure, time: i * 8 }; };
     e.begin(layer, SIDE, SIDE, text, { size: SIZE, strength: 1, shade: 60 }, spot(0));
     for (let i = 1; i <= 40; i++) e.move(spot(i));
@@ -90,14 +94,24 @@ export function testing(fresh: () => MyPaint, pressure = 0.7): (text: string) =>
     while (high > low && (right -= across[high]!) >= 0) high--;
     return all ? high - low + 1 : 0;
   };
+  return Math.max(width(false), width(true)) / SIZE;
+}
+/**
+ * Tries a brush from a file before it is let in. Gives how wide its stroke is for each pixel of the size the engine is
+ * given, 0 when it leaves nothing to measure, and `undefined` when it can't be painted with. Measured and not worked
+ * out: many scatter or shift their dabs by chance, speed or direction. One that crashes the engine leaves it unusable,
+ * so the next gets a new one.
+ */
+export function testing(fresh: () => MyPaint, pressure = 0.7): (text: string) => number | undefined {
+  const layer = new Uint8ClampedArray(SIDE * SIDE * 4);
+  let engine: MyPaint | undefined;
   return (text) => {
     try {
       engine ??= fresh();
       engine.begin(layer, SIDE, SIDE, text, { size: SIZE, strength: 1, shade: 60 }, { x: 80, y: 80, pressure: 0.2, time: 0 });
       for (let i = 1; i <= 12; i++) engine.move({ x: 80 + i * 8, y: 80 + i * 8, pressure: i / 12, time: i * 16, tiltX: 0.3, tiltY: -0.2 });
       engine.end(); engine.changed();
-      const plain = layingDown(text);
-      return Math.max(width(engine, plain, false), width(engine, plain, true)) / SIZE;
+      return widthPainted(engine, layingDown(text), pressure);
     } catch { engine = undefined; return undefined; }
   };
 }

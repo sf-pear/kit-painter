@@ -1,9 +1,11 @@
 /**
- * Reading brushes someone else made: MyPaint's (`.myb`), sets of them as a zip, and pictures to stamp with (`.png`).
+ * Reading brushes someone else made: MyPaint's (`.myb`), Photoshop's (`.abr`, read in `abr.ts`), sets of them as a zip,
+ * and pictures to stamp with (`.png`).
  * What comes out can be painted with as it is, whatever was in the file. No screens in here.
  */
 import { strFromU8, unzipSync } from "fflate";
 import type { Pics, StampBrush } from "../paint/stamps";
+import { isAbr, readAbr } from "./abr";
 import { isPng, readPng } from "./png";
 import { PLAIN_STAMP, fitted, solidOf, trimmed } from "./tips";
 
@@ -22,6 +24,8 @@ type Settings = Record<string, Setting>;
 
 /** No brush is near this big, and no set has near this many: past it the file isn't what it says. */
 const MOST_BYTES = 1_000_000, MOST_BRUSHES = 1000, MOST_POINTS = 64;
+/** All that is unpacked from one zip, and the biggest file in it when it holds pictures. */
+const MOST_UNPACKED = 400_000_000;
 
 const fixed = (base_value: number): Setting => ({ base_value, inputs: {} });
 /** What libmypaint takes for a setting the file leaves out, where that isn't 0. */
@@ -116,10 +120,10 @@ export function readBrush(file: string): string {
   return JSON.stringify({ version: 3, settings });
 }
 
-const isBrush = (path: string) => /\.myb$/i.test(path);
+const isBrush = (path: string) => /\.myb$/i.test(path), isSet = (path: string) => /\.abr$/i.test(path);
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** A file's name as a brush's: `classic/dry_brush#1.myb` is "dry brush". */
-export const nameOf = (path: string) => fileOf(path).replace(/\.(myb|zip|bundle|png)$/i, "").replace(/#\d+$/, "").replace(/_+/g, " ").trim() || fileOf(path);
+export const nameOf = (path: string) => fileOf(path).replace(/\.(myb|abr|zip|bundle|png)$/i, "").replace(/#\d+$/, "").replace(/_+/g, " ").trim() || fileOf(path);
 
 /** MyPaint's list of what is in a set: "Group: name", then its brushes' paths without the ending. */
 function groupsOf(order: string, folder: string): Map<string, string> {
@@ -143,18 +147,18 @@ function plainPath(path: string): string {
 const folderOf = (path: string) => { const name = path.split("/").at(-2); return name === "paintoppresets" ? undefined : name; };
 
 /** The brushes in a zip, by group: MyPaint's own list of them where there is one, else the folder, else the zip's name. */
-function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, read: (path: string, text: string) => ReadBrush | undefined): ReadSet[] {
-  let count = 0;
+function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, read: (path: string, text: string) => ReadBrush | undefined, readSet: (path: string, bytes: Uint8Array) => ReadSet[]): ReadSet[] {
+  let count = 0, all = 0;
   const files = unzipSync(bytes, { filter: (f) => {
     const list = fileOf(f.name) === "order.conf";
-    if ((!list && !isBrush(f.name)) || f.name.startsWith("__MACOSX/")) return false;
+    if ((!list && !isBrush(f.name) && !isSet(f.name)) || f.name.startsWith("__MACOSX/")) return false;
     if (++count > MOST_BRUSHES) throw new Error("too many");
-    if (f.originalSize > MOST_BYTES) { fail(f.name); return false; }
+    if (f.originalSize > (isSet(f.name) ? MOST_UNPACKED : MOST_BYTES) || (all += f.originalSize) > MOST_UNPACKED) { fail(f.name); return false; }
     return true;
   } });
   const paths = Object.entries(files).map(([path, data]) => ({ path: plainPath(path), data }));
   const groups = new Map<string, string>();
-  for (const { path, data } of paths) if (!isBrush(path)) for (const [at, group] of groupsOf(strFromU8(data), path.slice(0, path.length - "order.conf".length))) if (!groups.has(at)) groups.set(at, group);
+  for (const { path, data } of paths) if (fileOf(path) === "order.conf") for (const [at, group] of groupsOf(strFromU8(data), path.slice(0, path.length - "order.conf".length))) if (!groups.has(at)) groups.set(at, group);
   const place = [...groups.keys()], sets = new Map<string, ReadBrush[]>();
   const of = (path: string) => { const i = place.indexOf(path.replace(/\.myb$/i, "")); return i < 0 ? place.length : i; };
   for (const { path, data } of paths.filter((f) => isBrush(f.path)).sort((a, b) => of(a.path) - of(b.path))) {
@@ -163,7 +167,7 @@ function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, r
     const name = groups.get(path.replace(/\.myb$/i, "")) ?? folderOf(path) ?? nameOf(zip);
     sets.set(name, [...(sets.get(name) ?? []), brush]);
   }
-  return [...sets].map(([name, brushes]) => ({ name, brushes }));
+  return [...[...sets].map(([name, brushes]) => ({ name, brushes })), ...paths.filter((f) => isSet(f.path)).flatMap((f) => readSet(f.path, f.data))];
 }
 
 /** How brushes are tried before they are let in, each on its engine: gives how wide it paints, or `undefined` when it can't. */
@@ -195,16 +199,31 @@ export function readFiles(files: readonly { name: string; bytes: Uint8Array }[],
     failed.push(fileOf(path));
     return undefined;
   };
+  /** A file with several in it: by its folders, else by its name. */
+  const readSet = (path: string, bytes: Uint8Array): ReadSet[] => {
+    const its = new Map<string, ReadBrush[]>(), before = failed.length;
+    let count = 0;
+    try {
+      for (const { name, brush, pics, size, folder } of readAbr(bytes, (n) => failed.push(n))) {
+        if (++count > MOST_BRUSHES) break;
+        const set = folder ?? nameOf(path);
+        try { its.set(set, [...(its.get(set) ?? []), stampBrush(name, brush, pics, size, tries)]); } catch { failed.push(name); }
+      }
+    } catch { failed.push(fileOf(path)); }
+    if (!its.size && failed.length === before) failed.push(fileOf(path));
+    return [...its].map(([name, brushes]) => ({ name, brushes }));
+  };
   for (const { name, bytes } of files) {
     // By what is in it: an iPad may give a file another ending.
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       const before = failed.length;
       try {
-        const its = readZip(name, bytes, (path) => failed.push(fileOf(path)), read);
+        const its = readZip(name, bytes, (path) => failed.push(fileOf(path)), read, readSet);
         if (its.length) sets.push(...its);
         else if (failed.length === before) failed.push(name);
       } catch { failed.push(name); }
-    } else if (isPng(bytes)) {
+    } else if (isAbr(bytes)) sets.push(...readSet(name, bytes));
+    else if (isPng(bytes)) {
       try { alone.push(pictureBrush(nameOf(name), bytes, tries)); } catch { failed.push(name); }
     } else if (bytes.length > MOST_BYTES) failed.push(name);
     else { const brush = read(name, strFromU8(bytes)); if (brush) alone.push(brush); }

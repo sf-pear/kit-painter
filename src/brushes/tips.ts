@@ -37,3 +37,18 @@ export function trimmed({ w, h, alpha }: Pic): Pic | undefined {
 export const upFrom = (least: number): Curve => [[0, least], [1, 1]];
 /** What a picture opened on its own paints like: a plain stamp, close enough to make a line, bigger the harder it is pressed. */
 export const PLAIN_STAMP: StampBrush = { spacing: 0.05, angle: 0, flow: 1, opacity: 1, sizeBy: [{ by: "pressure", curve: upFrom(0.15) }] };
+
+const rounds = new Map<number, Pic>();
+/** A round tip: solid as far out as `hard` (0–1), then fading to nothing at its edge. */
+export function roundTip(hard: number): Pic {
+  const key = Math.round(Math.min(1, Math.max(0, hard)) * 20), was = rounds.get(key);
+  if (was) return was;
+  const N = 256, from = Math.min(0.985, key / 20), alpha = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const f = Math.min(1, Math.max(0, (1 - Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2)) / (1 - from)));
+    alpha[y * N + x] = Math.round(255 * f * f * (3 - 2 * f));
+  }
+  const pic = { w: N, h: N, alpha };
+  rounds.set(key, pic);
+  return pic;
+}

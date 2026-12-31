@@ -2,6 +2,8 @@
  * The painterly brushes: one layer painted on with a MyPaint brush (a `.myb` file), by the engine in `engine/`.
  * Greys and see-through edges in, the same out. No screens in here, and nothing that needs a browser.
  */
+import type { Pics, StampBrush } from "./stamps";
+
 export type Spot = { x: number; y: number; /** 0–1. */ pressure: number; /** Milliseconds, from any start: some brushes answer to speed. */ time: number; /** −1 to 1. */ tiltX?: number | undefined; tiltY?: number | undefined };
 export type StrokeSettings = { /** Diameter in picture pixels. */ size: number; /** 0–1. */ strength: number; /** The grey painted with, 0–255. */ shade: number; /** The upright line strokes are mirrored over. */ mirror?: number | undefined };
 export type Changed = { x: number; y: number; w: number; h: number };
@@ -115,3 +117,9 @@ export function testing(fresh: () => MyPaint, pressure = 0.7): (text: string) =>
     } catch { engine = undefined; return undefined; }
   };
 }
+/** The same for a brush that stamps pictures: `undefined` when there is nothing in them. Measured at full strength, as a faint one is as wide. */
+export const testingStamps = (engine: Painter & { use: (brush: StampBrush, pics: Pics) => void }) => (brush: StampBrush, pics: Pics): number | undefined => {
+  const { flowBy: _flow, opacityBy: _opacity, paper: _paper, ...shape } = brush;
+  engine.use({ ...shape, flow: 1, opacity: 1 }, pics);
+  return widthPainted(engine, "", 1) || undefined;
+};

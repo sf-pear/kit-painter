@@ -4,14 +4,14 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { strToU8, zipSync } from "fflate";
 import { createServer } from "vite";
-import { MyPaint, testing, widthPainted } from "../src/paint/mypaint.ts";
+import { MyPaint, testing, testingStamps } from "../src/paint/mypaint.ts";
 import { Stamps } from "../src/paint/stamps.ts";
 import { pngOf } from "./png.mjs";
 
 const code = new WebAssembly.Module(readFileSync(new URL("../src/brushes/engine.wasm", import.meta.url)));
 const engine = () => new MyPaint(new WebAssembly.Instance(code).exports);
 const paints = testing(engine);
-const tries = { myb: paints, stamp: (brush, pics) => { const s = new Stamps(); s.use(brush, pics); return widthPainted(s, "", 1) || undefined; } };
+const tries = { myb: paints, stamp: testingStamps(new Stamps()) };
 const builtIn = (name) => readFileSync(new URL(`../src/brushes/${name}.myb`, import.meta.url), "utf8");
 const myb = (settings, more = {}) => JSON.stringify({ version: 3, settings: { radius_logarithmic: { base_value: 2, inputs: {} }, ...settings }, ...more });
 const file = (name, text) => ({ name, bytes: typeof text === "string" ? strToU8(text) : text });

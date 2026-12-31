@@ -1,4 +1,4 @@
-import { MyPaint, testing, widthPainted, type Painter } from "../paint/mypaint";
+import { MyPaint, testing, testingStamps, type Painter } from "../paint/mypaint";
 import { Stamps, sizeAt, type StampBrush } from "../paint/stamps";
 import type { Tries } from "./reading";
 import { ownBrush, picsOf } from "./own";
@@ -81,8 +81,8 @@ const engineOnce = () => {
 };
 /** Tries brushes from files on an engine of their own, so one that breaks it breaks no other. */
 export const brushTester = async (): Promise<Tries> => {
-  const code = await engineCode(), stamps = new Stamps();
-  return { myb: testing(() => new MyPaint(new WebAssembly.Instance(code).exports)), stamp: (brush, pics) => { stamps.use(brush, pics); return widthPainted(stamps, "", 1) || undefined; } };
+  const code = await engineCode();
+  return { myb: testing(() => new MyPaint(new WebAssembly.Instance(code).exports)), stamp: testingStamps(new Stamps()) };
 };
 /** What paints on the canvas, fetched once. */
 export const canvasPaint = engineOnce();

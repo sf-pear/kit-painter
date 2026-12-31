@@ -74,6 +74,12 @@ export function carryOf(drawn: Edges, worn: Edges, width: number): Carry | undef
   return across.some((v) => v !== 0) || down.some((v) => v !== 0) ? { across, down } : undefined;
 }
 
+/** Where on the picture as painted a place on the picture as shown is: so a pen draws under its own tip. */
+export function carriedFrom({ across, down }: Carry, x: number, y: number): readonly [number, number] {
+  const at = Math.min(across.length - 1, Math.max(0, x)), i = Math.floor(at), k = at - i, j = Math.min(across.length - 1, i + 1);
+  return [x + across[i]! + (across[j]! - across[i]!) * k, y - (down[i]! + (down[j]! - down[i]!) * k)];
+}
+
 /** A picture carried: what the graphics card shows, for files. Paint never crosses the middle of the face. */
 export function carried(src: Pixels, { across, down }: Carry): Uint8ClampedArray<ArrayBuffer> {
   const { width: w, height: h, data: s } = src, out = new Uint8ClampedArray(w * h * 4), mid = w >> 1;

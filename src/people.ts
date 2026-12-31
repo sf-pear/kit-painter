@@ -1,5 +1,5 @@
-import { layersOf, pickOf, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
-import { materialOf, SKIN, axesOf, canLock, colourOf, listFor, paletteFor, variedAxes, withPicked, } from "./lists";
+import { fadeIds, withFades, layersOf, pickOf, pictureKey, randomCharacter, wearingOnly, withPick, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { materialOf, SKIN, axesOf, axisOf, colourOf, listFor, paletteFor, variedAxes, withPicked, } from "./lists";
 
 /**
  * The test characters: a few different people who all wear what is being drawn. One of them is on the canvas, and
@@ -66,11 +66,13 @@ export function crowd(doc: Doc, columns: number, rows = PEOPLE): Character[] {
   return all;
 }
 
-/** A person wearing the option being drawn, as strongly as the canvas shows it. */
+/** A person wearing the option being drawn, as strongly as the canvas shows it. What is put on (lipstick, blush) is in the canvas's colour too; skin stays their own. */
 export function wearing(doc: Doc, c: Character, part: Part, option: Option | undefined): Character {
-  const fade = doc.character.fades?.[part.id];
   const on = option ? wearingOnly(c, part, option.id) : { ...c, picks: { ...c.picks, [part.id]: part.many ? [] : null } };
-  return part.fades && fade !== undefined ? { ...on, fades: { ...on.fades, [part.id]: fade } } : on;
+  const ids = fadeIds(part), put = part.layers.filter((l) => !l.mask && !l.keep && (ids.includes(part.id) || ids.includes(l.id)));
+  const axes = new Set(put.flatMap((l) => axisOf(doc, l) ?? []).filter((a) => paletteFor(doc, a)?.id !== SKIN));
+  const same = [...axes].reduce((x, a) => withPicked(doc, x, a, colourOf(doc, doc.character, a).id), on);
+  return withFades(same, ids.filter((id) => doc.character.fades?.[id] !== undefined), (id) => doc.character.fades![id]!);
 }
 /** Another person on the canvas (as `as`, or wearing what is drawn); the one who was there goes back as they are now. */
 export function withPerson(doc: Doc, i: number, part: Part, option: Option | undefined, as?: Character): Doc {
@@ -98,44 +100,72 @@ export function withNewPerson(doc: Doc, i: number, part: Part): Doc {
 /** The canvas's character made anew around the slot being drawn, which stays with its colours, as do the skin tone and the name. */
 export function around(doc: Doc, part: Part): Character {
   const c = doc.character, next = someone(doc), colours = { ...next.colours };
-  // Its choices stay as they are, locked ones locked; so does the skin.
+  // Its choices stay as they are; so does the skin.
   for (const a of axesOf(doc, part)) { const id = c.colours?.[a]; if (id === undefined) delete colours[a]; else colours[a] = id; }
   const keep = new Set([...axesOf(doc,part), ...axesOf(doc).filter(a => paletteFor(doc,a)?.id === SKIN)]);
   for (const group of c.links ?? []) if (group.some(a => keep.has(a))) for (const a of group) keep.add(a);
   for (const a of keep) colours[a] = colourOf(doc,c,a).id;
-  const fade = c.fades?.[part.id];
   return {
     ...next, name: c.name,
     picks: { ...next.picks, [part.id]: part.many ? wornOf(c, part).map((o) => o.id) : pickOf(c, part)?.id ?? null },
     colours,
-    fades: { ...next.fades, ...(fade === undefined ? {} : { [part.id]: fade }) },
+    fades: withFades(next, fadeIds(part).filter((id) => c.fades?.[id] !== undefined), (id) => c.fades![id]!).fades,
   };
 }
 
+/**
+ * A character with what can be turned off on an option turned off, so the options compare by their own shape. Where
+ * all that is drawn can be turned off, it stays: there would be nothing to see.
+ */
+export function bareOn(c: Character, part: Part, option: Option, drawn: (key: string) => boolean): Character {
+  const its = layersOf(part, option).filter((l) => !l.mask && drawn(pictureKey(option, l))), extra = its.filter((l) => l.fades || l.optional);
+  if (extra.length === its.length) return c;
+  const off = extra.filter((l) => l.optional).map((l) => l.id);
+  return { ...withFades(c, extra.filter((l) => l.fades).map((l) => l.id), 0), ...(off.length ? { off: [...new Set([...(c.off ?? []), ...off])] } : {}) };
+}
+
+/** What a palette is seen on: the features it colours, most options first. */
+export const usersOf = (doc: Doc, palette: string): Part[] =>
+  doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && materialOf(doc, l).id === palette)).sort((a, b) => b.options.length - a.options.length);
+/**
+ * A character with one option on to be looked at, whatever they wear: at full strength, and with what covers it off
+ * where the kit says it can be left off. `covers`: whether one picture lies over a good part of another.
+ */
+export function seenOn(doc: Doc, c: Character, part: Part, option: Option, covers: (over: string, under: string) => boolean, wanted: (l: Layer) => boolean = () => true): Character {
+  const at = (id: string) => doc.stack.indexOf(id), its = layersOf(part, option).filter((l) => !l.mask && wanted(l)), on = new Set(its.map((l) => l.id));
+  let out: Character = withFades(wearingOnly(c, part, option.id), fadeIds(part), 1);
+  if (c.off?.some((id) => on.has(id))) out = { ...out, off: c.off.filter((id) => !on.has(id)) };
+  for (const p of doc.parts) {
+    if (p === part || !(p.canBeEmpty || p.many)) continue;
+    const over = wornOf(c, p).some((w) => layersOf(p, w).some((l) => !l.mask && its.some((i) => at(l.id) > at(i.id) && covers(pictureKey(w, l), pictureKey(option, i)))));
+    if (over) out = { ...out, picks: { ...out.picks, [p.id]: p.many ? [] : null } };
+  }
+  return out;
+}
+
 /** The slot a palette is best seen on: the one it colours that has the most options. */
-export const seenSlot = (doc: Doc, palette: string): Part | undefined =>
-  doc.parts.filter((p) => p.layers.some((l) => !l.mask && !l.keep && materialOf(doc, l).id === palette)).sort((a, b) => b.options.length - a.options.length)[0];
+export const seenSlot = (doc: Doc, palette: string): Part | undefined => usersOf(doc, palette)[0];
 /**
  * Different people to see a palette on: each wears something it colours. Everything else is by how the kit is set up,
  * whatever its slots and palettes are called: every slot goes through its options (none being one, where it can be
- * empty) and every choice of colour through its colours, each having a turn before one comes back. A colour locked to
- * another goes with it. `drawn`: options that aren't stay out.
+ * empty) and every choice of colour through its colours, each having a turn before one comes back.
+ * Linked colours go together. `drawn`: options that aren't stay out.
  */
-export function models(doc: Doc, palette: string, count: number, drawn: (p: Part, o: Option) => boolean = () => true): Character[] {
+export function models(doc: Doc, palette: string, count: number, drawn: (p: Part, o: Option) => boolean = () => true, on?: Part): Character[] {
   const has = (l: Part["layers"][number]) => !l.mask && !l.keep && materialOf(doc, l).id === palette;
   const deck = <T,>(all: readonly T[]) => { let left: T[] = []; return () => { if (!left.length) left = shuffled(all); return left.pop(); }; };
-  const slot = seenSlot(doc, palette);
+  const slot = on ?? seenSlot(doc, palette);
   const slots = doc.parts.map((p) => {
     const its = p === slot ? p.options.filter((o) => layersOf(p, o).some(has)) : p.options, ready = its.filter((o) => drawn(p, o));
     const ids: (string | null)[] = (ready.length ? ready : its).map((o) => o.id);
     return { p, next: deck(p.canBeEmpty && p !== slot ? [...ids, null] : ids) };
   });
-  const colours = axesOf(doc).filter((a) => !canLock(doc, a)).map((a) => {
+  const colours = axesOf(doc).map((a) => {
     const all = listFor(doc, a).colours.map((c) => c.id);
     return { a, next: deck(paletteFor(doc, a)?.usual ? all.slice(0, 1) : all) };
   });
   // What fades is as strong as on the canvas; what the palette colours, strong enough to judge.
-  const fades = { ...doc.character.fades, ...Object.fromEntries(doc.parts.filter((p) => p.fades && p.layers.some(has)).map((p) => [p.id, Math.max(0.65, doc.character.fades?.[p.id] ?? 1)])) };
+  const fades = withFades(doc.character, doc.parts.flatMap((p) => fadeIds(p, has)), (id) => Math.max(0.65, doc.character.fades?.[id] ?? 1)).fades;
   // A layer switched off on the canvas is on where it is what is looked at.
   const seen = new Set(doc.parts.flatMap((p) => p.layers.filter(has).map((l) => l.id))), off = doc.character.off?.filter((id) => !seen.has(id));
   return Array.from({ length: count }, () => ({

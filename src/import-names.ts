@@ -29,7 +29,7 @@ const ALSO: readonly { part: string; layer?: string; words: readonly string[] }[
 ];
 /** Words for these mean the same thing whatever folder they are in. */
 const SURE = new Set(["iris", "pupil", "sclera", "lash", "eyelash", "brow", "eyebrow"]);
-const LAYER_ALSO: Record<string, string> = { behind: "back", rear: "back", backhair: "back", fronthair: "front", mask: "cutout", opening: "cutout" };
+const LAYER_ALSO: Record<string, string> = { behind: "back", rear: "back", backhair: "back", fronthair: "front", cutout: "mask", opening: "mask" };
 /** Folder names that say nothing about what is in them. */
 const EMPTY = new Set(["part", "image", "img", "picture", "export", "png", "asset", "layer", "character", "char", "kit", "art", "sprite", "src", "source", "file", "new", "final", "output"]);
 

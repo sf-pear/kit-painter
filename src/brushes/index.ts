@@ -35,13 +35,18 @@ export const widthOf = (tip: TipId, size: number, soft: number, pressure: number
   return strokeWidth(brush.text, brush.size, pressure);
 };
 
-let loading: Promise<MyPaint> | undefined;
+const engineOnce = () => {
+  let loading: Promise<MyPaint> | undefined;
+  return (): Promise<MyPaint> => {
+    loading ??= fetch(engineUrl)
+      .then((r) => { if (!r.ok) throw new Error("no brush engine"); return r.arrayBuffer(); })
+      .then((bytes) => WebAssembly.instantiate(bytes))
+      .then(({ instance }) => new MyPaint(instance.exports));
+    loading.catch(() => { loading = undefined; });
+    return loading;
+  };
+};
 /** The brush engine, fetched once. */
-export function myPaint(): Promise<MyPaint> {
-  loading ??= fetch(engineUrl)
-    .then((r) => { if (!r.ok) throw new Error("no brush engine"); return r.arrayBuffer(); })
-    .then((bytes) => WebAssembly.instantiate(bytes))
-    .then(({ instance }) => new MyPaint(instance.exports));
-  loading.catch(() => { loading = undefined; });
-  return loading;
-}
+export const myPaint = engineOnce();
+/** One of its own for the preview in the Brush panel, so it never touches a stroke on the canvas. */
+export const previewPaint = engineOnce();

@@ -2,6 +2,37 @@
 
 Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the app's interface better, in the order to build it. It takes in what was said in the other Kit Painter chats that day, so those chats are not needed once this is agreed. Built so far, on `main`: phase 3 steps 1 and 2, and Draw and Build as tabs. Nothing else here is built.
 
+
+**Add, edit, the rest.** One control each, everywhere:
+- Add: a `+` at the end of the heading of the list it adds to (`src/AddButton.tsx`). More than one kind of thing to add: the same `+` opens a menu.
+- Edit: the pencil.
+- Everything else that can be done to a thing: its "…" menu.
+
+**Icons** are Phosphor's, duotone, all in `src/icons.tsx`. One made only of lines is bold, as it has nothing to fill.
+
+## The layout (Sabrina, 2026-12-31: "go ahead with this layout"). Built, not committed
+
+Where this file says otherwise about tabs and panels, this decides.
+
+- **Three places**, at the top: **Kit** says what the character builder has, **Draw** paints it, **Build** tries it like a player. What is picked stays picked in all three.
+- **The top bar** (Sabrina: the first one was "very weird"): names with slashes on the left, the three places as a switch in the middle that never moves, quiet buttons on the right. Canvas size and the credit are in the kit's menu. On an upright iPad the names have a row of their own.
+- **Breadcrumbs** (Draw only): the kit, the feature, its option. Each is a list to go somewhere else or make a new one (`src/Crumbs.tsx`).
+- **Kit** (`src/KitPanel.tsx`): features by category, the character (a tap goes to the feature), and everything about the feature picked. Also the list of palettes and the layer order, which is only here.
+- **One order.** Kit lists categories and features in the order Build has them (`buildOrder`, then `parts`). Both are dragged there. A new category goes last; a feature is added with the + beside its category, last in it, on the palette most of that category uses. What is in front of what is the layer order, and is separate.
+- **Draw** (`src/Sidebar.tsx`, `src/layouts.ts`): the tools in a column, a side on the left and one on the right, each put away with a button. Panels fold, are dragged to any place on either side, and are kept as named layouts in the browser. "Painting" and "Colours" come with the app.
+- **The palette window** opens from anywhere, on what it was opened from, with that drawing's levels. Its pictures always have that thing on, in full, without what covers it if that may be left off (`seenOn` in `src/people.ts`).
+- **Palettes** nothing uses are taken out with "Remove unused" in Kit's list. A feature given a palette takes the colour of the features linked in it.
+- **Build**: what fades (lipstick) has its on/off, colours and opacity together.
+- Words: category, Allow none, Allow multiple, Opacity.
+
+- **Kit** (`src/KitPanel.tsx`) is for setting a kit up. Features by category are a list on the left; the one picked fills the middle: its options as cards, drawn or still to draw, each with a name and a description, then its palette and what Build allows. A pane each for the palettes (what nothing uses is last), the kept characters (exported as presets) and the layer order. A character picked opens in the middle. Nothing in Kit dresses a character. Categories are folders, as in Draw: they fold, and are dragged with what is in them. On top there is only the kit's name; the breadcrumbs are Draw's. A name is plain words until it is tapped (`src/NameEdit.tsx`).
+- **New kit** (`src/NewKit.tsx`, `src/NewKitSteps.tsx`): two steps. The canvas and the features wanted, ticked or added, in categories; then the palettes with those features beside them, ticked for the palette picked. It opens in Kit with everything to draw (`plannedKit` in `src/kit.ts`). What is offered is `OFFERED` there.
+- **Build** (`src/BuildGame.tsx`): a start (default, random, a kept character), then one category at a time, all its features on one page; Finish keeps the character in Kit. It has a character of its own: nothing in Build shows in Draw.
+- **Lashes** are drawn on the character's own eyes; a stroke is carried back to the eye shape they were painted on (`carriedFrom` in `src/paint/snap.ts`).
+- Panels in Draw go left, right or at the bottom, and each can be hidden.
+
+Next, not built: the Export window, a command palette.
+
 ## The goal (Sabrina, 2026-12-30)
 
 Make the app good enough to draw in that Sabrina can repaint the sample kit herself, in the app. She then exports it, and that file becomes the default kit. This decides what is built next, ahead of the phase numbers below.
@@ -194,7 +225,7 @@ Things get one name each, used on screen, in menus, in the plan and in the code.
 |---|---|---|
 | Face, Nose, Eyelids, Hair | "Slot" in some places, nothing in others | **Slot** everywhere |
 | Soft oval, Angular, Soft round | no word; "New face shape" | **Option** as the general word; each slot keeps its own ("face shape", "hairstyle") on its buttons |
-| Skin, Front, Back, Cutout | Layer | **Layer** |
+| Skin, Front, Back, Mask | Layer | **Layer** |
 | Base, Eyes, Makeup, Outfit | Folder | **Folder** |
 | The menu and tiles at the top right | no name | the **Slot** panel: pick the slot, pick or add an option |
 | The long list under it, titled "Slots" | "Slots" | split in two (phase 5): **Layers** and **Character** |
@@ -294,7 +325,7 @@ Functions, not interface. They keep their place in `docs/plan.md`:
 - Layers inside a drawing ("quite necessary"). The Layers panel in phase 5 is made so they fit.
 - How the brushes feel under the Pencil.
 - Starter pictures to repaint (hair cuts, lip highlights).
-- Exports that don't yet match the app (lashes carried between eye shapes, the makeup cutout).
+- Exports that don't yet match the app (lashes carried between eye shapes, what is hidden inside a mask).
 - Kit Painter inside Pixel Forge, and shared packages. Borrowing its parts makes both easier, and decides neither.
 
 ## What Sabrina has to answer

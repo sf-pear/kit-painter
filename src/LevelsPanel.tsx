@@ -46,16 +46,16 @@ export function LevelsPanel({ levels = NO_LEVELS, set, greys, base, mode, onAuto
       {mode ? (
         <>
           <div className="pill wide" role="group" aria-label={COPY.levels}>
-            <button type="button" className="small" title={COPY.fitAbout} aria-pressed={mode === "auto"} disabled={!fitted} onClick={() => onAuto?.()}>{COPY.autoLevels}</button>
+            <button type="button" className="small" aria-pressed={mode === "auto"} disabled={!fitted} onClick={() => onAuto?.()}>{COPY.autoLevels}</button>
             <button type="button" className="small" aria-pressed={mode === "raw"} disabled={isPlain(levels) && mode === "raw"} onClick={() => onRaw?.()}>{COPY.rawLevels}</button>
           </div>
           {mode === "manual" && (
-            <button type="button" className="small" title={COPY.fitAbout} disabled={!fitted} onClick={() => onAuto?.()}>{COPY.snapToAuto}</button>
+            <button type="button" className="small" disabled={!fitted} onClick={() => onAuto?.()}>{COPY.snapToAuto}</button>
           )}
         </>
       ) : (
         <div className="pair">
-          <button type="button" className="small" title={COPY.fitAbout} disabled={!fitted} onClick={() => fitted && set(fitted)}>{COPY.fitLevels}</button>
+          <button type="button" className="small" disabled={!fitted} onClick={() => fitted && set(fitted)}>{COPY.fitLevels}</button>
           <button type="button" className="small" disabled={isPlain(levels)} onClick={() => set(undefined)}>{COPY.reset}</button>
         </div>
       )}

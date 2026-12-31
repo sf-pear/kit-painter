@@ -7,6 +7,7 @@
 - The format number is 1 and stays 1 while there are no users. No old-kit handling anywhere. The painted images are what must be kept safe.
 - There is no Match color. Each feature picks one palette from a searchable list. A palette holds colours, and each colour has its own ramp.
 - Two features can wear the same colour by linking them in Build, per character. Features that share a palette start unlinked.
+- No palette follows another. Face, nose, lids and lips all use Skin colours, with a full nose or only its shadow painted in it. Lipstick, blush and eye makeup each have a palette of their own. Colour palettes are named "… colours".
 - Ramps are linked in the palette window, so a shade moves on all of them together.
 - Kit has Features, Palettes and Layer order. "Allow none" is a checkbox on the feature. There are no player-can-change settings.
 - A new feature opens Layers, ready to paint.

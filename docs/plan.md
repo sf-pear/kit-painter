@@ -22,7 +22,7 @@ Draw a character part once in grey, and get it in any colour. Import art you alr
 - Today's materials are the defaults and look the same as now. Fabric, Leather and Metal are added for clothes.
 - People can add their own materials.
 - A layer is either **Greyscale** (drawn in grey and coloured through a colour list, as every layer is now) or **Keep colours** (the picture's own colours, never recoloured). Keep colours is for coloured tattoos and multicoloured pieces, and for anything that is always one colour: draw it that way. These pictures come in through import, which asks Greyscale or Keep colours for each; the brushes stay grey. Greyscale is the default, so kits from before don't change.
-- A place is dragged along the ramp, on the strip or by its box below, which shows the colour it has now in every colour of the material. Its colour goes with it and the points on both sides spread; places never cross. Where a place is, is the same for every colour. Moving one changes what finished drawings look like. The other points, and adding, naming and deleting them, are under More.
+- In the palette window the strip goes from black, through the shades, to white, and stays still. A shade's box is dragged along it: toward dark its colour gets darker, toward light lighter, the same as its Value slider. The grey it is painted with never changes, and shades never cross. A tap on the picked shade's box renames it. "Reset shades" puts a colour's shades (and those linked with it) back as the palette has them.
 
 **Tuning**
 - The whole strip is the **Ramp**, over the greys it is painted in, numbered 1 (black) to 9 (white). The words are Value, Saturation, Temperature and Hue, in the colour picker too.

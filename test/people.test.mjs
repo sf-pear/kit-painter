@@ -102,3 +102,24 @@ test("people to see a palette on: every option before one comes twice, all weari
   const only = hair.options[1].id;
   for (const c of people.models(doc, "hair", 5, (_, o) => o.id === only)) assert.equal(kit.pickOf(c, hair).id, only);
 });
+
+test("everyone wears the lipstick picked on the canvas, each on their own skin; with none on, nobody does", () => {
+  const mouth = doc.parts.find((p) => p.name === "Mouth"), stick = mouth.layers.find((x) => x.name === "Lipstick"), axis = lists.axisOf(doc, stick), [first, , wine] = lists.listFor(doc, axis).colours;
+  const tones = lists.listFor(doc, lists.SKIN).colours, skin = lists.featureAxis(doc, mouth);
+  const other = lists.withPicked(doc, lists.withPicked(doc, doc.character, axis, first.id), skin, tones[3].id);
+  const put = (n) => ({ ...doc, character: kit.withFades(lists.withPicked(doc, lists.withPicked(doc, doc.character, axis, wine.id), skin, tones[0].id), [stick.id], n) });
+  const on = people.wearing(put(0.5), other, mouth, mouth.options[0]);
+  assert.equal(lists.colourOf(doc, on, axis).id, wine.id);
+  assert.equal(lists.colourOf(doc, on, skin).id, tones[3].id);
+  assert.equal(kit.layerFade(on, mouth, stick), 0.5);
+  assert.equal(kit.layerFade(people.wearing(put(0), other, mouth, mouth.options[0]), mouth, stick), 0);
+});
+
+test("an option's picture leaves off what can be turned off, whatever the kit is made of", () => {
+  const layer = (id, more = {}) => ({ id, name: id, palette: "zz", ...more });
+  const part = { id: "wing", name: "Wing", group: "Robot", layers: [layer("metal"), layer("glow", { fades: true }), layer("rust", { optional: true })], options: [{ id: "w1", name: "One" }] };
+  const seen = people.bareOn({ picks: { wing: "w1" }, colours: {}, fades: { glow: 1 } }, part, part.options[0], () => true);
+  assert.deepEqual(part.layers.map((l) => kit.isOn(seen, l)), [true, false, false]);
+  const glowOnly = people.bareOn({ picks: { wing: "w1" }, colours: {}, fades: { glow: 1 } }, part, part.options[0], (key) => key.endsWith("glow"));
+  assert.equal(kit.isOn(glowOnly, part.layers[1]), true, "all that is drawn stays");
+});

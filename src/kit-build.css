@@ -1,0 +1,169 @@
+/* Kit: its features, the one picked in the middle, and a pane each for palettes, characters and the layer order. */
+.app > .buildgame, .app > .buildstart { grid-area: middle; }
+.middle[hidden] { display: none; }
+.app > .features { gap: 6px; }
+.features > .pill { align-self: flex-start; }
+.featuregroup { display: flex; flex-direction: column; gap: 2px; }
+.groupline { display: flex; align-items: center; gap: 2px; min-height: var(--control); border-radius: var(--radius-control); }
+.groupline h3 { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text-soft); }
+.groupline .bare { flex: none; width: var(--control); height: var(--control); }
+.featurerow { display: flex; align-items: center; border: 1px solid transparent; border-radius: var(--radius-control); }
+.featurerow:hover { background: var(--hover); }
+.featurerow.on { border-color: var(--here-line); background: var(--raised); }
+.foldername { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; height: var(--control); padding: 0 4px; border: 0; background: none !important; text-align: left; font-weight: 600; }
+.foldername svg { flex: none; width: 16px; height: 16px; color: var(--text-soft); }
+.foldername span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.groupline:has(.foldername):hover { background: var(--hover); }
+.infolder { display: flex; flex-direction: column; gap: 2px; margin-left: 12px; padding-left: 6px; border-left: 1px solid var(--line); }
+.infolder .about { margin: 4px 8px; }
+.featurerow.dragging, .featuregroup.dragging { outline: 1px solid var(--chosen); background: var(--hover); }
+.featurerow .grip, .groupline .grip { flex: none; width: 24px; height: var(--control); }
+.rowface { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: auto; padding: 4px; border: 0; background: none !important; text-align: left; }
+.rowface > canvas, .rowface > .notyet { flex: none; width: 44px; height: 44px; min-height: 0; border-radius: var(--radius-picture); }
+.rowface > canvas { background: #6d6d72; }
+.rowface .names { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.rowface .names b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.rowface .names > span { display: flex; gap: 8px; color: var(--text-soft); white-space: nowrap; }
+.notyet { display: block; min-height: 60px; border: 1px dashed var(--outline); border-radius: var(--radius-picture); }
+.facecard canvas, .bigface, .way canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; object-position: top; border-radius: var(--radius-control); background: var(--canvas); }
+.kitside { gap: 14px; }
+.kitside textarea { width: 100%; padding: 6px 8px; border: 1px solid var(--edge); border-radius: var(--radius-control); background: var(--well); color: inherit; font: inherit; line-height: 1.35; resize: vertical; -webkit-user-select: text; user-select: text; }
+.backstep svg { transform: scaleX(-1); }
+.app > .detail { padding: 12px 20px 32px; background: var(--ground); }
+.app > .detail.kitside { gap: 24px; }
+.featuretop { display: flex; align-items: center; gap: 12px; }
+.featuretop select { flex: none; width: auto; max-width: 45%; field-sizing: content; margin-left: -4px; padding: 0 4px; border-color: transparent; background: none; color: var(--text-soft); }
+.featuretop select:hover { background: var(--hover); }
+.featuretop option { background: var(--raised); color: var(--text); }
+.featuretop h2 { display: flex; flex: 1; align-items: center; min-width: 0; margin: 0; font-size: 18px; }
+.maskrow { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.maskrow > .row { flex: 1; min-width: 0; }
+.featuretop > .bare, .maskrow > .bare { flex: none; width: var(--control); height: var(--control); color: var(--text-soft); }
+button.nameedit { display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--control); margin-left: -6px; padding: 0 6px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: text; }
+button.nameedit:hover { background: var(--hover); }
+button.nameedit > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.nameedit > svg { flex: none; width: 16px; height: 16px; color: var(--text-soft); }
+input.nameedit { flex: 1; color: var(--text) !important; min-width: 0; max-width: 360px; height: var(--control) !important; margin-left: -7px; padding: 0 6px !important; font: inherit !important; font-weight: 600 !important; }
+.planline > .nameedit { flex: 1; margin-left: 0; }
+.planline > button.nameedit { padding: 0 2px; }
+.featuresets .row.two { grid-template-columns: 110px minmax(0, 1fr); }
+.detail .group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.optioncards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.optioncard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
+.optioncard.on { border-color: var(--here-line); }
+.optionface { display: block; width: 100%; height: auto; padding: 0; border: 0; background: none !important; }
+.optionface > canvas, .optionface > .notyet { display: grid; place-items: center; width: 100%; height: auto; aspect-ratio: 1; border-radius: var(--radius-picture); }
+.optionface > canvas { background: var(--canvas); }
+.optioncard textarea { field-sizing: content; max-height: 120px; resize: none; }
+.optioncard > .withicon { justify-content: center; margin-top: auto; }
+.featuresets { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; align-items: start; }
+.person { align-items: center; }
+.app > .person > * { width: min(100%, 420px); }
+.palettelist { display: flex; flex-direction: column; gap: 6px; }
+.planline { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.planline input { flex: 1; }
+.planline .bare { flex: none; }
+.faceslist { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.facecard { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; height: auto; padding: 6px 6px 8px; border-color: var(--line); border-radius: var(--radius-card); background: var(--panel); }
+.facecard:hover { background: var(--hover); }
+.facecard[aria-pressed="true"] { border-color: var(--here-line); background: var(--raised); }
+.facecard > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 1360px) { .optioncards { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); } }
+
+/* Build: the character in the light, one choice at a time. */
+.buildgame, .buildstart { position: relative; min-height: 0; overflow: hidden; background: radial-gradient(ellipse 60% 70% at 42% 42%, #57496a 0%, #352d42 45%, var(--ground) 100%); }
+.buildgame { display: grid; grid-template-columns: 104px minmax(0, 1fr) 380px; gap: 16px; padding: 16px; }
+.rail { display: flex; flex-direction: column; justify-content: center; gap: 6px; min-height: 0; overflow-y: auto; z-index: 2; }
+.rail button { display: flex; flex-direction: column; align-items: center; gap: 4px; height: auto; flex: none; padding: 5px; border-color: transparent; background: none; color: var(--text-soft); font-size: 12px; }
+.rail button[aria-pressed="true"] { color: #fff; }
+.scene { display: grid; place-items: center; min-width: 0; min-height: 0; container-type: size; }
+.frame { width: min(100cqw, 100cqh); aspect-ratio: 1; overflow: hidden; -webkit-mask: radial-gradient(closest-side, #000 84%, #0000 100%), linear-gradient(#000, #000 82%, #0000); -webkit-mask-composite: source-in; mask: linear-gradient(90deg, #0000, #000 7%, #000 93%, #0000), linear-gradient(#0000, #000 5%, #000 80%, #0000); mask-composite: intersect; }
+.frame canvas { display: block; width: 100%; height: 100%; transform-origin: 0 0; transition: transform 550ms cubic-bezier(0.3, 0, 0.1, 1); background: none; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .frame canvas, .choice { transition: none; animation: none !important; } }
+.gametools { position: absolute; left: 120px; right: 396px; bottom: 20px; display: flex; justify-content: center; gap: 8px; }
+.gametools button[aria-pressed="true"] { border-color: var(--chosen); }
+.choice { display: flex; flex-direction: column; min-height: 0; border: 1px solid #ffffff1c; border-radius: 12px; background: #1f1f24d9; backdrop-filter: blur(14px); box-shadow: 0 16px 50px #0006; }
+.choices { flex: 1; display: flex; flex-direction: column; gap: 20px; min-height: 0; padding: 16px; overflow-y: auto; animation: come-in 260ms cubic-bezier(0.2, 0, 0, 1); }
+.choices > * { flex: none; }
+/* Moving the whole page sideways would show a scrollbar for a moment: it only fades. */
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes come-in { from { opacity: 0; transform: translateX(10px); } }
+.gametiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.gametiles button { display: flex; flex-direction: column; gap: 6px; height: auto; min-width: 0; padding: 0 0 9px; overflow: hidden; border: 2px solid transparent; border-radius: 10px; background: #ffffff0d; }
+.gametiles button:hover { background: #ffffff1a; }
+.gametiles button[aria-pressed="true"] { border-color: #fff; background: #ffffff1f; }
+.nothing { height: 116px; background: linear-gradient(to top right, #0000 calc(50% - 1px), #ffffff40, #0000 calc(50% + 1px)); }
+.gamecolours { display: flex; flex-direction: column; gap: 10px; }
+.gameswatches { display: flex; flex-wrap: wrap; gap: 12px; padding: 4px; }
+.gameswatches button { width: 42px; height: 42px; padding: 0; border: 2px solid #0005; border-radius: 50%; }
+.gameswatches button[aria-pressed="true"] { box-shadow: 0 0 0 3px #26262c, 0 0 0 5px #fff; }
+.gameslide { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; }
+.apart { display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 10px; background: #ffffff0a; }
+.choice footer { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-top: 1px solid #ffffff14; }
+.choice footer .square { width: 44px; height: 44px; }
+.buildstart { display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 24px; padding: 24px; overflow-y: auto; background: radial-gradient(ellipse 70% 80% at 50% 40%, #57496a 0%, #352d42 45%, var(--ground) 100%); animation: fade-in 260ms; }
+.buildstart h1 { margin: 0; font-size: 30px; font-weight: 600; }
+.ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.way { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 220px; height: auto; padding: 10px 10px 16px; border: 2px solid #ffffff1c; border-radius: 12px; background: #1f1f2499; }
+.way:hover { border-color: #fff; }
+.way b { font-size: 15px; }
+.dice { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: var(--radius-control); background: #453a55; }
+.dice svg { width: 72px; height: 72px; stroke-width: 1.2; }
+.buildstart .faceslist { display: flex; flex-wrap: wrap; justify-content: center; }
+.buildstart .facecard { width: 100px; border-color: #ffffff1c; background: #1f1f2499; }
+.reveal { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: #17151cd9; backdrop-filter: blur(10px); }
+.reveal form { display: flex; flex-direction: column; gap: 12px; width: min(380px, 100%); }
+@media (max-width: 900px) {
+  .buildgame { grid-template: auto minmax(0, 1fr) 44% / minmax(0, 1fr); gap: 8px; padding: 8px; }
+  .rail { flex-direction: row; justify-content: safe center; overflow: auto hidden; }
+  .gametools { left: 8px; right: 8px; bottom: calc(44% + 16px); }
+  .gametiles { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+}
+
+
+.rail canvas { width: 52px; height: 52px; border: 2px solid #ffffff22; border-radius: 50%; background: #453a55; transition: border-color 150ms, transform 150ms; }
+.rail button[aria-pressed="true"] canvas { border-color: #fff; transform: scale(1.08); }
+.gametiles canvas { width: 100%; height: 116px; object-fit: cover; background: #453a55; }
+.choice footer .num { flex: 1; }
+.dice svg { width: 72px; height: 72px; }
+.kitside .heading .bare { margin-left: auto; }
+.kitside .heading .bare + .bare { margin-left: 0; }
+.kitside > * { flex-shrink: 0; }
+.choice > h2 { margin: 0; padding: 14px 16px; border-bottom: 1px solid #ffffff14; font-size: 15px; font-weight: 600; }
+.gamepart { display: flex; flex-direction: column; gap: 14px; }
+.gamepart + .gamepart { padding-top: 20px; border-top: 1px solid #ffffff14; }
+.gamepart h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.ordering .seeing button:not(.square) { padding: 0 8px; }
+.ordering .seeing { align-items: center; }
+.ordering .seeing > .square { width: 36px; height: 36px; padding: 0; }
+.ordering .seeing { flex-wrap: wrap; justify-content: flex-start; padding: 0; }
+.featurehead .closebutton { flex: none; }
+.layerpalette { display: flex; flex-direction: column; gap: 4px; }
+.layerpalette + .layerpalette { margin-top: 6px; }
+
+/* New kit: two steps in one window that keeps its size. */
+.window.planning { width: min(980px, 100%); height: min(760px, 100%); gap: 14px; padding: 16px 20px; overflow: hidden; }
+.planning > * { flex: none; }
+.planbody { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; overflow-y: auto; }
+.plantop { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+.plantop > * { display: flex; align-items: center; gap: 10px; }
+.plantop > * > span { color: var(--text-soft); }
+.planstep { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.planstep h3 { margin: 8px 0 2px; font-size: 13px; font-weight: 600; color: var(--text-soft); }
+.plancategories { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
+.plancard { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 6px 8px 10px 10px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--well); }
+.plancard.on { border-color: var(--here-line); background: var(--raised); }
+.plancard .chip { height: var(--control); }
+.plancard .chip svg { width: 14px; height: 14px; }
+.plancard .chips > input { width: 130px; }
+.planpair { flex: 1 1 0 !important; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; min-height: 0; }
+.planlist { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding-right: 6px; overflow-y: auto; }
+.planlist > * { flex: none; }
+.planswatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+button.planuses { height: auto; padding: 2px 0; border: 0; background: none !important; color: var(--text-soft); font-size: 12px; text-align: left; white-space: normal; }
+.planuse small { margin-left: auto; color: var(--text-soft); }
+.planuse small + .kitdots { margin-left: 0; }
+.planfoot { display: flex; gap: 8px; }
+.planfoot .primary { min-width: 120px; margin-left: auto; }
+@media (pointer: coarse) { .planswatches .swatch { width: 40px; height: 40px; } }

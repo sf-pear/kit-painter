@@ -1,17 +1,19 @@
+import { AddButton } from "./AddButton";
 import { CloseButton } from "./CloseButton";
-import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MATERIALS, SLIDERS, rampGradient, blendOf, rampOf, rampMaterial, between, MAX_SHADES, MIN_SHADES, seedRamp, type Material, type ColourRamp } from "./paint/ramp";
+import { ContextMenu } from "./ContextMenu";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { DEFAULT_MATERIALS, SLIDERS, rampGradient, blendOf, rampOf, rampMaterial, spotsOf, stripOf, between, MAX_SHADES, MIN_SHADES, seedRamp, type Material, type ColourRamp } from "./paint/ramp";
 import type { HistoryEntry } from "./paint/painting";
-import { changeOf, isTuned, untuned, withChange, type Slider, type Who } from "./paint/tuning";
+import { changeOf, isReshaded, reshaded, withShadeAt, withSlider, type Slider, type Who } from "./paint/tuning";
 import type { ColourActions } from "./ColourLists";
 import { coloursFor, listFor, withPicked, withoutPalette, type Colour } from "./lists";
-import { type Character, type Doc } from "./kit";
+import { type Character, type Doc, type Part } from "./kit";
 import type { Ask } from "./Ask";
 import { BlendFields } from "./BlendFields";
 import { History } from "./History";
-import { CloseUpIcon, DiceIcon, LinkIcon, MoreIcon, GripIcon, HistoryIcon, RedoIcon, UndoIcon } from "./icons";
+import { CloseUpIcon, ZoomOutIcon, DiceIcon, LinkIcon, MoreIcon, GripIcon, HistoryIcon, RedoIcon, UndoIcon } from "./icons";
 import { useReorder } from "./reorder";
-import { MarkButtons, RampStrip, marksOf, type MoveMark } from "./RampStrip";
+import { MarkButtons, RampStrip, marksOf, type Mark, type MoveMark } from "./RampStrip";
 import { COPY, materialName, shadeName } from "./copy";
 
 /** One of the window's characters, by the canvas it is on. `grey`: shown without its colours. */
@@ -27,7 +29,6 @@ export const MODELS = 32;
 export function lineupOf(doc: Doc, people: readonly Character[], palette: string, who?: string): Shown[] {
   const m = doc.palettes.find((x) => x.id === palette) ?? doc.palettes[0]!, colours = coloursFor(doc, m);
   const person = (i: number) => people[i % people.length] ?? doc.character;
-  // What is locked to another palette takes that one along: lips are seen on the skin they belong to.
   const inColour = ({ colour, axes }: (typeof colours)[number], c: Character) => axes.reduce((x, axis) => withPicked(doc, x, axis, colour.id), c);
   const alone = colours.find((x) => x.colour.id === who);
   return [
@@ -44,7 +45,7 @@ const settled = (v: number) => (Math.abs(v) < 4 ? 0 : v / 100);
  * How each palette turns grey into colour. What is picked is what changes: a shade, for every colour or
  * for one, with three sliders. It edits the kit's own data, so what is seen here is what is kept, painted and exported.
  */
-export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, history, jump, id, choose, ask, small, ratio, reroll, closeUp, setCloseUp, close }: {
+export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, history, jump, id, choose, ask, small, ratio, users, shownOn, showOn, levels, reroll, closeUp, setCloseUp, close }: {
   doc: Doc;
   /** `label`: what the step is called in History. Changes with the same key are undone together. */
   change: (change: (d: Doc) => Doc, label: string, key?: string) => void;
@@ -64,6 +65,12 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
   ask: Ask;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   ratio: number;
+  /** The features it colours, and the one it is shown on. */
+  users: Part[];
+  shownOn: Part | undefined;
+  showOn: (p: Part) => void;
+  /** The levels of the drawing it is shown on. */
+  levels: ReactNode;
   /** Other people in the pictures. */
   reroll: () => void;
   /** Absent: what the palette colours fills the picture already, there is nothing to come closer to. */
@@ -79,6 +86,7 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
   const drag = useRef(Date.now());
   const historyButton = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number }>(), closeMenu = useCallback(() => setMenuAt(undefined), []);
   const hold = { onPointerDown: () => { drag.current++; }, onFocus: () => { drag.current++; } };
 
   // ----- what is picked: a shade, and who changes -----
@@ -91,49 +99,42 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
   const who: Who = colours.some((c) => c.id === only) ? only : undefined;
   const [linked, setLinked] = useState<string[]>([]);
   const selected = rampMaterial(m, who);
-  const marks = marksOf(selected);
+  /** The shades where they are on the strip: under the colour they have. */
+  const spots = spotsOf(selected, who);
+  const marks = marksOf(selected).map((x, i): Mark => ({ ...x, at: spots[i]!, grey: x.at }));
   const shade = selected.shades.find((s) => s.id === picked) ?? selected.shades.find((s) => s.id === selected.base) ?? selected.shades[0]!;
   const index = selected.shades.indexOf(shade);
   const peers = colours.filter(c => c.id !== who && rampMaterial(m,c.id).shades.some(s => s.id === shade.id));
   const targets = peers.filter(c => linked.includes(c.id));
-  const moveStop = (id: string, at: number) => {
-    const source = selected.shades.find(s => s.id === id);
-    if (!source || !who) return;
-    const delta = at - source.at;
-    edit(x => ({ ...x, colours: x.colours?.map(c => {
-      if (c.id !== who && !linked.includes(c.id)) return c;
-      const ramp = seedRamp(rampMaterial(x,c.id));
-      const i = ramp.shades.findIndex(s => s.id === id);
-      const stop = ramp.shades[i];
-      if (!stop) return c;
-      stop.at = Math.max(ramp.shades[i-1]?.at ?? 0, Math.min(ramp.shades[i+1]?.at ?? 1, stop.at + delta));
-      return {...c, ramp};
-    }) }), COPY.stopPosition, who+":"+id);
-  };
-  const editStops = (next: ColourRamp, label: string, key?: string) => {
+  /** The colours picked, one or linked, whose shades aren't as the palette has them. */
+  const bent = [...(who ? [who] : []), ...targets.map((c) => c.id)].filter((id) => isReshaded(m, id));
+  const editShades = (next: ColourRamp, label: string, key?: string) => {
     edit((x) => who ? { ...x, colours: x.colours?.map((c) => c.id === who ? { ...c, ramp: seedRamp(next) } : c) } : { ...x, ...seedRamp(next) }, label, key);
   };
-  const addStop = () => {
+  const addShade = () => {
     const at = Math.min(index, selected.shades.length - 2);
     const left = selected.shades[at]!, right = selected.shades[at + 1]!;
     const id = crypto.randomUUID();
-    const stop = { id, name: COPY.newStop(selected.shades.length + 1), at: (left.at + right.at) / 2, ...between(left, right, 0.5) };
+    const added = { id, name: COPY.newShade(selected.shades.length + 1), at: (left.at + right.at) / 2, ...between(left, right, 0.5) };
     const shades = [...selected.shades];
-    shades.splice(at + 1, 0, stop);
-    editStops({ shades, base: selected.base }, COPY.newRampStop);
+    shades.splice(at + 1, 0, added);
+    editShades({ shades, base: selected.base }, COPY.addShade);
     setPicked(id);
   };
-  const updateStop = (patch: { at?: number; name?: string }, label: string, key?: string) => {
-    editStops({ base: selected.base, shades: selected.shades.map((s) => s.id === shade.id ? { ...s, ...patch } : s) }, label, key);
+  const renameShade = async () => {
+    const name = (await ask.name(COPY.renameShade, shadeName(shade)))?.trim();
+    if (name) editShades({ base: selected.base, shades: selected.shades.map((s) => (s.id === shade.id ? { ...s, name } : s)) }, COPY.renameShade);
   };
   const by = changeOf(m, who, shade.id);
-  /** A shade's grey is given once: the boxes are picked, not moved. */
-  const pickShade: MoveMark = { to: who ? moveStop : undefined, take: (its) => { drag.current++; setPicked(its); } };
+  /** A shade's grey is given once. Dragging makes its colour lighter or darker: it is the Value slider. */
+  const pickShade: MoveMark = { to: (its, at) => edit((x) => withShadeAt(x, who, its, at, targets.map((c) => c.id)), COPY.stepTuned(titleOf(selected.shades.find((s) => s.id === its) ?? shade), COPY.tuners.value.name), `${who ?? ""}:${its}:value`), take: (its) => { drag.current++; setPicked(its); } };
   const nameOf = (c: Colour) => c.name || COPY.unnamedColour;
   const one = colours.find((c) => c.id === who);
-  const title = [shadeName(shade), ...(one ? [COPY.onlyColour(nameOf(one))] : colours.length ? [COPY.everyColour] : [])].join(" · ");
+  const titleOf = (s: typeof shade) => [shadeName(s), ...(one ? [COPY.onlyColour(nameOf(one))] : colours.length ? [COPY.everyColour] : [])].join(" · "), title = titleOf(shade);
   const rampIn = (c: Colour | undefined, of = m) => rampOf(of, c?.colour ?? "", c?.id);
   const ramps = one ? [rampIn(one)] : colours.length ? colours.map((c) => rampIn(c)) : [rampIn(undefined)];
+
+  const strips = one ? [stripOf(m, one.colour, one.id)] : colours.length ? colours.map((c) => stripOf(m, c.colour, c.id)) : [stripOf(m)];
 
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
@@ -175,13 +176,7 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
     <label className="tuner" key={s}>
       <b>{COPY.tuners[s].name}</b>
       <span>{COPY.tuners[s].low}</span>
-      <input type="range" min={-100} max={100} step={1} value={Math.round(by[s] * 100)} aria-label={COPY.tuners[s].name} {...hold} onChange={(e) => { const to = settled(Number(e.target.value)); edit((x) => { let result = x;
-        for (const id of [who, ...targets.map(c => c.id)]) {
-          const value = id === who ? to : changeOf(x,id,shade.id)[s] + to - by[s];
-          const changed = withChange(rampMaterial(result,id),id,shade.id,s,value);
-          result = { ...result, tune: changed.tune };
-        }
-        return result; }, COPY.stepTuned(title, COPY.tuners[s].name), `${who ?? ""}:${shade.id}:${s}`); }} />
+      <input type="range" min={-100} max={100} step={1} value={Math.round(by[s] * 100)} aria-label={COPY.tuners[s].name} {...hold} onChange={(e) => { const to = settled(Number(e.target.value)); edit((x) => withSlider(x, who, shade.id, s, to, targets.map((c) => c.id)), COPY.stepTuned(title, COPY.tuners[s].name), `${who ?? ""}:${shade.id}:${s}`); }} />
       <span>{COPY.tuners[s].high}</span>
     </label>
   );
@@ -192,8 +187,9 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
       <div className="window tuning" role="dialog" aria-label={COPY.materials}>
         <div className="heading">
           <span>{materialName(m)}</span>
+          <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(materialName(m))} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenuAt({ x: r.left, y: r.bottom + 2 }); }}><MoreIcon /></button>
           <span className="undos">
-            {closeUp !== undefined && <button className="square" aria-pressed={closeUp} title={COPY.closeUp} aria-label={COPY.closeUp} onClick={() => setCloseUp(!closeUp)}><CloseUpIcon /></button>}
+            {closeUp !== undefined && <button className="square" title={closeUp ? COPY.zoomOut : COPY.closeUp} aria-label={closeUp ? COPY.zoomOut : COPY.closeUp} onClick={() => setCloseUp(!closeUp)}>{closeUp ? <ZoomOutIcon /> : <CloseUpIcon />}</button>}
             <button className="square" title={COPY.random} aria-label={COPY.random} onClick={reroll}><DiceIcon /></button>
             <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-expanded={historyOpen} aria-pressed={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><HistoryIcon /></button>
             <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!undo} onClick={undo}><UndoIcon /></button>
@@ -201,35 +197,42 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
             <CloseButton onClick={close} />
           </span>
         </div>
+        {users.length > 1 && <div className="shownon" role="group" aria-label={COPY.shownOn}>
+          <span className="status">{COPY.shownOn}</span>
+          {users.map((p) => <button key={p.id} className="small" aria-pressed={p === shownOn} onClick={() => showOn(p)}>{p.name}</button>)}
+        </div>}
+        {axis && colours.length > 0 && <div className="heading"><span>{COPY.colours}</span><AddButton label={COPY.addColour} add={(by) => colourActs.add(axis, by)} /></div>}
         <div className="who" role="group" aria-label={COPY.whoChanges} ref={order.box}>
-          {axis && colours.length > 0 && <button className="addcolour" onClick={(e) => colourActs.add(axis, e.currentTarget.getBoundingClientRect())}><span className="dot plus">+</span><span>{COPY.addColour}</span></button>}
           {colours.map((c) => (
             <div className={`whocell${order.dragging === c.id ? " dragging" : ""}`} key={c.id} data-move={c.id}>
               <button aria-pressed={who === c.id} onClick={() => {setOnly(c.id); setLinked([]);}} onContextMenu={axis ? (e) => colourActs.menu(e, axis, c.id) : undefined}>
                 {picture(c.id, 240)}
-                <span>{nameOf(c)}{isTuned(m, c.id) && ` · ${COPY.tuned}`}</span>
+                <span>{nameOf(c)}</span>
               </button>
-              {axis && <button className="dot" style={{ background: c.colour }} title={COPY.changeColourOf(nameOf(c))} aria-label={COPY.changeColourOf(nameOf(c))} onClick={(e) => colourActs.edit(listFor(doc, axis).id, c.id, e.currentTarget.getBoundingClientRect())} />}
-              {colours.length > 1 && <button className="grip" title={COPY.dragColour(nameOf(c))} aria-label={COPY.dragColour(nameOf(c))} {...order.handle(c.id)}><GripIcon /></button>}
+              {axis && <button className="dot" style={{ background: c.colour }} title={COPY.tips.colour} aria-label={COPY.changeColourOf(nameOf(c))} onClick={(e) => colourActs.edit(listFor(doc, axis).id, c.id, e.currentTarget.getBoundingClientRect())} />}
+              {colours.length > 1 && <button className="grip" title={COPY.tips.move} aria-label={COPY.dragColour(nameOf(c))} {...order.handle(c.id)}><GripIcon /></button>}
             </div>
           ))}
           {!colours.length && <div className="only">{picture("one", 240)}<span>{COPY.inColour}</span></div>}
           <div className="only">{picture("grey", 240)}<span>{COPY.inGrey}</span></div>
         </div>
+        {levels}
         <div className="heading">
           <span>{one ? nameOf(one) : materialName(m)} · {targets.length ? (targets.length+1)+" linked ramps" : "Shading"}</span>
-          {one && peers.length > 0 && <button className="small" style={{ marginLeft: "auto" }} onClick={() => setLinked(targets.length === peers.length ? [] : colours.map(c => c.id))}>{targets.length === peers.length ? "Unlink all" : "Link all"}</button>}
-          {one && axis && <button className="bare" aria-haspopup="menu" title={COPY.menuFor(nameOf(one))} aria-label={COPY.menuFor(nameOf(one))} onClick={(e) => colourActs.menu(e, axis, one.id)}><MoreIcon /></button>}
+          {bent.length > 0 && <button className="small" style={{ marginLeft: "auto" }} onClick={() => edit((x) => bent.reduce(reshaded, x), COPY.resetShades)}>{COPY.resetShades}</button>}
+          {one && peers.length > 0 && <button className="small" style={bent.length ? undefined : { marginLeft: "auto" }} onClick={() => setLinked(targets.length === peers.length ? [] : colours.map(c => c.id))}>{targets.length === peers.length ? "Unlink all" : "Link all"}</button>}
+          {one && axis && <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(nameOf(one))} onClick={(e) => colourActs.menu(e, axis, one.id)}><MoreIcon /></button>}
+          {(one || !colours.length) && <AddButton label={COPY.addShade} disabled={selected.shades.length >= MAX_SHADES} add={addShade} />}
         </div>
-        <RampStrip ramps={ramps} marks={marks} on={shade.id} move={pickShade}>
-          <MarkButtons ramps={ramps} marks={marks} on={shade.id} move={pickShade} />
+        <RampStrip strip ramps={strips} marks={marks} on={shade.id} move={pickShade}>
+          <MarkButtons ramps={ramps} marks={marks} on={shade.id} move={pickShade} rename={one || !colours.length ? () => void renameShade() : undefined} />
         </RampStrip>
 
         {one && colours.filter(c => c !== one).map(c => {
           const active = linked.includes(c.id);
           const compatible = peers.includes(c);
           return <div key={c.id} className="ramppeer">
-            <button className="square" disabled={!compatible} aria-label={"Link "+nameOf(c)} title={compatible ? "Move and tune this shade together" : "This ramp has no corresponding stop"} aria-pressed={active && compatible}
+            <button className="square" disabled={!compatible} aria-label={"Link "+nameOf(c)} title="Link" aria-pressed={active && compatible}
               onClick={() => setLinked(active ? linked.filter(id => id !== c.id) : [...linked,c.id])}><LinkIcon/></button>
             <button className="small" onClick={() => {setOnly(c.id); setLinked([]);}}>{nameOf(c)}<i style={{background:rampGradient(rampIn(c))}}/></button>
           </div>;
@@ -238,24 +241,12 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
           <summary>{COPY.fineTune}</summary>
         <div className="tunetitle">
           <span aria-live="polite">{title}</span>
-          {who !== undefined && isTuned(m, who) && <button className="small" onClick={() => edit((x) => untuned(x, who), COPY.sameAsOthers)}>{COPY.sameAsOthers}</button>}
         </div>
         {SLIDERS.map(tuner)}
         {(one || !colours.length) && <div className="morerows">
-          <label className="row two">
-            <span>{COPY.stopPosition}</span>
-            <input type="range" min={selected.shades[index - 1]?.at ?? 0} max={selected.shades[index + 1]?.at ?? 1}
-              step="any" value={shade.at} {...hold} onChange={(e) => who ? moveStop(shade.id,Number(e.target.value)) : updateStop({ at: Number(e.target.value) }, COPY.stopPosition, shade.id)} />
-          </label>
           <div className="wrap">
-            <button className="small" disabled={shade.id === selected.base} onClick={() => editStops({ shades: selected.shades, base: shade.id }, COPY.setBase)}>{COPY.setBase}</button>
-            <button className="small" onClick={async () => {
-              const name = (await ask.name(COPY.renameStop, shadeName(shade)))?.trim();
-              if (name) updateStop({ name }, COPY.renameStop);
-            }}>{COPY.renameStop}</button>
-            <button className="small" disabled={selected.shades.length >= MAX_SHADES} onClick={addStop}>{COPY.newRampStop}</button>
             <button className="small" disabled={selected.shades.length <= MIN_SHADES || shade.id === selected.base}
-              onClick={() => editStops({ shades: selected.shades.filter((s) => s !== shade), base: selected.base }, COPY.removeRampStop)}>{COPY.removeRampStop}</button>
+              onClick={() => editShades({ shades: selected.shades.filter((s) => s !== shade), base: selected.base }, COPY.removeShade)}>{COPY.removeShade}</button>
           </div>
         </div>}
         </details>
@@ -267,16 +258,14 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
               if ("opacity" in to) edit((x) => ({ ...x, ...to }), COPY.opacity, "opacity");
               else edit(({ blend: _was, ...x }) => (to.blend === "normal" ? x : { ...x, ...to }), COPY.stepBlend(COPY.blends[to.blend]));
             }} />
-            {(
-              <div className="pair">
-                <button className="small" onClick={() => void rename()}>{COPY.renameShort}</button>
-                <button className="small" onClick={() => void duplicate()}>{COPY.duplicate}</button>
-                {isOwn && <button className="small danger" onClick={() => void remove()}>{COPY.remove}</button>}
-              </div>
-            )}
           </div>
         </details>
       </div>
+      {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} close={closeMenu} rows={[
+        { name: COPY.renameOpen, pick: () => void rename() },
+        { name: COPY.duplicate, pick: () => void duplicate() },
+        ...(isOwn ? ["-" as const, { name: COPY.deleteOpen, danger: true, pick: () => void remove() }] : []),
+      ]} />}
       {historyOpen && <History button={historyButton} below entries={history} start={COPY.asOpened} jump={jump} close={() => setHistoryOpen(false)} />}
     </div>
   );

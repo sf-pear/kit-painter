@@ -354,7 +354,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
                                 return (
                                   <td key={l.id}>
                                     {i !== undefined ? chip(i, drawn(key)) : (
-                                      <button className="place" disabled={!item} title={COPY.placeHere(o.name, l.name)} aria-label={COPY.placeHere(o.name, l.name)} onClick={() => put({ optionId: o.id, layerId: l.id })}>{drawn(key) ? COPY.drawn : "+"}</button>
+                                      <button className="place" disabled={!item} title={COPY.tips.place} aria-label={COPY.placeHere(o.name, l.name)} onClick={() => put({ optionId: o.id, layerId: l.id })}>{drawn(key) ? COPY.drawn : "+"}</button>
                                     )}
                                   </td>
                                 );
@@ -372,7 +372,7 @@ export function ImportImages({ doc, files, drawn, filled, ask, done, close }: {
         )}
         {items && (
           <div className="comparebar">
-            <button className="small" title={COPY.fitAbout} disabled={!placed.length || busy} onClick={autoAll}>{COPY.autoAll}</button>
+            <button className="small" disabled={!placed.length || busy} onClick={autoAll}>{COPY.autoAll}</button>
             <button className="small" disabled={!placed.length || busy} onClick={rawAll}>{COPY.rawAll}</button>
             <span className="gap" />
             <button className="primary" disabled={!placed.length || busy} onClick={() => void finish()}>{busy ? COPY.importing : COPY.importCount(placed.length)}</button>

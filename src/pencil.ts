@@ -3,7 +3,7 @@
  * first. A slider then no longer moves by itself, so it is moved here. Text boxes and lists that scroll are left alone.
  */
 type PencilTouch = Touch & { touchType?: string };
-const DRAGGED = "canvas.painting, .stage, .rampband, .markbuttons, .grip, .swatches.movable, .colourfield, .colourslide";
+const DRAGGED = "canvas.painting, .stage, .sideedge, .rampband, .markbuttons, .grip, .swatches.movable, .colourfield, .colourslide";
 
 export function keepPencilDragging(): () => void {
   let held: { slider: HTMLInputElement; x: number; from: number } | undefined;

@@ -4,7 +4,7 @@ import type { MappedLayer, Snap } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
 import type { Cast } from "./people";
-import { SKIN, axesOf, canLock, colourOf, layerRamp, listFor, materialOf, paletteFor } from "./lists";
+import { SKIN, axesOf, axisOf, colourOf, everyCharacter, featureAxis, layerRamp, linkColour, listFor, materialOf, paletteFor, withFeaturePalette } from "./lists";
 
 export { hasOwnColour, materialOf } from "./lists";
 
@@ -29,11 +29,11 @@ export type Layer = {
   keep?: true | undefined;
   /** With `keep`: the id of one of the kit's blends, how it sits on what is under it; absent: it covers it. */
   blendId?: string | undefined;
-  /** An opening: never shown itself, it cuts the layers clipped to it to where it is painted. */
+  /** A mask: never shown itself, others show inside or outside where it is painted. */
   mask?: true | undefined;
-  /** The id of the cutout that cuts it (shows only inside). */
+  /** The id of the layer it shows only inside: a mask, or any painted layer. */
   clip?: string | undefined;
-  /** The id of the cutout that punches a hole in it (shows only outside, e.g. makeup never paints over the eyeball). */
+  /** The id of the layer it is hidden inside: a mask, or any painted layer. */
   exclude?: string | undefined;
   /** The id of the opening this layer follows (eyelashes): drawn on one eye shape, it is carried to whichever is worn. */
   snap?: string | undefined;
@@ -41,11 +41,11 @@ export type Layer = {
   warpsWithBuild?: true | undefined;
   /** Soft-painted makeup mask (blush, eye makeup, lipstick): coverage in alpha, tinted with a makeup colour. */
   makeupMask?: true | undefined;
-  /** Clipped to the active Head/Face silhouette (e.g. blush never bleeds outside the jaw). */
-  clipToHead?: true | undefined;
+  /** Turned on and off, and as strong as wanted, apart from the rest of its feature (lipstick on lips). Off until a character has it on. */
+  fades?: true | undefined;
 };
 /** `drawnOn`: for a layer that snaps, the option of the opening's part (the eye shape) it was drawn on; absent: that part's first. */
-export type Option = { id: string; name: string; drawnOn?: string | undefined };
+export type Option = { id: string; name: string; /** What it should be, in words, drawn or not. */ about?: string | undefined; drawnOn?: string | undefined };
 /** `many`: several of its options can be worn at once (tattoos, accessories, face lines). */
 export type Part = {
   components?: { id: string; name: string }[] | undefined;
@@ -54,7 +54,7 @@ export type Part = {
   palette?: string | undefined;
   id: string; name: string; layers: Layer[]; options: Option[]; canBeEmpty?: boolean | undefined; many?: boolean | undefined; /** The heading it is listed under, with others of the same. */ group?: string | undefined; /** How strongly it shows is set per character (ageing, freckles). */ fades?: boolean | undefined; /** Stays showing while something else is shown alone, as a folder kept showing does. */ keep?: true | undefined; /** The slots shown with it when only it shows, by id (for eye makeup: the eyes). */ with?: string[] | undefined };
 /** One character: which option each part shows (null: left off; absent: its first; a list for a part worn several at once, absent: none), and the ids of its colours: by the palette they are in, or by the layer where every layer has its own. */
-export type Character = { links?: string[][]; picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined; /** The switches turned off, by layer id. */ off?: string[] | undefined };
+export type Character = { links?: string[][]; picks: Record<string, string | null | string[]>; /** How strongly a part that fades shows, 0–1, by the part's id; absent: fully. By the layer's id for a layer that fades by itself; absent: off. */ fades?: Record<string, number> | undefined; /** Clamped neck/shoulder build percentage (-12 to +18); absent: 0. */ build?: number | undefined; /** What the character is called, once it has a name. */ name?: string | undefined; /** The colour of a layer that has its own (a top, a hat), by the layer's id; absent: the first of its list. */ colours?: Record<string, string> | undefined; /** The switches turned off, by layer id. */ off?: string[] | undefined };
 export type Saved = Character & { id: string; name: string };
 /** Normalized vertical band (0–1 from top) where the Build neck/shoulder warp ramps from 0 to full. */
 export type BuildBand = { start: number; end: number };
@@ -115,7 +115,7 @@ export type Doc = {
   buildBand?: BuildBand | undefined;
 };
 
-type UsualLayer = { name: string; palette: string; back?: true; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; clipToHead?: true; keep?: true; blendId?: string };
+type UsualLayer = { name: string; palette: string; back?: true; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; /** Shows only inside the usual part of this name. */ inside?: string; keep?: true; blendId?: string; fades?: true };
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
 export type UsualPart = { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] };
 export const USUAL_PARTS: readonly UsualPart[] = [
@@ -128,23 +128,23 @@ export const USUAL_PARTS: readonly UsualPart[] = [
   { name: "Ears", one: "ears", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
   { name: "Face", one: "face shape", group: "Base", layers: [{ name: "Skin", palette: "skin" }] },
   { name: "Face lines", one: "face line", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Skin", palette: "skin" }] },
-  { name: "Freckles and marks", one: "mark", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Shadow", palette: "shadow" }] },
+  { name: "Freckles and marks", one: "mark", group: "Tattoos & Marks", many: true, fades: true, layers: [{ name: "Shadow", palette: "skin" }] },
   { name: "Tattoos", one: "tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink" }] },
-  { name: "Nose", one: "nose", group: "Face", layers: [{ name: "Shadow", palette: "shadow" }] },
-  { name: "Facial hair", one: "facial hair", group: "Hair", canBeEmpty: true, layers: [{ name: "Hair", palette: "beard" }] },
-  { name: "Mouth", one: "mouth", group: "Face", fades: true, layers: [{ name: "Lips", palette: "lips" }, { name: "Lipstick", palette: "lipstick" }] },
+  { name: "Nose", one: "nose", group: "Face", layers: [{ name: "Skin", palette: "skin" }] },
+  { name: "Facial hair", one: "facial hair", group: "Hair", canBeEmpty: true, layers: [{ name: "Hair", palette: "hair" }] },
+  { name: "Mouth", one: "mouth", group: "Face", layers: [{ name: "Lips", palette: "skin" }, { name: "Lipstick", palette: "lipstick", fades: true }] },
   { name: "Accessories", one: "accessory", group: "Outfit", many: true, layers: [{ name: "Colour", palette: "accessories" }] },
-  // White, iris, pupil and shine are drawn whole; the cutout of the eyelids cuts them, so any goes with any eye shape.
+  // White, iris, pupil and shine are drawn whole; they show inside the eyelids' mask, so any goes with any eye shape.
   { name: "Eyeball", one: "eyeball", group: "Eyes", layers: [{ name: "White", palette: "whites", clipped: true }] },
   { name: "Iris", one: "iris", group: "Eyes", layers: [{ name: "Iris", palette: "eyes", clipped: true }] },
   { name: "Pupil", one: "pupil", group: "Eyes", layers: [{ name: "Pupil", palette: "pupil", clipped: true }] },
   { name: "Eye shine", one: "shine", group: "Eyes", canBeEmpty: true, layers: [{ name: "Shine", palette: "plain", clipped: true }] },
-  { name: "Eyelids", one: "eye shape", group: "Eyes", layers: [{ name: "Cutout", palette: "plain", mask: true }, { name: "Lids", palette: "skin" }] },
-  { name: "Blush", one: "blush", group: "Makeup", canBeEmpty: true, fades: true, layers: [{ name: "Blush", palette: "makeup", makeupMask: true, clipToHead: true, excluded: true }] },
-  { name: "Eye makeup", one: "eye makeup", group: "Eyes", many: true, fades: true, layers: [{ name: "Makeup", palette: "makeup", makeupMask: true, excluded: true }] },
+  { name: "Eyelids", one: "eye shape", group: "Eyes", layers: [{ name: "Mask", palette: "plain", mask: true }, { name: "Lids", palette: "skin" }] },
+  { name: "Blush", one: "blush", group: "Makeup", canBeEmpty: true, fades: true, layers: [{ name: "Blush", palette: "blush", makeupMask: true, inside: "Face", excluded: true }] },
+  { name: "Eye makeup", one: "eye makeup", group: "Eyes", many: true, fades: true, layers: [{ name: "Makeup", palette: "eye-makeup", makeupMask: true, excluded: true }] },
   { name: "Eyelashes", one: "eyelashes", group: "Eyes", canBeEmpty: true, layers: [{ name: "Lashes", palette: "ink", snapped: true }] },
-  { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", palette: "brows" }] },
-  { name: "Makeup", one: "makeup", group: "Makeup", many: true, fades: true, layers: [{ name: "Colour", palette: "makeup", makeupMask: true }] },
+  { name: "Eyebrows", one: "eyebrows", group: "Face", layers: [{ name: "Brows", palette: "hair" }] },
+  { name: "Makeup", one: "makeup", group: "Makeup", many: true, fades: true, layers: [{ name: "Colour", palette: "blush", makeupMask: true }] },
   { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", palette: "hair", back: true, warpsWithBuild: true }, { name: "Front", palette: "hair", warpsWithBuild: true }] },
   { name: "Headwear", one: "headwear", group: "Hair", canBeEmpty: true, layers: [{ name: "Colour", palette: "headwear" }] },
 ];
@@ -159,9 +159,11 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   const usual = own ? undefined : USUAL_PARTS.find((u) => u.name === name);
   const layers: readonly UsualLayer[] = usual?.layers ?? [{ name: own?.palette === "" ? "Layer 1" : MATERIAL_LAYER[own?.palette ?? "plain"] ?? "Colour", palette: own?.palette ?? "plain" }];
   const drawn = layers.map((l) => ({ ...l, id: crypto.randomUUID() }));
-  // The cutout its group has already (or the first cutout in the kit for cross-group layers like Blush/Eyelashes), or the one it brings.
-  const opening = doc.parts.filter((p) => usual?.group && p.group === usual.group).flatMap((p) => p.layers).find((l) => l.mask)
-    ?? doc.parts.flatMap((p) => p.layers).find((l) => l.mask);
+  /** A usual part the kit has already, by which it was made as, not by what it is called now. */
+  const made = (u: UsualPart | undefined) => u && doc.parts.find((p) => p.optionName === u.one);
+  // Where a usual part starts masked by another, it is that one's mask, never just any the kit has.
+  const opening = made(USUAL_PARTS.find((u) => u.layers.some((l) => l.mask)))?.layers.find((l) => l.mask);
+  const insideOf = (name: string | undefined) => made(USUAL_PARTS.find((u) => u.name === name))?.layers.find((l) => !l.mask)?.id;
   const brings = drawn.find((l) => l.mask);
   const others = !brings ? doc.parts : doc.parts.map((p) => {
     const was = USUAL_PARTS.find((u) => u.one === p.optionName);
@@ -186,7 +188,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
     many: usual?.many ?? (own?.many || undefined),
     group: usual?.group ?? (own?.group?.trim() || undefined),
     fades: usual?.fades,
-    layers: drawn.map(({ id, name: n, palette, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, clipToHead, keep, blendId }) => ({
+    layers: drawn.map(({ id, name: n, palette, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, inside, keep, blendId, fades }) => ({
       id,
       name: n,
       partId: component.id,
@@ -197,9 +199,10 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
       ...(snapped && opening ? { snap: opening.id } : {}),
       ...(warpsWithBuild ? { warpsWithBuild } : {}),
       ...(makeupMask ? { makeupMask } : {}),
-      ...(clipToHead ? { clipToHead } : {}),
+      ...(insideOf(inside) ? { clip: insideOf(inside) } : {}),
       ...(keep ? { keep } : {}),
       ...(blendId ? { blendId } : {}),
+      ...(fades ? { fades } : {}),
     })),
     options: [{ id: crypto.randomUUID(), name: `${name} 1` }],
   };
@@ -218,7 +221,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   return { ...doc, blends, parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, optionId: part.options[0]!.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
-const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", shadow: "Shadow", lips: "Lips", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", makeup: "Makeup", own: "Colour", brows: "Brows", beard: "Hair", whites: "White", pupil: "Pupil" };
+const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", blush: "Blush", "eye-makeup": "Makeup", own: "Colour", whites: "White", pupil: "Pupil" };
 
 /** A drawing's side is kept between these, in pixels. */
 export const MIN_SIDE = 64, MAX_SIDE = 2048, USUAL_SIDE = 768;
@@ -253,6 +256,44 @@ export const START: Doc = {
 export function blankKit(width: number, height: number, feature: string, name = ""): Doc {
   const empty: Doc = { ...START, name, width: sideOf(width), height: sideOf(height), parts: [], palettes: [], folders: [], stack: [], character: { picks: {} } };
   return newPart(empty, feature, { name: feature, palette: "", many: false, canBeEmpty: false });
+}
+
+/** What New kit offers to tick, by category. Only names, and the layers a drawing of it needs. */
+export const OFFERED: readonly { name: string; features: readonly string[] }[] = [
+  { name: "Base", features: ["Body", "Face", "Ears"] },
+  { name: "Face", features: ["Nose", "Mouth", "Eyebrows"] },
+  { name: "Eyes", features: ["Eyelids", "Eyeball", "Iris", "Pupil", "Eyelashes"] },
+  { name: "Hair", features: ["Hair", "Facial hair", "Headwear"] },
+  { name: "Outfit", features: ["Tops", "Bottoms", "Shoes", "Accessories"] },
+  { name: "Makeup", features: ["Blush", "Eye makeup"] },
+];
+const mainPalette = (layers: readonly { palette: string; mask?: true | undefined }[]) => layers.find((l) => !l.mask)?.palette ?? "";
+/** The starting palette an offered feature goes with, if it is one with colours. */
+export const offeredPalette = (feature: string): Palette | undefined =>
+  DEFAULT_MATERIALS.find((m) => m.colours?.length && m.id === mainPalette(USUAL_PARTS.find((u) => u.name === feature)?.layers ?? []));
+
+/** A kit as asked for in New kit. `uses`: which palette each feature is coloured by, by the feature's name. */
+export type KitPlan = { name: string; width: number; height: number; categories: readonly { name: string; features: readonly string[] }[]; palettes: readonly Palette[]; uses: Readonly<Record<string, string>> };
+/** The kit planned: nothing drawn, features sharing a palette in the same colour. It needs a feature. */
+export function plannedKit(plan: KitPlan): Doc {
+  const names = plan.categories.flatMap((c) => c.features), usual = USUAL_PARTS.filter((u) => names.includes(u.name)).map((u) => u.name);
+  let doc: Doc = { ...START, name: plan.name, width: sideOf(plan.width), height: sideOf(plan.height), parts: [], palettes: [...plan.palettes], folders: [], stack: [], character: { picks: {} } };
+  // The usual ones first, back to front; one of your own goes in front.
+  for (const n of usual) doc = newPart(doc, n);
+  for (const n of names) if (!usual.includes(n)) doc = newPart(doc, n, { name: n, palette: "", many: false, canBeEmpty: false });
+  // One palette for a feature: a layer that would bring another (lipstick on a mouth) is added later, by hand.
+  const parts = plan.categories.flatMap((c) => c.features.map((n) => {
+    const p = doc.parts.find((x) => x.name === n)!, main = mainPalette(p.layers);
+    return { ...p, group: c.name, layers: p.layers.filter((l) => l.mask || l.palette === main).map((l) => ({ ...l, palette: "" })) };
+  }));
+  const kept = new Set(parts.flatMap((p) => p.layers.map((l) => l.id))), first = parts[0]!, order = plan.categories.map((c) => c.name);
+  doc = { ...doc, parts, stack: doc.stack.filter((id) => kept.has(id)), folders: order.map((name) => ({ name })), buildOrder: order, partId: first.id, optionId: first.options[0]!.id, layerId: first.layers.at(-1)!.id };
+  for (const m of plan.palettes) {
+    const its = parts.filter((p) => plan.uses[p.name] === m.id);
+    for (const p of its) doc = withFeaturePalette(doc, p.id, m.id);
+    if (!m.each) for (const p of its.slice(1)) doc = { ...doc, character: linkColour(doc, doc.character, featureAxis(doc, p), featureAxis(doc, its[0]!)) };
+  }
+  return doc;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
@@ -298,13 +339,14 @@ export function readDoc(v: unknown): Doc | undefined {
     if (read.length) p.layers = read;
     if (p.options.some((o) => !layersOf(p, o).length)) return undefined;
   }
-  // A cut or snap by an opening that is gone, or that is no opening any more, is cleared.
+  // What a layer was masked by, or followed, and is gone, is cleared. Only a mask is followed.
+  const all = new Set(parts.flatMap((p) => p.layers.map((l) => l.id)));
   const openings = new Set(parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => l.id)));
   for (const p of parts) {
     p.layers = p.layers.map((l) => ({
       ...l,
-      ...(l.clip !== undefined && (l.mask || !openings.has(l.clip)) ? { clip: undefined } : {}),
-      ...(l.exclude !== undefined && (l.mask || !openings.has(l.exclude)) ? { exclude: undefined } : {}),
+      ...(l.clip !== undefined && (l.mask || l.clip === l.id || !all.has(l.clip)) ? { clip: undefined } : {}),
+      ...(l.exclude !== undefined && (l.mask || l.exclude === l.id || !all.has(l.exclude)) ? { exclude: undefined } : {}),
       ...(l.snap !== undefined && (l.mask || !openings.has(l.snap)) ? { snap: undefined } : {}),
     }));
   }
@@ -315,13 +357,15 @@ export function readDoc(v: unknown): Doc | undefined {
   const kept = (Array.isArray(v["stack"]) ? (v["stack"] as string[]) : []).filter((id) => layerIds.includes(id));
   const part = parts.find((p) => p.id === v["partId"]) ?? parts[0]!;
   const c = isObj(v["character"]) ? (v["character"] as Character) : START.character;
+  const always = new Set(parts.filter(alwaysOn).map((p) => p.id));
   const character = (x: Character): Character => {
     const build = x.build !== undefined ? clampBuild(x.build) : 0;
     return {
       ...others(x, CHARACTER_FIELDS),
       links: Array.isArray(x.links) ? x.links.filter(g => Array.isArray(g) && g.length > 1 && g.every(a => typeof a === "string")) : undefined,
       picks: isObj(x.picks) ? x.picks : {},
-      fades: isObj(x.fades) ? Object.fromEntries(Object.entries(x.fades).flatMap(([id, n]) => (typeof n === "number" && n >= 0 && n <= 1 ? [[id, n]] : []))) : undefined,
+      // A mouth is never at nothing: only what can be left off, or a layer such as lipstick, is.
+      fades: isObj(x.fades) ? Object.fromEntries(Object.entries(x.fades).flatMap(([id, n]) => (typeof n === "number" && n >= 0 && n <= 1 && !(n === 0 && always.has(id)) ? [[id, n]] : []))) : undefined,
       ...(build ? { build } : {}),
       name: typeof x.name === "string" && x.name ? x.name : undefined,
       colours: isObj(x.colours) ? Object.fromEntries(Object.entries(x.colours).filter(([, id]) => typeof id === "string")) as Record<string, string> : undefined,
@@ -405,8 +449,10 @@ export const artworkLayers = (doc: Doc, part: Part, option: Option | undefined) 
   layersOf(part, option).sort((a, b) => doc.stack.indexOf(b.id) - doc.stack.indexOf(a.id));
 export function artworkLayer(doc: Doc, part: Part, option: Option | undefined) {
   const available = artworkLayers(doc, part, option);
-  return available.find((l) => l.id === doc.layerId) ?? available.find((l) => !l.mask && !isOff(doc.character ?? { picks: {} }, l)) ?? available[0];
+  return available.find((l) => l.id === doc.layerId) ?? available.find((l) => !l.mask && isOn(doc.character ?? { picks: {} }, l)) ?? available[0];
 }
+/** Whether a layer shows by its own switch and its own opacity: a lipstick at nothing doesn't. */
+export const isOn = (c: Character, l: Layer): boolean => !isOff(c, l) && fadeOf(c, l) > 0;
 /**
  * A new layer on a part, in front of its front-most one, coloured like that one. With an option: only that option
  * has it (a coat's buttons).
@@ -430,12 +476,25 @@ export function withNewLayer(doc: Doc, partId: string, id: string, name: string,
   };
 }
 
+/** A new mask on a part, for all its options, or only one. Nothing is masked by it until a layer says so. */
+export function withNewMask(doc: Doc, partId: string, id: string, optionId?: string): Doc {
+  const names = doc.parts.find((p) => p.id === partId)?.layers.map((l) => l.name) ?? [];
+  let n = 1;
+  while (names.includes(n > 1 ? `Mask ${n}` : "Mask")) n++;
+  const next = withNewLayer(doc, partId, id, n > 1 ? `Mask ${n}` : "Mask", optionId);
+  return { ...next, parts: next.parts.map((p) => (p.id === partId ? { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, palette: "plain", mask: true as const } : l)) } : p)) };
+}
+
 /** A new option starts with a single independent surface, in the same neighbourhood in the stack. */
 export function withBlankOption(doc: Doc, featureId: string, option: Option): Doc {
   const feature = doc.parts.find((p) => p.id === featureId);
   if (!feature) return doc;
   const component = { id: crypto.randomUUID(), name: "Part 1" };
-  const layer: Layer = { id: crypto.randomUUID(), name: "Layer 1", palette: "", partId: component.id, only: [option.id] };
+  // Coloured as its other options are, where the feature itself has no palette.
+  const like = feature.palette ? "" : feature.layers.filter((l) => !l.mask && !l.keep).at(-1)?.palette ?? "";
+  // It follows the eyes where the others do (lashes).
+  const snap = feature.layers.find((l) => l.snap)?.snap;
+  const layer: Layer = { id: crypto.randomUUID(), name: "Layer 1", palette: like, partId: component.id, only: [option.id], ...(snap ? { snap } : {}) };
   const at = Math.max(...feature.layers.map((l) => doc.stack.indexOf(l.id))) + 1;
   const previous = feature.options.map((o) => o.id);
   const layers = feature.layers.map((l) => l.only ? l : { ...l, only: previous });
@@ -460,6 +519,17 @@ export function artworkParts(doc: Doc, feature: Part, option: Option) {
 
 export const canDeleteLayer = (feature: Part, layer: Layer) =>
   feature.options.every((o) => !hasLayer(layer, o) || layersOf(feature, o).some((l) => l !== layer));
+
+/** A layer taken out, and nothing masked by it any more. */
+export const withoutLayer = (doc: Doc, id: string): Doc => ({
+  ...doc,
+  parts: doc.parts.map((p) => {
+    const layers = p.layers.filter((l) => l.id !== id).map((l) => (l.clip === id || l.exclude === id || l.snap === id ? { ...l, clip: l.clip === id ? undefined : l.clip, exclude: l.exclude === id ? undefined : l.exclude, snap: l.snap === id ? undefined : l.snap } : l));
+    return { ...p, layers, components: layers.length === p.layers.length ? p.components : p.components?.filter((c) => layers.some((l) => l.partId === c.id)) };
+  }),
+  stack: doc.stack.filter((x) => x !== id),
+  layerId: doc.layerId === id ? doc.parts.find((p) => p.layers.some((l) => l.id === id))!.layers.find((l) => l.id !== id)!.id : doc.layerId,
+});
 
 /** An option taken out of a part, with the layers only it had. */
 export function withoutOption(doc: Doc, partId: string, optionId: string): Doc {
@@ -487,8 +557,8 @@ export const withSwitch = (c: Character, layerId: string, on: boolean): Characte
 export const choicesOf = (p: Part): number => (p.many ? 2 ** p.options.length : p.options.length + (p.canBeEmpty ? 1 : 0));
 /** Whether the player picks a part's option: it is theirs to pick, and there is more than one way. */
 export const playerPicks = (p: Part): boolean => choicesOf(p) > 1;
-/** The colour choices the player has: not what follows another palette, nor a palette that is not theirs to pick, nor one colour alone. */
-export const playerAxes = (doc: Doc): string[] => axesOf(doc).filter((a) => !canLock(doc, a) && listFor(doc, a).colours.length > 1);
+/** The colour choices the player has: every palette with more than one colour. */
+export const playerAxes = (doc: Doc): string[] => axesOf(doc).filter((a) => listFor(doc, a).colours.length > 1);
 /** How many different characters a player can make: every option, colour and switch that is theirs, multiplied. */
 export function charactersOf(doc: Doc): number {
   const options = doc.parts.filter(playerPicks).reduce((n, p) => n * choicesOf(p), 1);
@@ -496,42 +566,51 @@ export function charactersOf(doc: Doc): number {
   const switches = doc.parts.flatMap((p) => p.layers).filter((l) => l.optional && !l.mask).length;
   return options * colours * 2 ** switches;
 }
-/** The layers of a slot that fade with its strength: the tint over the rest (lipstick over lips) where it has one, or all of them. */
-export function fadingLayers(part: Part): Layer[] {
-  if (!part.fades) return [];
-  const drawn = part.layers.filter((l) => !l.mask), tint = drawn.filter((l) => !!l.makeupMask || l.palette === "lipstick");
-  return tint.length && tint.length < drawn.length ? tint : drawn;
-}
-export const fadeOf = (c: Character, part: Part): number => (part.fades ? c.fades?.[part.id] ?? 1 : 1);
-/** The opening that cuts a layer, with its part. */
-export function openingOf(doc: Doc, layer: Layer): { part: Part; layer: Layer } | undefined {
-  if (!layer.clip) return undefined;
-  for (const part of doc.parts) for (const l of part.layers) if (l.id === layer.clip && l.mask) return { part, layer: l };
+/** The layers a player turns on and off, and sets the strength of, apart from the rest of their feature. */
+export const ownLayers = (part: Part): Layer[] => part.layers.filter((l) => l.fades && !l.mask);
+/** How strongly a feature, or a layer that fades by itself, is on. */
+export const fadeOf = (c: Character, of: Part | Layer): number => {
+  if (!of.fades) return 1;
+  if (!("layers" in of)) return c.fades?.[of.id] ?? 0;
+  const n = c.fades?.[of.id] ?? 1;
+  return n <= 0 && alwaysOn(of) ? 1 : n;
+};
+/** A feature everyone has, such as a mouth: an opacity of nothing doesn't take it off, it shows in full. */
+export const alwaysOn = (p: Part): boolean => !p.canBeEmpty && !p.many && !p.layers.some((l) => l.makeupMask);
+/** How strongly a layer shows: its feature's strength and its own. */
+export const layerFade = (c: Character, part: Part, layer: Layer): number => fadeOf(c, part) * fadeOf(c, layer);
+/** The ids of all that fades in a feature: itself, and its layers that do so by themselves. */
+export const fadeIds = (part: Part, wanted: (l: Layer) => boolean = () => true): string[] => [...(part.fades && part.layers.some((l) => !l.mask && wanted(l)) ? [part.id] : []), ...ownLayers(part).filter(wanted).map((l) => l.id)];
+/** A character with some of what fades set. */
+export const withFades = (c: Character, ids: readonly string[], to: number | ((id: string) => number)): Character => (ids.length ? { ...c, fades: { ...c.fades, ...Object.fromEntries(ids.map((id) => [id, typeof to === "number" ? to : to(id)])) } } : c);
+/** A feature, or one of its layers, given an opacity of its own or not. Everyone keeps seeing it in full: it never vanishes by being set. */
+export const withFading = (doc: Doc, id: string, on: boolean): Doc => {
+  const next: Doc = { ...doc, parts: doc.parts.map((p) => (p.id === id ? { ...p, fades: on || undefined } : { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, fades: on || undefined } : l)) })) };
+  return on ? everyCharacter(next, (c) => withFades(c, [id], 1)) : next;
+};
+/** Whether all a choice of colour is for is at nothing (no lipstick on): then no colour is the one worn. */
+export const nothingIn = (doc: Doc, c: Character, axis: string): boolean => {
+  const its = doc.parts.flatMap((p) => p.layers.filter((l) => !l.mask && axisOf(doc, l) === axis).map((l) => layerFade(c, p, l)));
+  return its.length > 0 && its.every((n) => n <= 0);
+};
+/** How strong something at nothing comes back: makeup at half, a whole feature in full. */
+export const backAt = (part: Part, id: string): number => (id === part.id && !part.layers.some((l) => l.makeupMask) ? 1 : 0.5);
+/** A layer by its id, with its part. */
+const layerCalled = (doc: Doc, id: string | undefined): { part: Part; layer: Layer } | undefined => {
+  if (id) for (const part of doc.parts) for (const layer of part.layers) if (layer.id === id) return { part, layer };
   return undefined;
-}
-/** The picture that cuts a layer on a character: its opening, in the option worn. */
-export function clipOf(doc: Doc, c: Character, layer: Layer): string | undefined {
-  if (layer.clipToHead) {
-    const face = doc.parts.find((p) => !p.many && (p.id === "face" || p.name.toLowerCase() === "face" || p.name.toLowerCase() === "head"));
-    const faceLayer = face?.layers.find((l) => !l.mask), worn = face && pickOf(c, face);
-    if (faceLayer && worn) return pictureKey(worn, faceLayer);
-  }
-  const by = openingOf(doc, layer), worn = by && pickOf(c, by.part);
-  return by && worn ? pictureKey(worn, by.layer) : undefined;
-}
-/** The cutout picture that punches a hole in a layer (shows only outside it, e.g. makeup over the eye cutout). */
-export function excludeOf(doc: Doc, c: Character, layer: Layer): string | undefined {
-  if (!layer.exclude) return undefined;
-  for (const part of doc.parts) {
-    for (const l of part.layers) {
-      if (l.id === layer.exclude && l.mask) {
-        const worn = pickOf(c, part);
-        return worn ? pictureKey(worn, l) : undefined;
-      }
-    }
-  }
-  return undefined;
-}
+};
+/** What a layer shows only inside, with its part: a mask, or any painted layer. */
+export const openingOf = (doc: Doc, layer: Layer) => layerCalled(doc, layer.clip);
+/** The picture of a layer that masks another on a character: in the option worn; in its own part, in the very option it masks. */
+const maskNow = (doc: Doc, c: Character, layer: Layer, by: string | undefined, option: Option | undefined): string | undefined => {
+  const its = layerCalled(doc, by), worn = its && (option && its.part.layers.some((l) => l.id === layer.id) ? option : pickOf(c, its.part));
+  return its && worn ? pictureKey(worn, its.layer) : undefined;
+};
+/** The picture a layer shows only inside, on a character. */
+export const clipOf = (doc: Doc, c: Character, layer: Layer, option?: Option): string | undefined => maskNow(doc, c, layer, layer.clip, option);
+/** The picture a layer is hidden inside, on a character. */
+export const excludeOf = (doc: Doc, c: Character, layer: Layer, option?: Option): string | undefined => maskNow(doc, c, layer, layer.exclude, option);
 /** The opening a layer follows (eyelashes), with its part. */
 export function snapOpeningOf(doc: Doc, layer: Layer): { part: Part; layer: Layer } | undefined {
   if (!layer.snap) return undefined;
@@ -548,17 +627,12 @@ export function snapOf(doc: Doc, c: Character, layer: Layer, option: Option): Sn
   const by = snapOpeningOf(doc, layer), worn = by && pickOf(c, by.part), on = drawnOnOf(doc, layer, option);
   return by && worn && on && worn.id !== on.option.id ? { drawn: pictureKey(on.option, by.layer), worn: pictureKey(worn, by.layer) } : undefined;
 }
-/** The character in the eye shape an option was drawn on, where its layer shows exactly as painted. */
-export function asDrawn(doc: Doc, c: Character, layer: Layer, option: Option): Character {
-  const on = drawnOnOf(doc, layer, option);
-  return on ? wearingOnly(c, on.part, on.option.id) : c;
-}
 /** The kit with what an option was drawn on set. */
 export const withDrawnOn = (doc: Doc, optionId: string, drawnOn: string | undefined): Doc => ({ ...doc, parts: doc.parts.map((p) => (p.options.some((o) => o.id === optionId) ? { ...p, options: p.options.map((o) => (o.id === optionId ? { ...o, drawnOn } : o)) } : p)) });
 /** Whether any layer in the kit responds to the Build slider. */
 export const hasBuildWarp = (doc: Doc): boolean => doc.parts.some((p) => p.layers.some((l) => l.warpsWithBuild));
 /** Whether a layer is a soft-painted makeup mask (blush, eye makeup, lipstick). */
-export const isMakeupLayer = (doc: Doc, layer: Layer): boolean => !layer.mask && (!!layer.makeupMask || materialOf(doc, layer).id === "makeup");
+export const isMakeupLayer = (doc: Doc, layer: Layer): boolean => !layer.mask && (!!layer.makeupMask || materialOf(doc, layer).blend === "skin-makeup");
 /** The folder a slot is in, by name. */
 export const folderOf = (p: Part): string | undefined => p.group?.trim() || undefined;
 /** Whether a slot stays showing while something else is shown alone: its folder says so. */
@@ -620,6 +694,57 @@ export function movedInBuild(doc: Doc, name: string, by: -1 | 1): Doc {
   [order[at], order[to]] = [order[to]!, order[at]!];
   return { ...doc, buildOrder: order };
 }
+/** A new, empty category, last in Kit and in Build; the kit as it is if it has one called so. */
+export function withNewCategory(doc: Doc, name: string): Doc {
+  const to = name.trim();
+  return !to || doc.folders.some((f) => f.name === to) ? doc : { ...withNewFolder(doc, to), buildOrder: [...buildOrderOf(doc), to] };
+}
+/** A category at another place in the order Kit and Build share. */
+export function categoryAt(doc: Doc, name: string, to: number): Doc {
+  const was = buildOrderOf(doc), order = was.filter((n) => n !== name);
+  if (order.length === was.length) return doc;
+  order.splice(Math.max(0, Math.min(order.length, to)), 0, name);
+  return order.every((n, i) => n === was[i]) ? doc : { ...doc, buildOrder: order };
+}
+/** The rows of Kit's list: features in no category, then each category's name with its features under it. */
+export const kitRows = (doc: Doc): string[] => buildGroups(doc).flatMap((g) => [...(g.name ? [CATEGORY + g.name] : []), ...g.parts.map((p) => p.id)]);
+export const CATEGORY = "category:";
+/** A feature at another row of that list: it is in the category it lands under. Only its place in Kit and Build changes, not what is in front of what. */
+export function featureAt(doc: Doc, id: string, to: number): Doc {
+  const was = kitRows(doc), rows = was.filter((x) => x !== id);
+  if (rows.length === was.length) return doc;
+  // Above the first category there is no category to be in: only where some features have none already.
+  const first = rows[0]?.startsWith(CATEGORY) ? 1 : 0;
+  rows.splice(Math.max(first, Math.min(rows.length, to)), 0, id);
+  if (rows.every((x, i) => x === was[i])) return doc;
+  let group: string | undefined;
+  const parts: Part[] = [];
+  for (const row of rows) {
+    if (row.startsWith(CATEGORY)) { group = row.slice(CATEGORY.length); continue; }
+    const p = doc.parts.find((x) => x.id === row)!;
+    parts.push(row === id ? { ...p, group } : p);
+  }
+  return { ...doc, parts };
+}
+/** The row that puts a feature last in a category. */
+export function categoryEnd(doc: Doc, id: string, name: string): number {
+  const rows = kitRows(doc).filter((x) => x !== id), next = rows.findIndex((x, i) => i > rows.indexOf(CATEGORY + name) && x.startsWith(CATEGORY));
+  return next < 0 ? rows.length : next;
+}
+/** The palette most features of a category take their colour from: what a new one there starts on. */
+export function categoryPalette(doc: Doc, name: string | undefined): string {
+  const count = new Map<string, number>();
+  for (const p of doc.parts) {
+    const its = p.palette || p.layers.find((l) => !l.mask && !l.keep)?.palette;
+    if (name && folderOf(p) === name && its && doc.palettes.some((m) => m.id === its)) count.set(its, (count.get(its) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+}
+/** A new feature with a name, in a category, on the palette most of that category uses. */
+export function newFeature(doc: Doc, name: string, category: string | undefined): Doc {
+  const palette = categoryPalette(doc, category), made = newPart(doc, name, { name, palette: "", many: false, canBeEmpty: false, group: category ?? "" });
+  return palette ? withFeaturePalette(made, made.partId, palette) : made;
+}
 /** A folder one place up (-1) or down (1) the list. */
 export function movedFolder(doc: Doc, name: string, by: -1 | 1): Doc {
   const at = doc.folders.findIndex((f) => f.name === name), to = at + by, folders = [...doc.folders];
@@ -646,17 +771,13 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
     if (!part || (only && part.id !== only.id)) return [];
     const layer = part.layers.find((l) => l.id === layerId)!;
     if (layer.mask || isOff(c, layer)) return [];
-    const m = materialOf(doc, layer), clip = clipOf(doc, c, layer), exclude = excludeOf(doc, c, layer), ramp = layerRamp(doc, c, layer, skin);
-    const fade = part.fades && (!layer.makeupMask || part.layers.length === 1 || layer.makeupMask) ? fadeOf(c, part) : 1;
-    // In a 2-layer slot like Mouth (Lips + Lipstick), `fades` fades only the lipstick/makeupMask layer so the base mouth stays solid!
-    const isTintLayer = (x: Layer) => !!x.makeupMask || x.palette === "lipstick";
-    const layerFade = part.fades && part.layers.some(isTintLayer) && !isTintLayer(layer) ? 1 : fade;
+    const m = materialOf(doc, layer), ramp = layerRamp(doc, c, layer, skin);
     return wornOf(c, part).filter((option) => hasLayer(layer, option)).map((option) => {
-      const id = pictureKey(option, layer), snap = snapOf(doc, c, layer, option);
+      const id = pictureKey(option, layer), clip = clipOf(doc, c, layer, option), exclude = excludeOf(doc, c, layer, option), snap = snapOf(doc, c, layer, option);
       return {
         id,
         ramp: levelledRamp(ramp, doc.levels?.[id]),
-        opacity: m.opacity * layerFade,
+        opacity: m.opacity * layerFade(c, part, layer),
         blend: blendOf(m),
         skinLum,
         ...(isKept(m) ? { keep: true } : {}),
@@ -689,19 +810,17 @@ const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.
 export function randomCharacter(doc: Doc): Character {
   const picks: Character["picks"] = {};
   for (const p of doc.parts) picks[p.id] = p.many ? p.options.filter(() => Math.random() < 0.3).map((o) => o.id) : p.canBeEmpty && Math.random() < 1 / (p.options.length + 1) ? null : any(p.options).id;
-  // A colour by chance for every choice, mostly the first where the palette says so; what is locked to another stays so.
+  // A colour by chance for every choice, mostly the first where the palette says so.
   const colours: Record<string, string> = {};
   for (const axis of axesOf(doc)) {
-    if (canLock(doc, axis)) continue;
     const list = listFor(doc, axis).colours;
     if (list.length) colours[axis] = (!paletteFor(doc, axis)?.usual || Math.random() < 0.12 ? any(list) : list[0]!).id;
   }
-  const fades = Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => {
-    const isLip = p.layers.some((l) => l.palette === "lipstick");
-    const isMakeup = p.layers.some((l) => l.makeupMask);
-    // Natural skin-matched lips in Random (turn +Lipstick on manually); subtle blush/eye makeup occasionally.
-    return [p.id, isLip ? 0 : isMakeup ? (Math.random() < 0.35 ? Math.round(25 + Math.random() * 20) / 100 : 0) : Math.round(30 + Math.random() * 70) / 100];
-  }));
+  const fades = Object.fromEntries(doc.parts.flatMap((p) => [
+    ...(p.fades ? [[p.id, p.layers.some((l) => l.makeupMask) ? (Math.random() < 0.35 ? Math.round(25 + Math.random() * 20) / 100 : 0) : Math.round(30 + Math.random() * 70) / 100] as const] : []),
+    // What is turned on by itself is off: people are seen as they are first.
+    ...ownLayers(p).map((l) => [l.id, 0] as const),
+  ]));
   const build = hasBuildWarp(doc) ? Math.floor(Math.random() * 29) - 10 : 0;
   const links = doc.character.links;
   for (const group of links ?? []) {
@@ -723,3 +842,22 @@ export function readKitFile(text: string): KitFile | undefined {
     return undefined;
   }
 }
+
+type Drawn = (key: string) => boolean;
+/** Whether anything is painted for an option. */
+export const optionDrawn = (p: Part, o: Option, drawn: Drawn): boolean => layersOf(p, o).some((l) => !l.mask && drawn(pictureKey(o, l)));
+/** An option that is only planned: a name, nothing painted, and nobody wears it. */
+export function withPlanned(doc: Doc, partId: string, option: Option): Doc {
+  const next = withBlankOption(doc, partId, option);
+  return next === doc ? doc : { ...next, character: doc.character };
+}
+/** The one a player starts from: the first drawn option of everything, and nothing that can be left off. */
+export const defaultCharacter = (doc: Doc, drawn: Drawn): Character => ({
+  ...(doc.character.links ? { links: doc.character.links } : {}),
+  picks: Object.fromEntries(doc.parts.map((p) => [p.id, p.many ? [] : p.canBeEmpty ? null : (p.options.find((o) => optionDrawn(p, o, drawn)) ?? p.options[0]!).id])),
+  colours: {},
+});
+/** Someone by chance, out of what is drawn. */
+export const drawnCharacter = (doc: Doc, drawn: Drawn): Character => randomCharacter({
+  ...doc, parts: doc.parts.map((p) => { const options = p.options.filter((o) => optionDrawn(p, o, drawn)); return options.length ? { ...p, options } : p; }),
+});

@@ -101,7 +101,7 @@ export type MappedLayer = {
   keep?: boolean;
   /** The picture that cuts it: it shows only where that one is painted. One with nothing on it cuts nothing. */
   clip?: string | undefined;
-  /** The picture that punches a hole in it: it shows only where that one is NOT painted (e.g. makeup over the eye cutout). */
+  /** The picture that punches a hole in it: it shows only where that one is NOT painted (e.g. makeup over the eyes). */
   exclude?: string | undefined;
   /** How much of what is cut off is still shown. */
   rest?: number;

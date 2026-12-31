@@ -1,4 +1,4 @@
-import { folderOf, keepsShowing, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { buildOrderOf, folderOf, keepsShowing, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { listFor } from "./lists";
 import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
@@ -6,10 +6,10 @@ import { COPY } from "./copy";
 
 /** What a menu is opened on. Everything by id, so it is still right when the kit changes under it. */
 export type MenuOn =
-  | { kind: "slot"; id: string }
-  | { kind: "folder"; name: string }
+  | { kind: "slot"; id: string; /** From Kit: nothing about the canvas. */ kit?: true }
+  | { kind: "folder"; name: string; /** From Kit: moves are in the order Kit and Build share. */ kit?: true }
   | { kind: "layer"; id: string }
-  | { kind: "option"; id: string }
+  | { kind: "option"; id: string; kit?: true }
   | { kind: "colour"; axis: string; id: string }
   | { kind: "person"; i: number }
   | { kind: "canvas" };
@@ -39,6 +39,7 @@ export type MenuActs = {
   /** Nothing: to no folder. */
   toFolder: (p: Part, to: string | undefined) => void;
   toNewFolder: (p: Part) => void;
+  /** A layer: its window. None: the feature's page in Kit. */
   settings: (p: Part, l?: Layer) => void;
   deleteSlot: (p: Part) => void;
   renameFolder: (name: string) => void;
@@ -46,7 +47,7 @@ export type MenuActs = {
   keepSlot: (p: Part) => void;
   /** Another slot is shown with a slot when only it shows, or no longer. */
   showWith: (p: Part, other: Part) => void;
-  moveFolder: (name: string, by: -1 | 1) => void;
+  moveFolder: (name: string, by: -1 | 1, kit?: true) => void;
   addSlot: (folder: string) => void;
   ungroup: (name: string) => void;
   clear: (p: Part, l: Layer) => void;
@@ -82,34 +83,39 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       const none = !wornOf(doc.character, p).length, now = folderOf(p);
       const place = (name: string, to: string | undefined): MenuRow => ({ name, on: now === to, pick: () => act.toFolder(p, to) });
       return [
+        ...(on.kit ? [] : [
         { name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) },
         eye(s.unseen.has(p.id), none || !canHide(doc, p), () => act.hide([p.id])),
         { name: COPY.keepShowing, on: keepsShowing(doc, p), disabled: !p.keep && keepsShowing(doc, p), pick: () => act.keepSlot(p) },
         // What is kept showing shows anyway.
         { name: COPY.alsoShow, rows: doc.parts.filter((x) => x.id !== p.id && !keepsShowing(doc, x)).map((x) => ({ name: x.name, on: !!p.with?.includes(x.id), pick: () => act.showWith(p, x) })) },
-        "-",
-        { name: COPY.newOne(oneOf(p)), pick: () => act.newOption(p) },
-        { name: COPY.renameShort, pick: () => act.renameSlot(p) },
+        "-" as const,
+        ]),
+        // In Kit the feature's own page has these.
+        ...(on.kit ? [] : [{ name: COPY.newOne(oneOf(p)), pick: () => act.newOption(p) }]),
+        { name: COPY.renameOpen, pick: () => act.renameSlot(p) },
         { name: COPY.moveToFolder, rows: [
           ...doc.folders.map((f) => place(f.name, f.name)), place(COPY.noFolder, undefined),
           "-", { name: COPY.newFolderOpen, pick: () => act.toNewFolder(p) },
         ] },
-        { name: COPY.slotSettings, pick: () => act.settings(p) },
+        ...(on.kit ? [] : [{ name: COPY.slotSettings, pick: () => act.settings(p) }]),
         "-",
         { name: COPY.remove, danger: true, disabled: doc.parts.length < 2, pick: () => act.deleteSlot(p) },
       ];
     }
     case "folder": {
-      const its = doc.parts.filter((p) => folderOf(p) === on.name), at = doc.folders.findIndex((f) => f.name === on.name), worn = its.filter((p) => wornOf(doc.character, p).length), can = worn.filter((p) => canHide(doc, p));
+      const its = doc.parts.filter((p) => folderOf(p) === on.name), at = doc.folders.findIndex((f) => f.name === on.name), order = on.kit ? buildOrderOf(doc) : doc.folders.map((f) => f.name), place = order.indexOf(on.name), worn = its.filter((p) => wornOf(doc.character, p).length), can = worn.filter((p) => canHide(doc, p));
       return [
+        ...(on.kit ? [] : [
         { name: COPY.showOnly, on: s.showing.alone?.by === folderKey(on.name), disabled: !worn.length, pick: () => act.only(on.name) },
         eye(can.length > 0 && can.every((p) => s.unseen.has(p.id)), !can.length, () => act.hide(can.map((p) => p.id))),
         { name: COPY.keepShowing, on: !!doc.folders[at]?.keep, pick: () => act.keepFolder(on.name) },
-        "-",
-        { name: COPY.renameShort, pick: () => act.renameFolder(on.name) },
+        "-" as const,
+        ]),
+        { name: COPY.renameOpen, pick: () => act.renameFolder(on.name) },
         { name: COPY.addPart, pick: () => act.addSlot(on.name) },
-        { name: COPY.moveUp, disabled: at < 1, pick: () => act.moveFolder(on.name, -1) },
-        { name: COPY.moveDown, disabled: at === doc.folders.length - 1, pick: () => act.moveFolder(on.name, 1) },
+        { name: COPY.moveUp, disabled: place < 1, pick: () => act.moveFolder(on.name, -1, on.kit) },
+        { name: COPY.moveDown, disabled: place === order.length - 1, pick: () => act.moveFolder(on.name, 1, on.kit) },
         { name: COPY.ungroup, pick: () => act.ungroup(on.name) },
       ];
     }
@@ -118,7 +124,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       if (!p || !l) return [];
       const none = !wornOf(doc.character, p).length && p.id !== drawn.id;
       return [
-        // A cutout never shows; what is being drawn always does.
+        // A mask never shows; what is being drawn always does.
         eye(s.unseen.has(l.id), none || !!l.mask || (p.id === drawn.id && l.id === doc.layerId), () => act.hideLayer(l.id)),
         "-",
         { name: COPY.clearShort, disabled: none, pick: () => act.clear(p, l) },
@@ -131,10 +137,12 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       const p = doc.parts.find((x) => x.options.some((o) => o.id === on.id)), o = p?.options.find((x) => x.id === on.id);
       if (!p || !o) return [];
       return [
+        ...(on.kit ? [] : [
         { name: COPY.useAsGuide, on: s.guide === o.id, pick: () => act.guide(p, o) },
         { name: COPY.compare, pick: () => act.compare(o) },
-        "-",
-        { name: COPY.renameShort, pick: () => act.renameOption(p, o) },
+        "-" as const,
+        ]),
+        { name: COPY.renameOpen, pick: () => act.renameOption(p, o) },
         { name: COPY.duplicate, pick: () => act.duplicateOption(p, o) },
         "-",
         { name: COPY.remove, danger: true, disabled: p.options.length < 2, pick: () => act.deleteOption(p, o) },

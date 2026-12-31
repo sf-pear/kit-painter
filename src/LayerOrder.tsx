@@ -36,7 +36,6 @@ export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
   };
   return (
     <div className="kitorder">
-        <div className="status">{COPY.front}</div>
         <div className="order" ref={order}>
           {shownIds.map((id, shown) => {
             const n = named(id);
@@ -48,7 +47,7 @@ export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
                 <button
                   className="grip"
                   aria-label={COPY.dragLayer(name)}
-                  title={COPY.dragLayer(name)}
+                  title={COPY.tips.move}
                   onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDragging(id); }}
                   onPointerMove={(e) => { if (dragging === id) dragTo(id, e.clientY); }}
                   onPointerUp={() => setDragging(undefined)}
@@ -66,7 +65,6 @@ export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
             );
           })}
         </div>
-        <div className="status">{COPY.back2}</div>
     </div>
   );
 }

@@ -20,7 +20,7 @@ test("a new kit's eyes are cut by the eyelids, in whatever order the parts were 
   let late = usualKit(kit, 768, 768, ["Face"]);
   for (const n of ["Eyelids", "Iris", "Pupil", "Eyeball"]) late = kit.newPart(late, n);
   for (const doc of [made, late]) {
-    const opening = layerOf(doc, "Eyelids", "Cutout");
+    const opening = layerOf(doc, "Eyelids", "Mask");
     for (const [p, l] of [["Iris", "Iris"], ["Pupil", "Pupil"], ["Eyeball", "White"]]) assert.equal(layerOf(doc, p, l).clip, opening.id);
     const shown = kit.stackOf(doc, doc.character, "#c89068");
     assert.ok(!shown.some((x) => x.id.endsWith(opening.id)), "the opening itself is never shown");
@@ -28,24 +28,37 @@ test("a new kit's eyes are cut by the eyelids, in whatever order the parts were 
     assert.equal(kit.groupsOf(doc, doc.parts).filter((g) => g.name === "Eyes").length, 1);
   }
 });
-test("a layer whose opening is gone, or no opening any more, is whole", () => {
+test("a layer whose mask is gone is whole; one that is painted now still masks", () => {
   const doc = usualKit(kit, 768, 768, ["Iris", "Eyelids"]);
   const gone = again({ ...doc, parts: doc.parts.filter((p) => p.name !== "Eyelids") });
   assert.equal(layerOf(gone, "Iris", "Iris").clip, undefined);
   const lids = doc.parts.find((p) => p.name === "Eyelids");
   const painted = again({ ...doc, parts: doc.parts.map((p) => (p === lids ? { ...p, layers: p.layers.map((l) => ({ ...l, mask: undefined })) } : p)) });
-  assert.equal(layerOf(painted, "Iris", "Iris").clip, undefined);
+  assert.equal(layerOf(painted, "Iris", "Iris").clip, lids.layers.find((l) => l.mask).id);
 });
-test("a beard follows the hair until it has its own colour", () => {
-  const doc = usualKit(kit, 768, 768, ["Facial hair", "Hair"]);
-  const ramp = (c) => kit.stackOf(doc, { ...doc.character, colours: c }, "#c89068").find((x) => x.id.endsWith(layerOf(doc, "Facial hair", "Hair").id)).ramp;
-  const [one, two] = lists.listFor(doc, "hair").colours.map((c) => c.id);
-  assert.deepEqual(ramp({ hair: one }), ramp({ hair: two, beard: one }));
-  assert.notDeepEqual(ramp({ hair: two }), ramp({ hair: two, beard: one }));
+test("any feature can have a mask, and any layer be shown or hidden inside a mask or a painted layer", () => {
+  let doc = kit.newPart(usualKit(kit, 64, 64, ["Hair"]), "Dragon", { name: "Dragon", palette: "plain", many: true, canBeEmpty: true });
+  const dragon = () => doc.parts.find((p) => p.name === "Dragon"), scales = dragon().layers[0].id, front = layerOf(doc, "Hair", "Front").id;
+  doc = kit.withNewMask(kit.withNewMask(doc, dragon().id, "m1"), dragon().id, "m2");
+  assert.deepEqual(dragon().layers.filter((l) => l.mask).map((l) => l.name), ["Mask", "Mask 2"]);
+  assert.equal(dragon().layers.find((l) => l.id === scales).clip, undefined, "nothing is masked until it says so");
+  doc = { ...doc, parts: doc.parts.map((p) => (p.id === dragon().id ? { ...p, options: [...p.options, { id: "d2", name: "Two" }], layers: p.layers.map((l) => (l.id === scales ? { ...l, clip: "m1", exclude: front } : l)) } : p)) };
+  doc = again(doc);
+  const first = dragon().options[0].id, hair = doc.parts.find((p) => p.name === "Hair");
+  const shown = kit.stackOf(doc, { ...doc.character, picks: { ...doc.character.picks, [dragon().id]: [first, "d2"], [hair.id]: hair.options[0].id } }, "#c89068").filter((x) => x.id.endsWith(scales));
+  assert.deepEqual(shown.map((x) => x.clip), [`${first}:m1`, "d2:m1"], "each option in its own mask");
+  assert.deepEqual(shown.map((x) => x.exclude), Array(2).fill(`${hair.options[0].id}:${front}`));
+  assert.equal(kit.withoutLayer(doc, "m1").parts.find((p) => p.name === "Dragon").layers.find((l) => l.id === scales).clip, undefined, "a mask deleted masks nothing");
+  assert.ok(!kit.newPart(doc, "Iris").parts.at(-1).layers[0].clip, "a new iris isn't masked by a dragon");
 });
-test("random characters have matching hair, eyebrows and beard", () => {
-  const doc = usualKit(kit, 768, 768, ["Facial hair", "Eyebrows", "Hair", "Freckles and marks"]);
-  for (let i = 0; i < 40; i++) { const c = kit.randomCharacter(doc); assert.ok(c.colours.hair); assert.equal(c.colours.brows, undefined); assert.equal(c.colours.beard, undefined); }
+test("blush shows inside the face it was added to, whatever that is called now", () => {
+  let doc = usualKit(kit, 64, 64, ["Face"]);
+  doc = kit.newPart({ ...doc, parts: doc.parts.map((p) => (p.optionName === "face shape" ? { ...p, name: "Cabeza" } : p)) }, "Blush");
+  assert.equal(doc.parts.at(-1).layers[0].clip, layerOf(doc, "Cabeza", "Skin").id);
+});
+test("hair, eyebrows and beard are one choice of colour, and so are face, nose and lips", () => {
+  const doc = usualKit(kit, 768, 768, ["Face", "Nose", "Mouth", "Facial hair", "Eyebrows", "Hair"]);
+  assert.deepEqual(lists.axesOf(doc), ["skin", "hair", "lipstick"]);
 });
 test("a part that fades shows as strongly as the character says, and that is kept", () => {
   const doc = usualKit(kit, 768, 768, ["Freckles and marks"]), part = doc.parts[0];
@@ -64,7 +77,7 @@ test("file names find the eye's parts, whatever they are called", () => {
   const now = usualKit(kit, 768, 768, ["Iris", "Pupil", "Eyeball", "Eyelids"]);
   const files = ["iris_blue.png", "pupil_slit.png", "sclera_red.png", "lid_hooded_mask.png", "lid_hooded_lids.png"];
   assert.deepEqual(names.guessAll(now, files).map((g) => g.part), ["Iris", "Pupil", "Eyeball", "Eyelids", "Eyelids"]);
-  assert.equal(names.guessAll(now, files)[3].layer, "Cutout");
+  assert.equal(names.guessAll(now, files)[3].layer, "Mask");
 });
 
 test("what is no kit is refused, and what this one doesn't know is kept", () => {
@@ -111,7 +124,7 @@ test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and
   assert.equal(kit.clampBuild(40), 18);
   assert.equal(kit.clampBuild(7), 7);
   const doc = usualKit(kit, 768, 768, ["Eyelids", "Eyelashes", "Eye makeup"]);
-  const opening = layerOf(doc, "Eyelids", "Cutout");
+  const opening = layerOf(doc, "Eyelids", "Mask");
   assert.equal(layerOf(doc, "Eyelashes", "Lashes").snap, opening.id);
   assert.equal(layerOf(doc, "Eye makeup", "Makeup").exclude, opening.id);
   // Hybrid skin-ink blend lifts crimson ink slightly more on deep skin than pure multiply
@@ -208,10 +221,10 @@ test("custom artwork uses the kit stack, retaining shared layers and skipping un
   assert.equal(kit.artworkLayer({ ...doc, layerId: "wood" }, part, { id: "plain" }).id, "wood");
 });
 
-test("Layers shows a custom item's preview and layers before equipped parts and skips empty folders", async () => {
+test("Layers lists only what the option being drawn is made of, and On the canvas only what is worn", async () => {
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
-  const { BuilderPanel } = await server.ssrLoadModule("/src/BuilderPanel.tsx");
+  const { LayersPanel, CanvasPanel } = await server.ssrLoadModule("/src/LayerLists.tsx");
   const doc = usualKit(kit, 512, 512, ["Face", "Hair"]);
   const [base, part] = doc.parts;
   base.name = "Unused part";
@@ -223,10 +236,67 @@ test("Layers shows a custom item's preview and layers before equipped parts and 
   part.layers[0].name = "Wood";
   part.layers[1].name = "Gem";
   part.layers[1].only = ["ash"];
-  const html = renderToStaticMarkup(createElement(BuilderPanel, {
-    doc, part, layer: part.layers[0], option: part.options[0], open: true,
-    preview: "Isolated artwork", folded: new Set(), unseen: new Set(), small: () => null, act: {},
-  }));
-  assert.match(html, /Wands.*Oak.*Ash.*Isolated artwork.*Wood.*On the canvas.*Wands/);
-  assert.doesNotMatch(html, /Unused part|aria-label="Base"|Gem|class="tiles"/);
+  const props = { doc, part, layer: part.layers[0], option: part.options[0], folded: new Set(), unseen: new Set(), small: () => null, act: {} };
+  const layers = renderToStaticMarkup(createElement(LayersPanel, props));
+  assert.match(layers, /Wood/);
+  assert.doesNotMatch(layers, /Gem|Unused part/);
+  const worn = renderToStaticMarkup(createElement(CanvasPanel, props));
+  assert.match(worn, /Wands/);
+  assert.doesNotMatch(worn, /Unused part|aria-label="Base"/);
+});
+
+test("Kit's list is the order Build has: new categories last, features dragged between them", () => {
+  let doc = usualKit(kit, 512, 512, ["Face", "Hair"]);
+  doc = kit.withNewCategory(doc, "Tails");
+  assert.equal(kit.buildOrderOf(doc).at(-1), "Tails");
+  assert.equal(kit.withNewCategory(doc, " Tails "), doc);
+  const palettes = doc.palettes.length;
+  doc = kit.newFeature(doc, "Fox tail", "Tails");
+  const tail = doc.parts.at(-1);
+  assert.deepEqual([tail.name, tail.group, doc.partId], ["Fox tail", "Tails", tail.id]);
+  assert.equal(doc.palettes.length, palettes);
+  assert.deepEqual(kit.buildGroups(doc).at(-1).parts, [tail]);
+  // To the first row: it joins the first category, and what is in front of what stays.
+  const moved = kit.featureAt(doc, tail.id, 1), first = kit.buildOrderOf(doc)[0];
+  assert.equal(moved.parts.find((p) => p.id === tail.id).group, first);
+  assert.equal(kit.kitRows(moved)[1], tail.id);
+  assert.equal(moved.stack, doc.stack);
+  assert.equal(kit.featureAt(moved, tail.id, 1), moved);
+  assert.equal(kit.buildOrderOf(kit.categoryAt(doc, "Tails", 0))[0], "Tails");
+  // A feature starts on the palette most of its category has.
+  const hair = doc.parts.find((p) => p.name === "Hair"), its = kit.categoryPalette(doc, hair.group);
+  assert.equal(kit.newFeature(doc, "Fringe", hair.group).parts.at(-1).palette, its);
+  assert.ok(its);
+});
+
+test("an option planned in Kit is worn by nobody, and descriptions are kept", () => {
+  const doc = usualKit(kit, 64, 64, ["Face", "Hair"]), hair = doc.parts[1];
+  const next = kit.withPlanned(doc, hair.id, { id: "bob", name: "Bob", about: "Short" });
+  assert.equal(next.character, doc.character);
+  assert.equal(again(next).parts[1].options.at(-1).about, "Short");
+  assert.equal(kit.optionDrawn(next.parts[1], next.parts[1].options.at(-1), () => false), false);
+});
+
+test("a player starts with what is drawn, and chance never gives an empty option", () => {
+  let doc = usualKit(kit, 64, 64, ["Face", "Hair"]);
+  const face = doc.parts[0], first = face.options[0];
+  doc = kit.withPlanned(doc, face.id, { id: "drawn", name: "Drawn" });
+  const drawn = (key) => key.startsWith("drawn:");
+  assert.equal(kit.defaultCharacter(doc, drawn).picks[face.id], "drawn");
+  assert.notEqual(first.id, "drawn");
+  for (let i = 0; i < 30; i++) assert.equal(kit.drawnCharacter(doc, drawn).picks[face.id], "drawn");
+});
+
+test("a layer can be turned on by itself, whatever its palette is called", () => {
+  let doc = usualKit(kit, 64, 64, ["Face", "Hair"]);
+  const [face, hair] = doc.parts, layer = { ...hair.layers.find((l) => !l.mask), id: "streaks", name: "Streaks", fades: true };
+  doc = again({ ...doc, parts: [face, { ...hair, fades: true, layers: [...hair.layers, layer] }], stack: [...doc.stack, "streaks"] });
+  const part = doc.parts[1], at = (c, id) => kit.stackOf(doc, c, "#c89068").find((x) => x.id.endsWith(`:${id}`)).opacity;
+  const c = { ...doc.character, fades: {} }, other = part.layers[0].id, full = at(c, other);
+  assert.equal(at(c, "streaks"), 0);
+  assert.equal(at(kit.withFades(c, ["streaks"], 1), "streaks"), full);
+  const half = kit.withFades(c, [part.id, "streaks"], 0.5);
+  assert.equal(at(half, other), full * 0.5);
+  assert.equal(at(half, "streaks"), full * 0.25);
+  assert.deepEqual(kit.fadeIds(part, (l) => l.id === "streaks"), [part.id, "streaks"]);
 });

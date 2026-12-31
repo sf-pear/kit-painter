@@ -3,28 +3,24 @@ import { featureAxis, paletteFor, linkColour, unlinkColour } from "./lists";
 import { CloseButton } from "./CloseButton";
 import { TIPS, brushFor, myPaint, softOfTip, widthOf, type TipId } from "./brushes";
 import { BrushPicker } from "./BrushPicker";
-import { autoEyeOpening, autoLipMask } from "./paint/auto-mask";
+import { BrushStroke } from "./BrushStroke";
+import { maskFrom, trimmed } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { pngOf, type Brush } from "./paint/surface";
-import { greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
+import { commonGrey, greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
-import { Beside } from "./Beside";
 import { People } from "./People";
-import { around, castOf, crowd, models, rolled, wearing, withGuest, withKept, withNewPerson, withPerson } from "./people";
+import { around, castOf, crowd, models, rolled, wearing, withGuest, withKept, withNewPerson, withPerson, bareOn, seenOn, usersOf } from "./people";
 import { ImportImages, type Import } from "./ImportImages";
 import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
+import { carriedFrom, carryOf, edgesOf, type Carry } from "./paint/snap";
 import { read, remove, write } from "./store";
 import { dropKept, keep, readKept } from "./kept";
-import {
-  DEFAULT_BUILD_BAND, FORMAT, MAX_BUILD, MIN_BUILD, START, clampBuild, clipOf, groupsOf, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewFolder, withoutPart, hasOwnColour, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, newPart, pickOf, swapWorn, pictureKey, pictureKeys,
-  asDrawn, drawnOnOf, withDrawnOn, oneOf, randomCharacter, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf,
-  type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type OwnPart, type Part,
-  fadeOf, fadingLayers, buildGroups, movedInBuild, artworkLayer, artworkLayers, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, playerPicks, withSwitch,
-} from "./kit";
+import { DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withNewMask, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
@@ -36,30 +32,38 @@ import { GuidePicker, styleKey } from "./GuidePicker";
 import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { GUIDE_STYLES, placeGuide, shapeOf, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { CanvasSize, NewKit, type Keep } from "./NewKit";
-import { KitPanel } from "./KitPanel";
+import { KitCharacters, KitFeature, KitFeatures, KitOrder, KitPalettes, KitPerson, type KitOn } from "./KitPanel";
+import { BuildGame } from "./BuildGame";
+import { Crumbs } from "./Crumbs";
+import { ComparePanel, PalettePanel } from "./ColourPanels";
+import { Check } from "./Check";
+import { LayoutMenu, Sidebar, usePanelDrag, type PanelBody } from "./Sidebar";
+import { SIDES, START_LAYOUTS, isOpen, readLayouts, savedAs, withSide, type Layout, type Layouts, type PanelId } from "./layouts";
 import { ColourBar } from "./ColourDot";
 import { COPY, materialName } from "./copy";
 import { RampStrip, marksOf } from "./RampStrip";
 import { readSampleKit } from "./sample";
 import { exportForGodot } from "./export";
 import { LayerBlend } from "./LayerBlend";
-import { BuilderPanel } from "./BuilderPanel";
+import { AddLayer, CanvasPanel, LayersPanel, type ListProps } from "./LayerLists";
 import { exportPicrew, make, planPngs, planRenpy } from "./export-images";
 import { exportPsd } from "./export-psd";
-import { PartSettings } from "./PartSettings";
+import { LayerWindow } from "./PartSettings";
 import { NewPart } from "./NewPart";
-import { ColourEditor, ColourPick, DeleteColour, axisName, type ColourActions, type Editing } from "./ColourLists";
+import { ColourEditor, DeleteColour, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, axesOf, axisOf, newPalette, withFeaturePalette, drawingMaterial, canLock, colourOf, listFor, newColourName, steppedBack, withColourAt, withColours, withCopy, withLayerPalette, withOwnPalette, withPicked, type ColourList } from "./lists";
+import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, steppedBack, withColourAt, withColours, withCopy, withLayerPalette, withOwnPalette, withPicked, type ColourList } from "./lists";
 import { download } from "./download";
 import { MODELS, Materials, lineupOf } from "./Materials";
 import { History } from "./History";
 import { keepPencilDragging } from "./pencil";
-import { DropperIcon, ExportIcon, HistoryIcon, ImportIcon, LevelsIcon, MaskIcon, SlidersIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, ChevronDownIcon, ChevronRightIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, GearIcon, FitIcon, FoldOutIcon, GridIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
+/** How much of a drawing something may hide before it comes off in a picture of it. */
+const COVERED = 0.2;
 const CELL = 192;
 const THUMB = 144;
 /** How full the browser's room is before the kit switcher says so. */
@@ -70,18 +74,21 @@ const LOW_ROOM = 0.8;
  * The same limit, and the same rules while a pen is down, as Pixel Forge's canvas.
  */
 const PALM_PX = 100;
-type Mode = "draw" | "build";
 const NO_ZOOM = { z: 1, x: 0, y: 0 };
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
-/** Quick-Mask tint ramp (soft purple) shown over the character while editing a Cutout mask. */
+/** Quick-Mask tint ramp (soft purple) shown over the character while a mask is painted. */
+/** What the picker is over. */
+const PICK_TINT = Uint8Array.from({ length: 256 * 4 }, (_, i) => [255, 214, 51, 255][i & 3]!);
 const MASK_TINT = Uint8Array.from({ length: 256 * 4 }, (_, i) => [148, 118, 224, 255][i & 3]!);
 /** The grey a layer is started with: where its material shows the picked colour itself. */
 const baseShade = (doc: Doc, l: Layer) => Math.round(baseAt(drawingMaterial(doc, l)) * 255);
 /** The grey the brush starts with on a layer. Lines along the eye (eyelashes, liner) start on the darkest: the material's own colour can be as pale as the face. */
 const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(drawingMaterial(doc, l).shades[0]!.at * 255) : baseShade(doc, l));
 /** What a drag on the canvas does. */
-type Use = Brush["kind"] | "lasso" | "move" | "dropper";
+type Use = Brush["kind"] | "lasso" | "move" | "dropper" | "pick";
+/** What the Palettes window shows a palette on. */
+type TuneOn = { part: string; option?: string | undefined; layer?: string | undefined };
 /** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
 /** `tip`: which of the brushes. */
 type Tool = { use: Use; tip: TipId; size: number; soft: number; strength: number; retouch: number; push: number; shade: number };
@@ -111,11 +118,23 @@ export function App() {
   const [painting] = useState(() => new Painting(START.width, START.height));
   const [mapper] = useState(() => createToneMapper(START.width, START.height));
   const [doc, setDoc] = useState<Doc>(START);
-  const [mode, setMode] = useState<Mode>("draw");
-  /** The right panel: what is being drawn, or what the character wears. */
+  /** The place: Kit says what there is, Draw paints it, Build tries it. */
   const [sideTab, setSideTab] = useState<"kit" | "draw" | "build">("draw");
-  const [section, setSection] = useState("Features");
-  const ordering = sideTab === "kit" && section === "Layer order";
+  const inDraw = sideTab === "draw";
+  /** What is picked in Kit; nothing: the kit itself. */
+  const [kitOn, setKitOn] = useState<KitOn>({});
+  /** Build: whether a character is being made, and the kept one it is, where it is one. */
+  const [started, setStarted] = useState(false), [changing, setChanging] = useState<string>();
+  /** Who is being made in Build, and the feature chosen there. Nothing Build does shows in Draw. */
+  const [playing, setPlaying] = useState<Character>(), [playAt, setPlayAt] = useState<string>();
+  /** Draw's panels: where each is, and the arrangements kept in this browser. */
+  const [layouts, setLayouts] = useState<Layouts>(START_LAYOUTS);
+  const layoutsRead = useRef(false), layout = layouts.now;
+  useEffect(() => { void read<unknown>("layouts").then((kept) => { layoutsRead.current = true; if (kept) setLayouts(readLayouts(kept)); }); }, []);
+  useEffect(() => { if (layoutsRead.current) void write("layouts", layouts); }, [layouts]);
+  const setLayout = (to: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, now: to(all.now) }));
+  const panelDrag = usePanelDrag(setLayout);
+  const [compareBy, setCompareBy] = useState<"colours" | "options">("colours");
   const [hiddenOrder, hideOrder] = useState(new Set<string>());
   /** The colour painted with on a layer that keeps its colours. */
   const [ink, setInk] = useState("#b03a2e");
@@ -126,8 +145,8 @@ export function App() {
   const [ready, setReady] = useState(false);
   /** Counts the changes to pictures, for what is worked out from their pixels. */
   const [edits, setEdits] = useState(0);
-  /** Slot settings are open; `at`: for one of its layers. */
-  const [settings, setSettings] = useState<false | { at?: string | undefined }>(false);
+  /** The window for one layer is open; `at`: which. */
+  const [settings, setSettings] = useState<false | { at: string }>(false);
   /** Adding a slot; `folder`: to this one, or the base. */
   const [adding, setAdding] = useState<false | { folder?: string | undefined }>(false);
   /** Compare: what is drawn on many people, in place of the canvas. */
@@ -143,7 +162,7 @@ export function App() {
   /** A picture of the open kit, as it is kept in this browser. */
   const stored = (key: string) => `picture:${kitId.current}:${key}`;
   /** Which of the header's menus is open. */
-  const [menu, setMenu] = useState<"kits" | "import" | "export" | "new">();
+  const [menu, setMenu] = useState<"kits" | "import" | "export" | "feature" | "option" | "layout">();
   const closeMenu = () => setMenu(undefined);
   /** The kits whose picture in the switcher is up to date; the open one's never counts as it. */
   const pictured = useRef(new Set<string>());
@@ -157,19 +176,24 @@ export function App() {
   const [tuneFrom, setTuneFrom] = useState(0);
   /** The colour changed by itself in the Palettes window. */
   const [tuneOnly, setTuneOnly] = useState<string>();
-  const newModels = (id: string) => {
-    const d = now.current.doc;
-    const feature = d.parts.find((p) => p.id === d.partId)!;
-    const active = drawingOption(d, feature);
-    const current = active && feature.layers.some((l) => materialOf(d, l).id === id) ? wearingOnly(d.character, feature, active.id) : d.character;
-    setTunePeople([current, ...models(d, id, MODELS, (p, o) => p.layers.some((l) => !l.mask && painting.has(pictureKey(o, l))))]);
+  /** What it is seen on: what it was opened from, or the feature it colours that has the most options. */
+  const [tuneOn, setTuneOn] = useState<TuneOn>();
+  const newModels = (id: string, from?: TuneOn) => {
+    const d = now.current.doc, users = usersOf(d, id), wanted = (l: Layer) => !l.keep && materialOf(d, l).id === id;
+    const isOn = (p: Part, o: Option) => layersOf(p, o).some((l) => !l.mask && wanted(l) && painting.has(pictureKey(o, l)));
+    const p = users.find((x) => x.id === from?.part) ?? users[0];
+    const its = p && (p.options.find((o) => o.id === from?.option) ?? (p.id === d.partId ? drawingOption(d, p) : pickOf(d.character, p)));
+    const o = its && p && isOn(p, its) ? its : p?.options.find((x) => isOn(p, x)) ?? its ?? p?.options[0];
+    setTuneOn(p && { part: p.id, option: o?.id, layer: from?.part === p.id ? from.layer : undefined });
+    const seen = (c: Character, option: Option | undefined) => (p && option ? seenOn(d, c, p, option, covers, wanted) : c);
+    setTunePeople([seen(d.character, o), ...models(d, id, MODELS, isOn, p).map((c) => seen(c, p && pickOf(c, p)))]);
   };
-  const showPalette = (id: string) => { newModels(id); setTuning(id); };
-  const openMaterials = (id: string, selected?: string) => {
+  const showPalette = (id: string, from?: TuneOn) => { newModels(id, from); setTuning(id); };
+  const openMaterials = (id: string, selected?: string, from?: TuneOn) => {
     setSettings(false);
     setTuneFrom(painting.made);
     setTuneOnly(selected ?? now.current.doc.palettes.find(m => m.id === id)?.colours?.[0]?.id);
-    showPalette(id);
+    showPalette(id, from);
   };
 
   const [askWindow, ask] = useAsk();
@@ -180,10 +204,6 @@ export function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideMove, setGuideMove] = useState(false);
   const closeGuide = () => setGuideOpen(false);
-  /** The levels of the drawing being worked on, beside their button. */
-  const levelsButton = useRef<HTMLButtonElement>(null);
-  const [levelsOpen, setLevelsOpen] = useState(false);
-  const openLevels = () => { setSlotOpen(true); setPanelOpen(true); setSideTab("draw"); setGuideOpen(false); setHistoryOpen(false); setLevelsOpen(true); };
   /** The History popover beside the History button. */
   const historyButton = useRef<HTMLButtonElement>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -234,12 +254,6 @@ export function App() {
   const defaultGuideNow = useRef(defaultGuide);
   defaultGuideNow.current = defaultGuide;
   const deletePreset = async (p: GuidePreset) => { if (await ask.confirm(COPY.guideDeletePreset(p.name), COPY.remove)) setPresets((list) => list.filter((x) => x.id !== p.id)); };
-  /** Draw's right panel, folded to a strip or not; in it, whether the chosen slot is open. */
-  const [panelOpen, setPanelOpen] = useState(true);
-  const [slotOpen, setSlotOpen] = useState(true);
-  useEffect(() => {
-    if (!slotOpen || !panelOpen || sideTab !== "draw") setLevelsOpen(false);
-  }, [slotOpen, panelOpen, sideTab]);
   /** The headings of slots folded away, in Draw and in Build. */
   const [foldedGroups, setFoldedGroups] = useState<ReadonlySet<string>>(new Set());
   /** The canvas as the plain grey that is really painted, instead of through the colour ramps. */
@@ -260,8 +274,8 @@ export function App() {
   const [preview, setPreview] = useState<Preview>("character");
   const unseen = useMemo(() => unseenOf(doc, showing), [doc, showing]);
   const filtered = useMemo(() => unseenOf(doc, previewOf(doc, showing, preview)), [doc, showing, preview]);
-  const now = useRef({ ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, mode, reference, tuning, tunePeople, tuneClose, tuneOnly, comparing, guests, closeView: WHOLE });
-  now.current = { ...now.current, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, mode, reference, tuning, tunePeople, tuneClose, tuneOnly, comparing, guests };
+  const now = useRef({ playing, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, reference, tuning, tuneOn, tunePeople, tuneClose, tuneOnly, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, playing, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, reference, tuning, tuneOn, tunePeople, tuneClose, tuneOnly, comparing, guests };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const character = doc.character;
@@ -279,7 +293,14 @@ export function App() {
   const keeps = isKept(material);
   const levels = target && !keeps ? doc.levels?.[target] : undefined;
   const ramp = brushRamp(doc, layer, greyView);
-  const greys = useMemo(() => (levelsOpen && target && painting.has(target) ? greysOf(painting.layer(target).snapshot()) : levelsOpen ? new Float64Array(256) : undefined), [levelsOpen, target, painting, edits, ready]);
+  /** The drawing the Palettes window shows its colours on. */
+  const tunePart = tuning ? doc.parts.find((p) => p.id === tuneOn?.part) : undefined, tuneOption = tunePart?.options.find((o) => o.id === tuneOn?.option);
+  const tuneLayers = tunePart && tuneOption ? layersOf(tunePart, tuneOption).filter((l) => !l.mask && !l.keep && materialOf(doc, l).id === tuning) : [];
+  const tuneLayer = tuneLayers.find((l) => l.id === tuneOn?.layer) ?? tuneLayers.find((l) => tuneOption && painting.has(pictureKey(tuneOption, l))) ?? tuneLayers[0];
+  const tuneTarget = tuneOption && tuneLayer && pictureKey(tuneOption, tuneLayer);
+  /** The drawing whose levels are on screen, and how its greys are spread. */
+  const levelled = tuning ? tuneTarget : inDraw && !keeps && isOpen(layout, "levels") ? target : undefined;
+  const greys = useMemo(() => (levelled && painting.has(levelled) ? greysOf(painting.layer(levelled).snapshot()) : new Float64Array(256)), [levelled, painting, edits, ready]);
   /** The places marked on what is being drawn. The one the brush is on, by name. */
   const marks = marksOf(material);
   const strength = tool[strengthOf(tool.use)];
@@ -300,7 +321,9 @@ export function App() {
   const cropOf = useCallback((p: Part, o: Option): Crop | undefined => {
     const W = painting.w, H = painting.h;
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
-    for (const l of p.layers) {
+    // A mask isn't seen: it says nothing about where the option is, unless there is nothing else.
+    const seen = p.layers.filter((l) => !l.mask && painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds());
+    for (const l of seen.length ? seen : p.layers) {
       const key = pictureKey(o, l);
       if (!painting.has(key)) continue;
       if (!boxes.current.has(key)) boxes.current.set(key, painting.layer(key).bounds());
@@ -313,6 +336,23 @@ export function App() {
     // Kept inside the picture where the square fits; where it is bigger (a tall body), the picture sits in its middle.
     const from = (mid: number, full: number) => (side >= full ? (full - side) / 2 : Math.min(full - side, Math.max(0, mid - side / 2)));
     return [from((x0 + x1) / 2, W) / W, from((y0 + y1) / 2, H) / H, side / W, side / H];
+  }, [painting]);
+  /** Where a picture is painted, coarsely, for telling what covers what. One per picture; it goes with its box. */
+  const prints = useRef(new Map<string, Uint8Array>());
+  const covers = useCallback((over: string, under: string) => {
+    const print = (key: string) => {
+      let its = prints.current.get(key);
+      if (its || !painting.has(key)) return its;
+      const small = Object.assign(document.createElement("canvas"), { width: 64, height: 64 }), at = small.getContext("2d", { willReadFrequently: true })!;
+      at.drawImage(painting.layer(key).canvas, 0, 0, 64, 64);
+      its = at.getImageData(0, 0, 64, 64).data.filter((_, i) => i % 4 === 3) as unknown as Uint8Array;
+      prints.current.set(key, its);
+      return its;
+    };
+    const a = print(over), b = print(under);
+    let all = 0, both = 0;
+    if (a && b) for (let i = 0; i < b.length; i++) if (b[i]! > 40) { all++; if (a[i]! > 40) both++; }
+    return all > 0 && both / all > COVERED;
   }, [painting]);
   /** The whole picture inside a square, for a tile of an option nothing is drawn on yet. */
   const wholeCrop = useCallback((): Crop => {
@@ -341,34 +381,21 @@ export function App() {
       const l = artworkLayer(d, p, drawn) ?? p.layers[0]!;
       const drawnKey = drawn && pictureKey(drawn, l);
       if (main.current) {
-        const drawingView = now.current.mode === "draw" && now.current.sideTab === "draw";
-        // Lashes are drawn on the eye shape they belong to, so the stroke is where the pen is; the people below keep their own. Nothing drawn yet: any shape will do.
-        if (drawnKey && l.snap && !boxes.current.has(drawnKey)) boxes.current.set(drawnKey, painting.has(drawnKey) ? painting.layer(drawnKey).bounds() : undefined);
-        const editing = drawingView && drawn && !wornOf(c, p).includes(drawn) ? wearingOnly(c, p, drawn.id) : c;
-        const posed = drawingView && drawn && drawnKey && l.snap && (boxes.current.get(drawnKey) || job?.id === drawnKey) ? asDrawn(d, editing, l, drawn) : editing;
+        const drawingView = now.current.sideTab === "draw";
+        // What is drawn is seen on the character though it isn't worn. Lashes stay on the character's own eyes: the stroke is carried back to where they were painted.
+        const posed = drawn && !wornOf(c, p).includes(drawn) ? wearingOnly(c, p, drawn.id) : c;
         // The reference: another option of the category being drawn, faint, over everything.
         const ref = now.current.reference, refOption = drawingView && ref?.partId === p.id && ref.optionId !== drawn?.id ? p.options.find((o) => o.id === ref.optionId) : undefined;
         const faint = refOption ? stackOf(d, wearingOnly(posed, p, refOption.id), skinOf(d, c), p).map((x) => ({ ...x, opacity: (x.opacity ?? 1) * 0.4 })) : [];
         // While an opening or something it cuts is drawn, what it cuts off stays faintly there.
         // An opening whose slot is hidden cuts nothing: an eyeball without its lids is whole.
         const uncut = new Set(d.parts.filter((q) => drawingView && now.current.hidden.has(q.id)).flatMap((q) => wornOf(posed, q).flatMap((o) => q.layers.filter((y) => y.mask).map((y) => pictureKey(o, y)))));
-        const cutting = !drawingView || !drawnKey ? undefined : l.mask ? drawnKey : l.clip && clipOf(d, posed, l);
+        const cutting = !drawingView || !drawnKey ? undefined : l.mask ? drawnKey : l.clip && clipOf(d, posed, l, drawn);
         const away = drawingView ? now.current.hidden : new Set<string>();
-        // If a mouth's Lipstick layer is blank, fall back to its sibling Lips picture so +Lipstick works immediately on new mouths!
-        const resolveLipFallback = (items: ReturnType<typeof stackOf>) => items.map((x) => {
-          const lid = x.id.slice(x.id.indexOf(":") + 1);
-          const owner = d.parts.find((q) => q.layers.some((y) => y.id === lid));
-          const cur = owner?.layers.find((y) => y.id === lid);
-          if (!owner || cur?.palette !== "lipstick") return x;
-          if (painting.has(x.id) && painting.layer(x.id).bounds()) return x;
-          const base = owner.layers.find((y) => !y.mask && y.id !== cur.id);
-          const optId = x.id.slice(0, x.id.indexOf(":"));
-          return base ? { ...x, id: `${optId}:${base.id}` } : x;
-        });
-        const seen = resolveLipFallback(stackOf(d, posed, skinOf(d, c))).filter((x) => !d.parts.some((q) => q.layers.some((y) => (away.has(q.id) || away.has(y.id)) && x.id.endsWith(`:${y.id}`))));
+        const seen = stackOf(d, posed, skinOf(d, c)).filter((x) => !d.parts.some((q) => q.layers.some((y) => (away.has(q.id) || away.has(y.id)) && x.id.endsWith(`:${y.id}`))));
         // Ink and blends need something under them. With what was there hidden, they are shown as they are, or nothing would be.
         const ground = away.size ? seen.findIndex((x) => (x.blend ?? "normal") === "normal") : 0;
-        // Quick-Mask rose-violet overlay when editing an Opening mask so the cutout is clearly visible on the character.
+        // Quick-Mask rose-violet overlay when a mask is painted, so it is clearly visible on the character.
         const maskOverlay = drawingView && l.mask && drawnKey ? [{ id: drawnKey, ramp: MASK_TINT, opacity: 0.45 }] : [];
         const activeLayers = new Set(p.layers.map((l) => l.id));
         mapper.render(
@@ -378,7 +405,7 @@ export function App() {
             ...(ground < 0 || i < ground ? { blend: "normal" as const } : {}),
             ...(cutting && x.clip === cutting && (l.mask || x.id === drawnKey) ? { rest: 0.25 } : {}),
             ...(drawingView && (now.current.greyView || (now.current.preview === "focus" && !activeLayers.has(x.id.split(":")[1]!))) ? { ramp: greyRamp(d, x.id) } : {}),
-            ...(now.current.flash && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
+            ...(now.current.flash && now.current.sideTab !== "build" && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
           })), ...maskOverlay, ...faint],
           main.current,
         );
@@ -401,7 +428,7 @@ export function App() {
       });
       // The Materials window's characters.
       if (now.current.tuning) {
-        const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (_, x) => materialOf(d, x).id === now.current.tuning && !x.keep)) : undefined;
+        const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (q, x) => (!now.current.tuneOn || q.id === now.current.tuneOn.part) && materialOf(d, x).id === now.current.tuning && !x.keep)) : undefined;
         for (const one of lineupOf(d, now.current.tunePeople, now.current.tuning, now.current.tuneOnly)) {
           const cards = [smalls.current.get(`tune:${one.key}`), smalls.current.get(`tune:few:${one.key}`)].filter((x) => x !== undefined);
           if (!cards.length) continue;
@@ -409,21 +436,47 @@ export function App() {
           for (const card of cards) mapper.render(seen, card, close);
         }
       }
-      // Build's tiles: every part's options, each on the character and zoomed to the option (blank square if nothing is drawn yet).
+      // The tiles: every feature's options, zoomed to the option. In Build on who is being made, in Kit on the plain one: Kit is about the option.
+      const drawnKeyed = (key: string) => {
+        if (!boxes.current.has(key)) boxes.current.set(key, painting.has(key) ? painting.layer(key).bounds() : undefined);
+        return !!boxes.current.get(key);
+      };
+      const whole = (key: string, who: () => Character) => { const to = smalls.current.get(key); if (to) { const as = who(); mapper.render(stackOf(d, as, skinOf(d, as)), to); } };
+      const basic = now.current.sideTab === "draw" ? c : defaultCharacter(d, drawnKeyed), mine = now.current.playing ?? basic;
       for (const bp of d.parts) {
         for (const o of bp.options) {
-          const tile = smalls.current.get(`build:${o.id}`);
-          if (!tile) continue;
-          const cr = cropOf(bp, o);
-          if (cr) mapper.render(stackOf(d, wearingOnly(c, bp, o.id), skinOf(d, c)), tile, cr);
-          else tile.getContext("2d")?.clearRect(0, 0, tile.width, tile.height);
+          for (const place of ["build", "pick", "compare", "kit", "plan"]) {
+            const tile = smalls.current.get(`${place}:${o.id}`);
+            if (!tile || (job && place !== "build")) continue;
+            const cr = cropOf(bp, o), on = seenOn(d, place === "kit" || place === "plan" ? basic : place === "build" ? mine : c, bp, o, covers);
+            // In Build a layer turned on by itself (lipstick) shows only where it is on.
+            const as = place === "build" ? withFades(on, ownLayers(bp).map((l) => l.id), (id) => mine.fades?.[id] ?? 0) : place === "kit" || place === "plan" ? bareOn(on, bp, o, drawnKeyed) : on;
+            if (cr) mapper.render(stackOf(d, as, skinOf(d, as)), tile, cr);
+            else tile.getContext("2d")?.clearRect(0, 0, tile.width, tile.height);
+          }
         }
+        const rail = smalls.current.get(`rail:${bp.id}`), on = rail && (pickOf(mine, bp) ?? bp.options.find((o) => cropOf(bp, o)));
+        if (rail && on) mapper.render(stackOf(d, mine, skinOf(d, mine)), rail, cropOf(bp, on));
+      }
+      for (const kept of d.saved) { whole(`saved:${kept.id}`, () => kept); whole(`big:${kept.id}`, () => kept); }
+      whole("scene", () => mine); whole("reveal", () => mine); whole("start:same", () => mine); whole("start:default", () => basic);
+      // Compare: what is being drawn, in every colour it can have. Between strokes, so the pen never waits for it.
+      const axis = l.mask ? undefined : axisOf(d, l);
+      if (axis && drawn && !job) for (const colour of listFor(d, axis).colours) {
+        const tile = smalls.current.get(`compare:${colour.id}`);
+        if (!tile) continue;
+        const as = withPicked(d, seenOn(d, c, p, drawn, covers), axis, colour.id);
+        mapper.render(stackOf(d, as, skinOf(d, as)), tile, cropOf(p, drawn));
       }
       // The list of slots: each one's own drawing, and each of its layers'. A stroke changes only the slot it is on.
       for (const sp of d.parts) {
         if (job && sp !== p) continue;
-        const wears = sp === p && now.current.sideTab === "draw" ? drawn : pickOf(c, sp), crop = wears && cropOf(sp, wears);
-        const alone = (l?: Layer) => (l?.mask ? greyOf(d, wears, l) : stackOf(d, l && wears && sp.many ? wearingOnly(c, sp, wears.id) : c, skinOf(d, c), sp).filter((x) => !l || x.id.endsWith(`:${l.id}`))).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }));
+        // In Kit on the plain one too, as its options are.
+        const inKit = now.current.sideTab === "kit", who = inKit ? basic : c;
+        const wears = sp === p && now.current.sideTab !== "build" ? drawn : pickOf(who, sp) ?? sp.options.find((o) => cropOf(sp, o)) ?? sp.options[0], crop = wears && cropOf(sp, wears);
+        // Its own drawing, in full, though the character has none of it on or has it faded away.
+        const on = wears && (sp.many || !wornOf(who, sp).includes(wears)) ? wearingOnly(who, sp, wears.id) : who, full = withFades(on, fadeIds(sp), 1), dressed = inKit && wears ? bareOn(full, sp, wears, drawnKeyed) : full;
+        const alone = (l?: Layer) => (l?.mask ? greyOf(d, wears, l) : stackOf(d, dressed, skinOf(d, who), sp).filter((x) => !l || x.id.endsWith(`:${l.id}`))).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }));
         const mini = smalls.current.get(`slot:${sp.id}`);
         if (mini) mapper.render(alone(), mini, crop);
         for (const l of sp.layers) { const own = smalls.current.get(`layer:${l.id}`); if (own) mapper.render(alone(l), own, crop); }
@@ -436,8 +489,8 @@ export function App() {
         }
       }
     });
-  }, [mapper, painting, cropOf, wholeCrop]);
-  useEffect(show, [show, doc, mode, ready, comparing, greyView, flash, filtered, preview, reference, tuning, tunePeople, tuneClose, tuneOnly, panelOpen, slotOpen, foldedGroups, sideTab]);
+  }, [mapper, painting, cropOf, wholeCrop, covers]);
+  useEffect(show, [show, doc, layouts, compareBy, kitOn, started, playing, playAt, ready, comparing, greyView, flash, filtered, preview, reference, tuning, tunePeople, tuneClose, tuneOnly, tuneOn, foldedGroups, sideTab]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -499,17 +552,17 @@ export function App() {
 
   const forget = useCallback((ids: string[]) => {
     setDoc((d) => (d.levels && ids.some((id) => d.levels![id]) ? { ...d, levels: Object.fromEntries(Object.entries(d.levels).filter(([key]) => !ids.includes(key))) } : d));
-    for (const id of ids) { painting.drop(id); mapper.dropLayer(id); unsaved.current.delete(id); boxes.current.delete(id); void remove(stored(id)); }
+    for (const id of ids) { painting.drop(id); mapper.dropLayer(id); unsaved.current.delete(id); boxes.current.delete(id); prints.current.delete(id); void remove(stored(id)); }
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
   }, [painting, mapper]);
 
   /** Empties the canvas and gives it a size: what a new or opened kit starts from. */
   const startOver = useCallback((width: number, height: number) => {
-    setSection("Features"); hideOrder(new Set());
+    setKitOn({}); setPlaying(undefined); setStarted(false); setChanging(undefined); hideOrder(new Set());
     unsaved.current.clear();
     painting.resize(width, height);
     mapper.resize(width, height);
-    boxes.current.clear();
+    boxes.current.clear(); prints.current.clear();
     stale.current.clear();
     setSteps({ undo: false, redo: false });
     setShowing(WHOLE_CHARACTER);
@@ -534,6 +587,8 @@ export function App() {
       painting.layer(key).load(await createImageBitmap(picture));
       stale.current.add(key);
     }
+    // Measured while they were still coming in, some would count as empty.
+    boxes.current.clear(); prints.current.clear();
     setDoc(d);
     setZoom(NO_ZOOM);
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
@@ -617,9 +672,7 @@ export function App() {
     kitId.current = crypto.randomUUID();
     startOver(d.width, d.height);
     setDoc({ ...d, guide: defaultGuide(d.width, d.height) });
-    setMode("draw");
-    setSideTab("draw");
-    setPanelOpen(true);
+    setSideTab("kit"); setKitOn({});
     setZoom(NO_ZOOM);
     const l = d.parts[0]!.layers.at(-1)!;
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
@@ -700,7 +753,7 @@ export function App() {
     const old = painting.ids().map((id) => [id, painting.layer(id).canvas] as const);
     painting.resize(width, height);
     mapper.resize(width, height);
-    boxes.current.clear();
+    boxes.current.clear(); prints.current.clear();
     const k = keep === "scale" ? Math.min(width / ow, height / oh) : 1;
     const w = ow * k, h = oh * k;
     const y = keep === "top" ? 0 : keep === "bottom" ? height - h : (height - h) / 2;
@@ -718,7 +771,7 @@ export function App() {
   const changed = useCallback((id: string | undefined) => {
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
     if (!id) return;
-    boxes.current.delete(id);
+    boxes.current.delete(id); prints.current.delete(id);
     stale.current.add(id);
     setEdits((n) => n + 1);
     show();
@@ -774,7 +827,7 @@ export function App() {
   /** The Move tool: a drag moves the view and paints nothing. */
   const moving = tool.use === "move";
   /** The Lasso tool: a drag draws a loop round part of the layer, to move it to another layer. */
-  const lasso = tool.use === "lasso";
+  const lasso = tool.use === "lasso", picking = tool.use === "pick";
   const choose = useCallback((use: Use) => setTool((t) => ({ ...t, use })), []);
   /** The brushes' engine, there a moment after the app opens, and the size each brush was last used at. */
   const engine = useRef<MyPaint | null>(null);
@@ -909,6 +962,13 @@ export function App() {
     }
     return [x, y] as const;
   };
+  /** What is drawn on follows the eyes (lashes): where on its own picture a place on the canvas is. Set as a stroke begins. */
+  const fit = useRef<Carry | undefined>(undefined);
+  const fitTo = () => {
+    const by = option && target && painting.has(target) && painting.layer(target).bounds() ? snapOf(doc, character, layer, option) : undefined;
+    fit.current = by && painting.has(by.drawn) && painting.has(by.worn) ? carryOf(edgesOf(painting.layer(by.drawn).snapshot()), edgesOf(painting.layer(by.worn).snapshot()), painting.w) : undefined;
+  };
+  const fitted = ([x, y]: readonly [number, number]) => fit.current ? carriedFrom(fit.current, x, y) : [x, y] as const;
   // Only a pen says how hard it is pressed; a mouse or finger always presses the same.
   const pressure = (e: { pointerType: string; pressure: number }, mouse = 1) => (e.pointerType === "pen" ? e.pressure : mouse);
   const penMore = (e: { timeStamp: number; tiltX: number; tiltY: number }) => ({ time: e.timeStamp, tiltX: (e.tiltX || 0) / 90, tiltY: (e.tiltY || 0) / 90 });
@@ -922,7 +982,7 @@ export function App() {
   /** Where the pointer is on the screen, and how hard a pen presses there; nothing when it is off the canvas. */
   const ringAt = useRef<{ clientX: number; clientY: number; p?: number | undefined; pen: boolean } | null>(null);
   const showRing = () => {
-    const spot = ringAt.current, el = main.current, st = stage.current, on = !!spot && !!el && !!st && mode === "draw" && sideTab === "draw" && !!target && !lasso && !moving && tool.use !== "dropper";
+    const spot = ringAt.current, el = main.current, st = stage.current, on = !!spot && !!el && !!st && inDraw && !!target && !lasso && !moving && !picking && tool.use !== "dropper";
     let across = 0;
     if (on) {
       const box = el.getBoundingClientRect(), sbox = st.getBoundingClientRect();
@@ -953,10 +1013,65 @@ export function App() {
     showRing();
   };
   useEffect(showRing);
+  /** Where each drawing is painted, kept while the picker is on: asking the canvas at every move is slow. */
+  const solids = useRef(new Map<string, Uint8Array>());
+  const solidAt = (key: string, at: number) => {
+    let its = solids.current.get(key);
+    if (!its) {
+      const d = painting.layer(key).snapshot().data;
+      its = new Uint8Array(d.length / 4);
+      for (let i = 0; i < its.length; i++) its[i] = d[i * 4 + 3]!;
+      if (picking) solids.current.set(key, its);
+    }
+    return its[at]! > 40;
+  };
+  /** The front-most drawing a character has on at a spot. */
+  const drawingAt = (x: number, y: number, who: Character): { p: Part; o: Option; l: Layer } | undefined => {
+    const px = Math.round(x), py = Math.round(y);
+    if (px < 0 || py < 0 || px >= painting.w || py >= painting.h) return undefined;
+    for (const id of [...doc.stack].reverse()) {
+      const p = doc.parts.find((q) => q.layers.some((l) => l.id === id)), l = p?.layers.find((q) => q.id === id);
+      if (!p || !l || l.mask || isOff(who, l) || (inDraw && (filtered.has(p.id) || filtered.has(l.id))) || layerFade(who, p, l) <= 0) continue;
+      for (const o of wornOf(who, p)) {
+        const key = pictureKey(o, l);
+        if (hasLayer(l, o) && painting.has(key) && solidAt(key, py * painting.w + px)) return { p, o, l };
+      }
+    }
+    return undefined;
+  };
+  /** Goes to the front-most drawing the character has on there. */
+  const tapped = (x: number, y: number, who: Character = character, to: (p: Part, o: Option, l: Layer) => void = go) => {
+    const hit = drawingAt(x, y, who);
+    if (!hit) return;
+    if (picking) choose("paint");
+    to(hit.p, hit.o, hit.l);
+  };
+  // ----- the picker over the canvas: what a click would go to, in yellow with a box around it. A finger has no hover. -----
+  const [over, setOver] = useState<string>();
+  const [overBox, setOverBox] = useState<{ x: number; y: number; w: number; h: number }>();
+  const overlay = useRef<HTMLCanvasElement>(null);
+  const followPick = (e: ReactPointerEvent) => {
+    if (!inDraw || !picking || moving || e.type === "pointerleave" || e.pointerType === "touch") { setOver(undefined); return; }
+    const hit = drawingAt(...at(e), character);
+    setOver(hit && pictureKey(hit.o, hit.l));
+  };
+  useEffect(() => { solids.current.clear(); if (!picking) setOver(undefined); }, [picking, edits, steps, ready, painting]);
+  useEffect(() => {
+    const to = overlay.current, its = over ? stackOf(doc, character, skinOf(doc, character)).find((x) => x.id === over) : undefined;
+    if (!to || !its) { setOverBox(undefined); return; }
+    mapper.render([{ ...its, ramp: PICK_TINT, opacity: 1, blend: "normal", keep: false }], to);
+    // The box is around what shows: cut by the eyelids, widened with the build.
+    const d = to.getContext("2d")!.getImageData(0, 0, to.width, to.height).data;
+    let x0 = to.width, y0 = to.height, x1 = -1, y1 = -1;
+    for (let y = 0, i = 3; y < to.height; y++) for (let x = 0; x < to.width; x++, i += 4) if (d[i]! > 40) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = y; }
+    setOverBox(x1 < 0 ? undefined : { x: x0 / to.width, y: y0 / to.height, w: (x1 - x0 + 1) / to.width, h: (y1 - y0 + 1) / to.height });
+  }, [over, doc, character, mapper]);
   const down = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
-    if (mode !== "draw" || sideTab !== "draw" || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.current.size > 1) return;
+    // In Kit and Build, and with the pick tool in Draw, a tap goes to what is under it.
+    if ((!inDraw || picking) && !e.button && !space.current && !moving && touches.current.size < 2) { tapped(...at(e)); return; }
+    if (!inDraw || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.current.size > 1) return;
     // The stroke before is still catching up: it is finished first.
     if (working.current) finishStroke();
     // Capture can be refused (the pointer already gone); the stroke still works while it stays over the canvas.
@@ -966,10 +1081,11 @@ export function App() {
       setLoop(null);
       return;
     }
+    fitTo();
     // The shade picked is the one shown: with levels on, the grey under it is another.
     const { use: chosen, tip, size, soft, shade } = now.current.tool;
     if (chosen === "dropper") {
-      const [sx, sy] = at(e);
+      const [sx, sy] = fitted(at(e));
       const px = Math.max(0, Math.min(painting.w - 1, Math.round(sx)));
       const py = Math.max(0, Math.min(painting.h - 1, Math.round(sy)));
       if (painting.has(target)) {
@@ -984,14 +1100,14 @@ export function App() {
     }
     // Alt held: dodge burns and burn dodges.
     const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
-    if (use === "lasso" || use === "move" || (keeps && use !== "erase" && use !== "smudge" && use !== "paint")) return;
+    if (use === "lasso" || use === "move" || use === "pick" || (keeps && use !== "erase" && use !== "smudge" && use !== "paint")) return;
     const made = use === "paint" ? brushFor(tip, size, soft) : undefined;
     const brush: Brush = { kind: use, size: made?.size ?? size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined, ...(keeps && use === "paint" ? { colour: hexRgb(now.current.ink) } : {}) };
     if (made) {
       if (!engine.current) return;
       brush.myPaint = { engine: engine.current, text: made.text };
     }
-    const [x, y] = at(e), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
+    const [x, y] = fitted(at(e)), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
     const toolName = use === "paint" ? COPY.brushKinds[tip] : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
     const stepLabel = `${toolName} · ${part.name}`;
     const begin = () => { painting.remember(target, false, stepLabel); noteShape(); painting.layer(target).begin(brush, x, y, p, more); };
@@ -1022,7 +1138,7 @@ export function App() {
     if (d.begin) { d.begin(); d.begin = undefined; }
     const native = e.nativeEvent;
     const points = native.getCoalescedEvents?.() ?? [];
-    for (const p of points.length ? points : [native]) painting.layer(d.id).move(...at(p), pressure(p, d.mouse), penMore(p));
+    for (const p of points.length ? points : [native]) painting.layer(d.id).move(...fitted(at(p)), pressure(p, d.mouse), penMore(p));
     show();
   };
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -1050,7 +1166,8 @@ export function App() {
     // It keeps its look: from this drawing's levels to the other's.
     const toKept = doc.parts.some((p) => p.layers.some((l) => l.keep && !l.mask && to.endsWith(`:${l.id}`))), there = toKept ? undefined : doc.levels?.[to];
     const greys = levels || there ? Uint8Array.from({ length: 256 }, (_, g) => unlevelled(there, levels ? levelsTable(levels)[g]! : g)) : undefined;
-    painting.moveInside(loop, target, to, greys, keeps && !toKept);
+    fitTo();
+    painting.moveInside(loop.map(fitted), target, to, greys, keeps && !toKept);
     setLoop(null);
     stepped([target, to]);
   };
@@ -1073,11 +1190,11 @@ export function App() {
   }, {
     only, hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)),
     switchLayer: (p, l) => setDoc((d) => ({ ...d, parts: d.parts.map((x) => (x.id === p.id ? { ...x, layers: x.layers.map((y) => (y.id === l.id ? { ...y, optional: y.optional ? undefined : true } : y)) } : x)) })),
-    newOption: (p) => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); },
+    newOption: (p) => addOption(undefined, p),
     renameSlot: (p) => void renameSlot(p),
     toFolder: (p, to) => setDoc((d) => inFolder(d, p.id, to)),
-    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => inFolder(d, p.id, name))),
-    settings: (p, l) => { goTo(p, l ?? (p.id === part.id ? layer : p.layers.at(-1)!)); setSettings({ at: l?.id }); },
+    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => inFolder(withNewCategory(d, name), p.id, name))),
+    settings: (p, l) => { if (l) { goTo(p, l); setSettings({ at: l.id }); } else { setKitOn({}); go(p); goPlace("kit"); } },
     deleteSlot: (p) => void deleteSlot(p),
     renameFolder: (name) => void ask.name(COPY.renameIt(name), name).then((to) => {
       if (!to?.trim() || to.trim() === name) return;
@@ -1087,7 +1204,7 @@ export function App() {
     }),
     keepSlot: (p) => setDoc((d) => withKeptPart(d, p.id)),
     showWith: (p, other) => { const next = withShownWith(doc, p.id, other.id); setDoc(next); if (p.id === part.id && isJustThis(showing, part.id, doc)) setShowing((s) => justThis(part.id, next, s)); },
-    keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), moveFolder: (name, by) => setDoc((d) => movedFolder(d, name, by)),
+    keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), moveFolder: (name, by, kit) => setDoc((d) => (kit ? movedInBuild : movedFolder)(d, name, by)),
     addSlot: (folder) => setAdding({ folder }),
     ungroup: (name) => { setDoc((d) => ungrouped(d, name)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
     clear: (p, l) => void clearLayer(p, l),
@@ -1111,7 +1228,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       setLoop(null);
-      setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined);  setGuideOpen(false); setLevelsOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined); setEditing(undefined); setDeleting(undefined);
+      setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined);  setGuideOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined); setEditing(undefined); setDeleting(undefined);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -1137,6 +1254,7 @@ export function App() {
       else if (k === "u") choose("smudge");
       else if (k === "i") choose("dropper");
       else if (k === "h") choose("move");
+      else if (k === "v") choose("pick");
       else if (k === "l") choose("lasso");
       else if (k === "m") setMirror((m) => !m);
       else if (k === "[") setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) }));
@@ -1156,17 +1274,51 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, [undo, redo, choose]);
 
-  /** A layer of another material starts on that material's own colour; makeup, cutouts and eyelashes start with their own brush too. */
+  /** Something that fades and is at nothing can't be seen while it is drawn: it is put on. */
+  const putOn = (l: Layer, p?: Part) => { if (p) setCharacter((c) => withFades(c, fadeIds(p, (x) => x.id === l.id).filter((id) => (c.fades?.[id] ?? (id === p.id ? 1 : 0)) <= 0), (id) => backAt(p, id))); };
+  /** To Kit, Draw or Build; what was picked stays picked. */
+  const goPlace = (to: typeof sideTab) => {
+    if (to === "draw" && !inDraw) {
+      // A lipstick that isn't on is left off: what is drawn is then what does show, the lips.
+      const seen = isOn(character, layer) ? undefined : artworkLayer({ ...doc, layerId: "" }, part, option);
+      if (seen && seen !== layer && isOn(character, seen)) choosePart(part, seen); else putOn(layer, part);
+    }
+    if (to !== "draw") { setGuideOpen(false); setComparing(false); setLoop(null); }
+    setSideTab(to);
+  };
+  /** Build begins with someone, or goes back to its start. */
+  const startBuild = (how: "default" | "random" | "same" | { saved: string } | undefined) => {
+    const kept = typeof how === "object" ? doc.saved.find((x) => x.id === how.saved) : undefined;
+    if (how === "default") setPlaying(() => defaultCharacter(doc, isDrawn));
+    if (how === "random") setPlaying(() => drawnCharacter(doc, isDrawn));
+    if (kept) setPlaying(() => (({ id: _, name: __, ...c }) => c)(kept));
+    if (how !== "same") setChanging(undefined);
+    setStarted(!!how);
+  };
+  const changeKept = (id: string) => { startBuild({ saved: id }); setChanging(id); goPlace("build"); };
+  const finishBuild = (name: string) => {
+    const id = changing && doc.saved.some((x) => x.id === changing) ? changing : crypto.randomUUID(), kept = { ...(playing ?? defaultCharacter(doc, isDrawn)), id, name };
+    setDoc((d) => ({ ...d, saved: d.saved.some((x) => x.id === id) ? d.saved.map((x) => (x.id === id ? kept : x)) : [...d.saved, kept] }));
+    setStarted(false); setChanging(undefined); setKitOn({ saved: id }); goPlace("kit");
+  };
+  /** Goes to a feature, or to one of its options, which the character then has on. In Build its choices are brought into view. */
+  const go = (p: Part, o?: Option, l?: Layer) => {
+    if (sideTab === "kit") setKitOn({});
+    if (o) {
+      // Kit is about what there is, not who wears it.
+      if (sideTab !== "kit" && !wornOf(character, p).includes(o)) setCharacter((c) => (p.many ? toggled(c, p, o.id) : withPick(c, p.id, o.id)));
+      if (l) choosePart(p, l, o); else selectArtwork(p, o);
+    } else choosePart(p);
+  };
+  /** A layer of another material starts on that material's own colour; makeup, masks and eyelashes start with their own brush too. */
   const shadeFor = (next: Layer, nextPart?: Part) => {
     const m = materialOf(doc, next);
     if (isMakeupLayer(doc, next)) {
-      const tip: TipId = next.clipToHead ? "powder" : "airbrush";
+      const tip: TipId = "airbrush";
       setTool((t) => ({ ...t, use: "paint", shade: baseShade(doc, next), tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
       setGreyView(false);
-      if (next.clipToHead || next.snap) setMirror(true);
-      if (nextPart?.fades && (doc.character.fades?.[nextPart.id] ?? 1) <= 0) {
-        setCharacter((c) => ({ ...c, fades: { ...c.fades, [nextPart.id]: next.clipToHead ? 0.35 : 0.65 } }));
-      }
+      if (next.snap) setMirror(true);
+      if (inDraw) putOn(next, nextPart);
       return;
     }
     if (next.mask) {
@@ -1176,19 +1328,19 @@ export function App() {
     if (isKept(m)) return;
     const shade = startShade(doc, next);
     if (next.snap) { if (next.id !== layer.id) setTool((t) => ({ ...t, shade, tip: "liner", size: TIPS.liner.size, soft: softOfTip("liner") })); return; }
-    // The same material can still start on another shade, after a cutout or eyelashes.
+    // The same material can still start on another shade, after a mask or eyelashes.
     if (m.id !== material.id || layer.mask || shade !== startShade(doc, layer)) setTool((t) => ({ ...t, shade }));
   };
 
-  /** Auto-fills an Opening mask from its sibling Lids layer, or a Lipstick mask from its sibling Lips layer. */
+  /** Fills a mask, or a layer that is turned on by itself, from the first other layer of its feature. */
   const guessMask = () => {
     if (!option) return;
     const sibling = part.layers.find((x) => !x.mask && x.id !== layer.id);
     if (!sibling) return;
     const srcKey = pictureKey(option, sibling), dstKey = pictureKey(option, layer);
     if (!painting.has(srcKey) || !painting.layer(srcKey).bounds()) return;
-    const derived = layer.mask ? autoEyeOpening(painting.layer(srcKey).canvas) : autoLipMask(painting.layer(srcKey).canvas);
-    painting.remember(dstKey, false, `${layer.mask ? COPY.guessOpening : COPY.guessLipstick} · ${part.name}`);
+    const derived = layer.mask ? maskFrom(painting.layer(srcKey).canvas) : trimmed(painting.layer(srcKey).canvas);
+    painting.remember(dstKey, false, `${COPY.autofill} · ${part.name}`);
     painting.layer(dstKey).load(derived);
     changed(dstKey);
   };
@@ -1208,13 +1360,10 @@ export function App() {
     if (to && next.alone && to.id !== part.id) choosePart(to);
     setShowing(next);
   };
-  const addPart = (name: string, own?: OwnPart) => {
-    const to = adding && adding.folder, made = newPart(doc, name, own);
-    // A usual slot asked for on a folder goes there; one of your own has said where.
-    const next = to && !own ? inFolder(made, made.partId, to) : made;
+  const addPart = (name: string, category: string | undefined) => {
+    const next = newFeature(category ? withNewCategory(doc, category) : doc, name, category);
     setAdding(false);
-    setSideTab("draw");
-    setPanelOpen(true);
+    if (sideTab === "kit") setKitOn({}); else setSideTab("draw");
     changeArtwork(next, COPY.addPart);
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(next, next.parts.at(-1)!.layers[0]!) }));
   };
@@ -1230,16 +1379,32 @@ export function App() {
     setDoc(next);
     return true;
   };
+  const settingsLayer = settings ? part.layers.find((l) => l.id === settings.at) : undefined;
+  /** Asks, then deletes a layer of the feature picked. False: it stays. */
+  const deleteLayer = async (l: Layer): Promise<boolean> => {
+    if (!canDeleteLayer(part, l) || !(await ask.confirm(COPY.deleteLayer(l.name), COPY.remove))) return false;
+    forget(part.options.map((o) => pictureKey(o, l)));
+    setDoc((d) => withoutLayer(d, l.id));
+    return true;
+  };
   const selectArtwork = (p: Part, o: Option, l?: Layer) => {
     const available = layersOf(p, o);
     const next = l ?? available.find((x) => x.id === doc.layerId && !showing.hidden.has(x.id))
-      ?? artworkLayers(doc, p, o).find((x) => !x.mask && !showing.hidden.has(x.id) && !isOff(character, x))
+      ?? artworkLayers(doc, p, o).find((x) => !x.mask && !showing.hidden.has(x.id) && isOn(character, x))
       ?? artworkLayer(doc, p, o);
     if (next) choosePart(p, next, o);
   };
   const swapArtwork = (p: Part, from: Option, to: Option) => {
     if (wornOf(character, p).includes(from)) setCharacter((c) => swapWorn(c, p, from, to));
     if (p === part && from === option) selectArtwork(p, to);
+  };
+  /** A new option with nothing drawn yet, planned in Kit. */
+  const planOption = () => {
+    const id = crypto.randomUUID(), taken = new Set(part.options.map((o) => o.name));
+    let n = part.options.length + 1;
+    while (taken.has(`${part.name} ${n}`)) n++;
+    changeArtwork(withPlanned(now.current.doc, part.id, { id, name: `${part.name} ${n}` }), COPY.newOption);
+    return id;
   };
   /** A new option: empty, or starting as a copy of one the part already has. */
   const addOption = (from?: Option, to: Part = part) => {
@@ -1262,15 +1427,16 @@ export function App() {
     const next = from ? {
       ...doc,
       parts: doc.parts.map((p) => p.id === to.id ? { ...p, options: [...p.options, created], layers: p.layers.map((l) => l.only?.includes(from.id) ? { ...l, only: [...l.only, id] } : l) } : p),
-      character: to.many ? toggled(character, to, id) : withPick(character, to.id, id),
+      character: sideTab === "kit" ? character : to.many ? toggled(character, to, id) : withPick(character, to.id, id),
       partId: to.id, optionId: id, layerId: artworkLayer(doc, to, from)!.id,
     } : withBlankOption(doc, to.id, created);
     changeArtwork(next, COPY.newOption);
-    setSideTab("draw");
-    setPanelOpen(true);
+    const its = next.parts.find((p) => p.id === to.id)!.layers.find((l) => l.id === next.layerId);
+    if (its && !from) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(next, its) }));
+    if (sideTab !== "kit" || !from) setSideTab("draw");
   };
   /** Structural history shares immutable records and leaves unrelated character edits alone. */
-  const changeArtwork = (after: Doc, label: string) => {
+  const changeArtwork = (after: Doc, label: string, key?: string) => {
     const before = now.current.doc;
     if (before === after) return;
     const apply = (from: Doc, to: Doc) => setDoc((d) => ({
@@ -1278,12 +1444,13 @@ export function App() {
       parts: from.parts === to.parts ? d.parts : to.parts,
       stack: from.stack === to.stack ? d.stack : to.stack,
       folders: from.folders === to.folders ? d.folders : to.folders,
+      ...(from.buildOrder === to.buildOrder ? {} : { buildOrder: to.buildOrder }),
       partId: to.partId, optionId: to.optionId, layerId: to.layerId,
       character: from.character.picks === to.character.picks ? d.character : { ...d.character, picks: to.character.picks },
     }));
     now.current.doc = after;
     setDoc(after);
-    painting.note({ label, before, after, apply: (from, to) => apply(from as Doc, to as Doc) });
+    painting.note({ key, label, before, after, apply: (from, to) => apply(from as Doc, to as Doc) });
     setSteps({ undo: painting.canUndo, redo: painting.canRedo });
   };
   const editPart = (id: string, change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? change(p) : p)) }));
@@ -1307,13 +1474,15 @@ export function App() {
     setDoc((d) => withoutOption(d, p.id, o.id));
   };
   /** A layer only the option being drawn has: a coat's buttons. */
-  const newOptionLayer = (newPart = false) => {
+  const newOptionLayer = (as?: "part" | "behind" | "mask") => {
     if (!option) return;
+    if (as === "mask") { const id = crypto.randomUUID(); changeArtwork({ ...withNewMask({ ...doc, layerId: layer.id }, part.id, id, option.id), layerId: id }, COPY.newMask); return; }
     const id = crypto.randomUUID(), names = layersOf(part, option).map((l) => l.name);
     let n = names.length + 1;
     while (names.includes(COPY.newLayer(n))) n++;
-    const next = withNewLayer({ ...doc, layerId: layer.id }, part.id, id, COPY.newLayer(n), option.id, newPart);
-    changeArtwork({ ...next, layerId: id }, newPart ? COPY.newArtPart : COPY.addLayer);
+    const name = as === "behind" && !names.includes(COPY.backLayer) ? COPY.backLayer : COPY.newLayer(n);
+    const next = withNewLayer({ ...doc, layerId: layer.id }, part.id, id, name, option.id, as === "part");
+    changeArtwork({ ...next, ...(as === "behind" ? { stack: [id, ...next.stack.filter((x) => x !== id)] } : {}), layerId: id }, as === "part" ? COPY.newArtPart : COPY.addLayer);
   };
   const renameArtPart = async (id: string) => {
     const current = part.components?.find((x) => x.id === id);
@@ -1380,7 +1549,6 @@ export function App() {
     const undoable = keep || coloured.length < MAX_STEPS;
     if (undoable) noteKeep({ [l.id]: !keep }, { [l.id]: keep });
     setDoc((d) => withKeep(d, { [l.id]: keep }));
-    setLevelsOpen(false);
     if (!keep) for (const k of coloured) { if (undoable) painting.remember(k, true); painting.layer(k).turnGrey(); changed(k); }
     changed(undefined);
     if (keep && keys.length && !coloured.length) await ask.tell(COPY.stillGrey);
@@ -1426,15 +1594,15 @@ export function App() {
   };
   /** What was done since the Palettes window opened: it offers to undo only that. */
   const done = tuning ? painting.entries().filter((x) => x.made > tuneFrom) : [];
-  const tuneView = tuning ? viewOf(doc, (_, x) => materialOf(doc, x).id === tuning && !x.keep) : WHOLE;
+  const tuneView = tuning ? viewOf(doc, (p, x) => (!tuneOn || p.id === tuneOn.part) && materialOf(doc, x).id === tuning && !x.keep) : WHOLE;
   const listCalled = (id: string): ColourList | undefined => { const m = doc.palettes.find((x) => x.id === id); return m?.colours ? { id: m.id, name: materialName(m), colours: m.colours } : undefined; };
   const colourActions: ColourActions = {
     // A colour picked for something that fades and is at nothing (lipstick) puts it on too.
     pick: (axis, id) => setCharacter((c) => {
-      const off = doc.parts.filter((p) => fadeOf(c, p) <= 0 && fadingLayers(p).some((l) => axisOf(doc, l) === axis));
-      const next = withPicked(doc, c, axis, id);
-      return off.length ? { ...next, fades: { ...next.fades, ...Object.fromEntries(off.map((p) => [p.id, 0.65])) } } : next;
+      const off = new Map(doc.parts.flatMap((p) => [p, ...ownLayers(p)].filter((x) => fadeOf(c, x) <= 0 && fadeIds(p, (l) => axisOf(doc, l) === axis).includes(x.id)).map((x) => [x.id, backAt(p, x.id)] as const)));
+      return withFades(withPicked(doc, c, axis, id), [...off.keys()], (x) => off.get(x)!);
     }),
+    fade: (id, to) => setCharacter((c) => withFades(c, [id], to)),
     add: (axis, by) => {
       const list = listFor(doc, axis), id = crypto.randomUUID(), colour = { id, name: newColourName(list.colours, axis === SKIN ? COPY.newTone : COPY.newColour), colour: colourOf(doc, character, axis).colour };
       changeColours((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withPicked(next, next.character, axis, id) }; });
@@ -1443,6 +1611,22 @@ export function App() {
     edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
     menu: (e, axis, id) => openCtx(e, { kind: "colour", axis, id }),
     move: (listId, id, to, drag) => changeColours((d) => withColourAt(d, listId, id, to), `order:${drag}`, COPY.stepIn(listCalled(listId)?.name ?? COPY.colours, COPY.stepOrder)),
+  };
+  /** A layer that had one look gets colours: the one it had, and another to change at once. */
+  const addFirstColour = (l: Layer, by: DOMRect) => {
+    const p = doc.parts.find((x) => x.layers.some((y) => y.id === l.id)) ?? part, palette = crypto.randomUUID(), id = crypto.randomUUID();
+    let name = p.name;
+    for (let n = 2; doc.palettes.some((x) => materialName(x) === name); n++) name = `${p.name} ${n}`;
+    // The colour it had is the one most of the drawing shows: black for lashes painted dark.
+    const its = drawnOf(p), key = its && pictureKey(its, l), common = key && painting.has(key) ? commonGrey(greysOf(painting.layer(key).snapshot())) : undefined;
+    const shown = common === undefined ? undefined : (key && doc.levels?.[key] ? levelsTable(doc.levels[key]!)[common]! : common) / 255;
+    changeColours((d) => {
+      const first = withFirstColour(d, l, palette, name, COPY.newColour(1), shown), axis = axisOf(first, first.parts.flatMap((x) => x.layers).find((x) => x.id === l.id)!);
+      const next = withColours(first, palette, (all) => [...all, { id, name: COPY.newColour(2), colour: all[0]!.colour }]);
+      return axis ? { ...next, character: withPicked(next, next.character, axis, id) } : next;
+    }, undefined, COPY.addColour);
+    setGreyView(false);
+    setEditing({ listId: palette, colourId: id, by, visit: crypto.randomUUID() });
   };
   /** A copy of a colour beside it, worn at once. */
   const duplicateColour = (axis: string, from: string) => {
@@ -1468,36 +1652,20 @@ export function App() {
       if (fixed) return withLayerPalette(next, fixed, palette.id);
       return p ? withFeaturePalette(next, p.id, palette.id) : next;
     }, undefined, COPY.stepNew(name));
-    openMaterials(palette.id, palette.colours?.[0]?.id);
+    openMaterials(palette.id, palette.colours?.[0]?.id, { part: (p ?? part).id, option: option?.id });
   };
-  const colourPick = (axis: string, title?: string) => {
-    const m = paletteFor(doc,axis)!;
-    const peers = doc.parts.filter(p => featureAxis(doc,p) !== axis && axesOf(doc,p).some(a => a === featureAxis(doc,p) && paletteFor(doc,a) === m));
-    const own = doc.parts.some(p => featureAxis(doc,p) === axis && p.palette === m.id);
-    const group = character.links?.find(g => g.includes(axis));
-    return <ColourPick key={axis} doc={doc} character={character} axis={axis} title={title ?? materialName(m)} actions={colourActions}
-      edit={() => { setSection("Palettes"); setSideTab("kit"); openMaterials(m.id,colourOf(doc,character,axis).id); }}
-      after={own && peers.length > 0 && <select className="colourlinks" aria-label="Link colour with" value={group ? "linked" : ""}
-        onChange={e => { const to = e.target.value; setCharacter(c => to ? linkColour(doc,c,axis,to) : unlinkColour(c,axis)); }}>
-        <option value="">{group ? "Unlink" : "Link with…"}</option>
-        {group && <option value="linked" disabled>Linked · {peers.filter(p => group.includes(featureAxis(doc,p))).map(p => p.name).join(", ")}</option>}
-        {peers.filter(p => !group?.includes(featureAxis(doc,p))).map(p => <option key={p.id} value={featureAxis(doc,p)}>{p.name}</option>)}
-      </select>} />;
+  /** Which other features have the colour this one has. */
+  const linkedPick = (p: Part) => {
+    const axis = featureAxis(doc, p), m = paletteFor(doc, axis);
+    const peers = m ? doc.parts.filter((x) => featureAxis(doc, x) !== axis && axesOf(doc, x).some((a) => a === featureAxis(doc, x) && paletteFor(doc, a) === m)) : [];
+    if (!peers.length || p.palette !== m?.id) return null;
+    const group = character.links?.find((g) => g.includes(axis)) ?? [], names = peers.filter((x) => group.includes(featureAxis(doc, x)));
+    return <label className="row two"><span>{COPY.linkedWith}</span>
+      <select value={names[0] ? featureAxis(doc, names[0]) : ""} onChange={(e) => { const to = e.target.value; setDoc((d) => everyCharacter(d, (c) => (to ? linkColour(d, c, axis, to) : unlinkColour(c, axis)))); }}>
+        <option value="">{COPY.none}</option>
+        {peers.map((x) => <option key={x.id} value={featureAxis(doc, x)}>{x.name}</option>)}
+      </select></label>;
   };
-
-  /** Where Build has what several slots share: a colour one slot takes is with that slot; one that many take is at the top of the folder where most of them are, the one further back when two have as many. The shoulders' width likewise. */
-  const sharedAt = useMemo(() => {
-    const groups = buildGroups(doc), slot = new Map<string, string[]>(), folder = new Map<number, string[]>();
-    const most = (uses: (p: Part) => boolean) => groups.reduce((best, g, i) => { const n = g.parts.filter(uses).length; return n && n >= best.n ? { i, n } : best; }, { i: -1, n: 0 }).i;
-    const add = <K,>(to: Map<K, string[]>, key: K, axis: string) => to.set(key, [...(to.get(key) ?? []), axis]);
-    for (const axis of axesOf(doc).filter((a) => !doc.parts.some((p) => p.layers.some((l) => l.id === a)))) {
-      const uses = (p: Part) => p.layers.some((l) => !l.mask && axisOf(doc, l) === axis), users = doc.parts.filter(uses);
-      if (users.length === 1) add(slot, users[0]!.id, axis); else add(folder, most(uses), axis);
-    }
-    /** For a slot: the palettes it takes whose colours are picked in another folder, each with that folder's name. */
-    const elsewhere = (p: Part): string[] => [...folder].flatMap(([gi, axes]) => (groups[gi]!.parts.includes(p) ? [] : axes.filter((a) => p.layers.some((l) => !l.mask && axisOf(doc, l) === a)).map((a) => COPY.paletteIn(axisName(doc, a), groups[gi]!.name))));
-    return { slot, folder, elsewhere, warp: most((p) => p.layers.some((l) => l.warpsWithBuild)) };
-  }, [doc]);
 
   /** Whether a picture has anything painted on it. */
   const isDrawn = (key: string) => {
@@ -1508,13 +1676,90 @@ export function App() {
     setPreview(next);
     setShowing((s) => ({ hidden: s.hidden }));
   };
+  const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => (
+    <label className="row">
+      <span>{label}</span>
+      <input type="range" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} />
+      <span className="num">{shown}</span>
+    </label>
+  );
+  const W = doc.width, H = doc.height, kitPerson = doc.saved.find((x) => x.id === kitOn.saved), player = playing ?? defaultCharacter(doc, isDrawn);
+  /** A small picture of the whole canvas, this wide, in the canvas's own shape. */
+  const tall = (wide: number) => Math.max(1, Math.round((wide * H) / W));
   const sideTabs = (
-    <div className="sidetabs" role="tablist" aria-label={COPY.sideTabs}>
-      <button role="tab" aria-selected={sideTab === "kit"} onClick={() => { setSideTab("kit"); setPanelOpen(true); }}>{COPY.kitTab}</button>
-      <button role="tab" aria-selected={sideTab === "draw"} onClick={() => setSideTab("draw")}>{COPY.layers}</button>
-      <button role="tab" aria-selected={sideTab === "build"} onClick={() => setSideTab("build")}>{COPY.build}</button>
+    <div className="pill places" role="tablist" aria-label={COPY.sideTabs}>
+      {([["kit", COPY.kitTab], ["draw", COPY.drawTab], ["build", COPY.build]] as const).map(([id, name]) => <button key={id} role="tab" aria-selected={sideTab === id} onClick={() => goPlace(id)}>{name}</button>)}
     </div>
   );
+  /** What is being drawn, for a palette's window to show it on. */
+  const drawnOn: TuneOn = { part: part.id, option: option?.id, layer: layer.id };
+  /** What the brush paints in, as it looks on the canvas. The other tools have no colour: white. */
+  const shadeAt = Math.min(255, Math.max(0, Math.round(tool.shade))) * 4;
+  const strokeColour: readonly [number, number, number] = tool.use !== "paint" ? [255, 255, 255] : layer.mask ? [148, 118, 224] : keeps ? hexRgb(ink) : [ramp[shadeAt]!, ramp[shadeAt + 1]!, ramp[shadeAt + 2]!];
+  const palettePanel = <PalettePanel doc={doc} part={part} option={option} layer={layer} actions={colourActions} addFirst={addFirstColour} open={(id, colour) => openMaterials(id, colour, drawnOn)} />;
+  const lists: ListProps = {
+    doc, part, layer, option, folded: foldedGroups, foldGroup: (name) => setFoldedGroups(flipped(foldedGroups, name)), unseen, alone: showing.alone?.by, small,
+    act: {
+      keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)),
+      choose: selectArtwork, swap: swapArtwork,
+      hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
+      newLayer: newOptionLayer, renamePart: (id) => void renameArtPart(id), menu: openCtx,
+      toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
+      reorder: (fromId, toId) => setDoc((d) => {
+        const fromIdx = d.parts.findIndex((x) => x.id === fromId), toIdx = d.parts.findIndex((x) => x.id === toId);
+        if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return d;
+        const target = d.parts[toIdx]!, moved = { ...d.parts[fromIdx]!, group: target.group };
+        const parts = d.parts.filter((x) => x.id !== fromId);
+        parts.splice(toIdx, 0, moved);
+        return { ...d, parts };
+      }),
+    },
+  };
+  /** Draw's panels, whichever side each is on. */
+  const panels: Record<PanelId, PanelBody> = {
+    shade: { about: keeps ? ink : shadeName, body: keeps ? <div className="group">
+            <ColourBar label={COPY.inkColour} value={ink} onChange={(hex) => { setInk(hex); setTool((t) => ({ ...t, use: toPaint(t.use) })); }} />
+            <p className="about">{COPY.keptAbout}</p>
+            <LayerBlend doc={doc} layer={layer} change={setDoc} />
+          </div> : <div className="group">
+            <div className="shaderow"><div className="shades" role="group" aria-label={COPY.shades}>
+              {marks.map((x) => <button key={x.id} className="shadebox" style={{ background: rampCss(ramp, x.at * 255) }} aria-pressed={x.id === shadeOn?.id} aria-label={x.name} title={x.name} onClick={() => setTool((t) => ({ ...t, shade: Math.round(x.at * 255), use: toPaint(t.use) }))} />)}
+            </div><button className="bare" title={COPY.fineTuneShading} aria-label={COPY.fineTuneShading} onClick={() => { const axis = axisOf(doc, layer); if (material.id) openMaterials(material.id, axis ? colourOf(doc, character, axis).id : undefined, drawnOn); else void createPalette(part); }}><PencilIcon /></button></div>
+            <RampStrip bare ramps={[ramp]} marks={marks} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
+          </div> },
+    brush: { body: <div className="group">
+            {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} />}
+            <BrushStroke tip={tool.use === "paint" ? tool.tip : undefined} size={tool.size} soft={tool.soft} strength={strength} colour={strokeColour} />
+            {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`)}
+            {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
+            {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
+          </div> },
+    preview: { about: layer.name, body: <div className="group nowdrawing">
+                <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
+                {(layer.mask || layer.fades) && part.layers.length > 1 && (
+                  <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{COPY.autofill}</span></button>
+                )}
+                <div className="pair">
+                  <button className="small withicon" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}><ImportIcon /><span>{COPY.importIt}</span></button>
+                  <button className="small withicon" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}><ExportIcon /><span>{COPY.exportIt}</span></button>
+                </div>
+              </div> },
+    layers: { about: option?.name ?? "", add: <AddLayer option={option} act={lists.act} />, body: <LayersPanel {...lists} /> },
+    canvas: { body: <CanvasPanel {...lists} /> },
+    palette: { body: palettePanel },
+    levels: { about: option?.name ?? "", body: keeps || !target ? <p className="about">{keeps ? COPY.keptShort : COPY.nothingToDraw}</p>
+      : <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} /> },
+    compare: { body: <ComparePanel doc={doc} part={part} option={option} layer={layer} by={compareBy} setBy={setCompareBy} small={small} go={go} pick={(axis, id) => { setGreyView(false); colourActions.pick(axis, id); }} /> },
+    people: { body: <People
+      cast={castOf(doc)} small={small} size={{ width: CELL, height: tall(CELL) }} closeUp={closeUp} setCloseUp={setCloseUp} compare={toggleCompare}
+      choose={(i) => {
+        setGreyView(false);
+        if (i !== castOf(doc).on) setDoc((d) => withPerson(d, i, part, option));
+      }}
+      keep={(i) => setDoc((d) => withKept(d, i))} menu={(e, i) => openCtx(e, { kind: "person", i })}
+      roll={() => setDoc((d) => ({ ...d, cast: rolled(d) }))}
+    /> },
+  };
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
@@ -1537,7 +1782,7 @@ export function App() {
     await switchKit(entry.id);
     setCreating(undefined);
   };
-  const savePicture = () => main.current?.toBlob((b) => b && download(b, `${fileName(character.name?.trim() || `character-${tone.name}`)}.png`), "image/png");
+  const savePicture = (canvas: HTMLCanvasElement | null) => canvas?.toBlob((b) => b && download(b, `${fileName(doc.saved.find((x) => x.id === changing)?.name || doc.name || "character")}.png`), "image/png");
   const saveGrey = async (p: Part = part, l: Layer = layer) => {
     const o = drawnOf(p), key = o && pictureKey(o, l);
     if (key) download(await pngOf(painting.layer(key).baked(l.keep && !l.mask ? undefined : doc.levels?.[key])), `${fileName(p.name)}-${fileName(o.name)}-${fileName(l.name)}.png`);
@@ -1563,38 +1808,36 @@ export function App() {
     }
   };
 
-  // ----- characters kept in Build -----
-  const keepCharacter = async () => {
-    const name = (await ask.name(COPY.nameCharacter, COPY.character(doc.saved.length + 1)))?.trim();
-    if (name) setDoc((d) => ({ ...d, saved: [...d.saved, { ...d.character, id: crypto.randomUUID(), name }] }));
-  };
-
-  const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => (
-    <label className="row">
-      <span>{label}</span>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} />
-      <span className="num">{shown}</span>
-    </label>
-  );
-  const W = doc.width, H = doc.height;
-  /** A small picture of the whole canvas, this wide, in the canvas's own shape. */
-  const tall = (wide: number) => Math.max(1, Math.round((wide * H) / W));
   return (
-    <div className={`app ${mode}${mode === "draw" && !panelOpen ? " narrow" : ""}`} style={{ "--ar": `${W} / ${H}`, "--arn": W / H } as CSSProperties}>
+    <div className={`app ${sideTab}${inDraw ? layout.away.map((x) => ` no${x}`).join("") : ""}`} style={{ "--ar": `${W} / ${H}`, "--arn": W / H } as CSSProperties}>
       <header className="top">
-        <strong>{COPY.app}</strong>
+        <div className="where">
         <KitMenu
           space={room} pictures={kitPictures} kits={kits} currentId={kitId.current} name={doc.name} open={menu === "kits"} setOpen={(open) => setMenu(open ? "kits" : undefined)}
           openKit={(id) => void switchKit(id)} renameKit={(k) => void renameKit(k)} duplicateKit={(k) => void duplicateKit(k)} downloadKit={(k) => void downloadKit(k)} deleteKit={(k) => void deleteKit(k)}
           newKit={() => setCreating("new")} openFile={() => kitPicker.current?.click()}
-          update={() => void flush().then(() => location.reload())}
+          update={() => void flush().then(() => location.reload())} size={COPY.canvasSizeIs(W, H)} resize={() => setSizing(true)}
         />
-        <button className="small quiet num" title={COPY.canvasSizeTitle(W, H)} aria-label={COPY.canvasSizeTitle(W, H)} onClick={() => setSizing(true)}>{COPY.canvasSizeIs(W, H)}</button>
+        {inDraw && <Crumbs
+          doc={doc} part={part} option={option} open={menu === "feature" || menu === "option" ? menu : undefined} setOpen={setMenu} small={small} go={go}
+          newOption={(p) => addOption(undefined, p)} newFeature={(folder) => setAdding({ folder })}
+        />}
+        </div>
+        {sideTabs}
+        <div className="doing">
         <span className="status">{!ready ? COPY.opening : exporting ? COPY.exporting : saving ? COPY.saving : COPY.saved}</span>
-        <span className="gap" />
-        <span className="credit">
-          {COPY.madeBy} <a href="https://github.com/sf-pear" target="_blank" rel="noreferrer">Sabrina Pereira</a> {COPY.at} <a href="https://tinydevhouse.com" target="_blank" rel="noreferrer">Tiny Dev House</a>
-        </span>
+        <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
+        <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
+        <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-pressed={historyOpen} aria-expanded={historyOpen} onClick={() => setHistoryOpen((o) => !o)}><HistoryIcon /></button>
+        {inDraw && <>
+          <HeaderMenu label={COPY.layout} title={COPY.layouts} open={menu === "layout"} setOpen={(open) => setMenu(open ? "layout" : undefined)}>
+            <LayoutMenu
+              all={layouts} close={closeMenu} change={setLayout} use={(l) => setLayouts((all) => ({ ...all, now: l }))} remove={(name) => setLayouts((all) => ({ ...all, own: all.own.filter((l) => l.name !== name) }))}
+              save={() => void ask.name(COPY.nameLayout, "").then((name) => name?.trim() && setLayouts((all) => savedAs(all, name.trim())))}
+            />
+          </HeaderMenu>
+          {SIDES.map((x) => { const shown = !layout.away.includes(x); return <button key={x} className="square" title={COPY.sideShown[x]} aria-label={COPY.sideShown[x]} aria-pressed={shown} onClick={() => setLayout((l) => withSide(l, x, !shown))}>{x === "left" ? <SideLeftIcon /> : x === "right" ? <SideRightIcon /> : <SideBottomIcon />}</button>; })}
+        </>}
         <HeaderMenu icon={<ImportIcon />} label={COPY.importKitArt} title={COPY.importInto} open={menu === "import"} setOpen={(open) => setMenu(open ? "import" : undefined)}>
           <div className="heading">{COPY.importInto}</div>
           <MenuItem label={COPY.importImagesOpen} close={closeMenu} act={() => imagesPicker.current?.click()} />
@@ -1602,19 +1845,20 @@ export function App() {
         </HeaderMenu>
         <HeaderMenu icon={<ExportIcon />} label={COPY.exportKit} title={COPY.exportFor} disabled={exporting} open={menu === "export"} setOpen={(open) => setMenu(open ? "export" : undefined)}>
           <div className="heading">{COPY.exportFor}</div>
-          {(["godot", "renpy", "picrew", "psd", "png"] as const).map((to) => <MenuItem key={to} label={COPY.exports[to]} about={COPY.exportsAbout[to]} close={closeMenu} act={() => void exportTo(to)} />)}
+          {(["godot", "renpy", "picrew", "psd", "png"] as const).map((to) => <MenuItem key={to} label={COPY.exports[to]} close={closeMenu} act={() => void exportTo(to)} />)}
           <hr />
-          <MenuItem label={COPY.kitFile} about={COPY.kitFileAbout} close={closeMenu} act={saveKit} />
+          <MenuItem label={COPY.kitFile} close={closeMenu} act={saveKit} />
         </HeaderMenu>
+        </div>
         <input ref={kitPicker} type="file" accept=".json,application/json" hidden onChange={(e) => { void openKitFile(e.target.files?.[0]); e.target.value = ""; }} />
         <input ref={imagesPicker} type="file" accept="image/*" multiple hidden onChange={(e) => { const files = pickedFiles(e.target.files ?? []); e.target.value = ""; void openImages(files); }} />
         <input ref={folderPicker} type="file" multiple hidden {...{ webkitdirectory: "" }} onChange={(e) => { const files = pickedFiles(e.target.files ?? []); e.target.value = ""; void openImages(files); }} />
         <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => { void bringIn(e.target.files?.[0]); e.target.value = ""; }} />
       </header>
 
-      {mode === "draw" && (
-        <aside className="tools">
-          <div className="toolrow">
+      {inDraw && <>
+        <nav className="toolbar" aria-label={COPY.tools}>
+            <button className="square" title={`${COPY.pickTool} (V)`} aria-label={COPY.pickTool} aria-pressed={picking} onClick={() => choose("pick")}><PointerIcon /></button>
             <button className="square" title={`${COPY.brush} (B)`} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
             <button className="square" title={`${COPY.eraser} (E)`} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
             <button className="square" disabled={keeps} title={COPY.altFor(COPY.dodge, "O", COPY.burn)} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
@@ -1622,89 +1866,45 @@ export function App() {
             <button className="square" disabled={keeps} title={`${COPY.liquify} (W)`} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
             <button className="square" title={`${COPY.smudge} (U)`} aria-label={COPY.smudge} aria-pressed={tool.use === "smudge"} onClick={() => choose("smudge")}><SmudgeIcon /></button>
             <button className="square" title={`${COPY.dropper} (I)`} aria-label={COPY.dropper} aria-pressed={tool.use === "dropper"} onClick={() => choose("dropper")}><DropperIcon /></button>
-            <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
-            <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
-            <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-pressed={historyOpen} aria-expanded={historyOpen} onClick={() => { setLevelsOpen(false); setHistoryOpen((o) => !o); }}><HistoryIcon /></button>
             <button className="square" title={`${COPY.mirror} (M)`} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
             <button className="square" title={`${COPY.lasso} (L)`} aria-label={COPY.lasso} aria-pressed={lasso} onClick={() => choose("lasso")}><LassoIcon /></button>
-          </div>
-          {keeps ? <div className="group">
-            <div className="heading"><span>{COPY.inkColour}</span><span className="status plain">{ink}</span></div>
-            <ColourBar label={COPY.inkColour} value={ink} onChange={(hex) => { setInk(hex); setTool((t) => ({ ...t, use: toPaint(t.use) })); }} />
-            <p className="about">{COPY.keptAbout}</p>
-            <LayerBlend doc={doc} layer={layer} change={setDoc} />
-          </div> : <div className="group">
-            <div className="heading"><span>{COPY.shade}</span><span className="status plain">{shadeName}</span><button className="bare" title={COPY.fineTuneShading} aria-label={COPY.fineTuneShading} onClick={() => { const axis = axisOf(doc, layer); if (material.id) openMaterials(material.id, axis ? colourOf(doc, character, axis).id : undefined); else void createPalette(part); }}><SlidersIcon /></button></div>
-            <div className="shades" role="group" aria-label={COPY.shades}>
-              {marks.map((x) => <button key={x.id} className="shadebox" style={{ background: rampCss(ramp, x.at * 255) }} aria-pressed={x.id === shadeOn?.id} aria-label={x.name} title={x.name} onClick={() => setTool((t) => ({ ...t, shade: Math.round(x.at * 255), use: toPaint(t.use) }))} />)}
-            </div>
-            <RampStrip bare ramps={[ramp]} marks={marks} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
-          </div>}
-          <div className="group">
-            <div className="heading">
-              <span>{COPY.brush}</span>
-            </div>
-            {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} />}
-            <div className="brushpreview" aria-hidden="true">
-              {(() => {
-                const d = Math.min(40, Math.max(4, tool.size));
-                const core = (1 - tool.soft) * 90;
-                const span = 100 - core;
-                const col = tool.use === "erase" ? "255,255,255" : layer.mask ? "148,118,224" : (() => { const i = Math.min(255, Math.max(0, Math.round(tool.shade))) * 4; return `${ramp[i]},${ramp[i + 1]},${ramp[i + 2]}`; })();
-                const grad = tool.soft > 0.05
-                  ? `radial-gradient(circle, rgba(${col},1) 0%, rgba(${col},1) ${core.toFixed(0)}%, rgba(${col},${(1 - tool.soft * 0.35).toFixed(2)}) ${(core + span * 0.4).toFixed(0)}%, rgba(${col},${(1 - tool.soft * 0.75).toFixed(2)}) ${(core + span * 0.7).toFixed(0)}%, rgba(${col},0) 100%)`
-                  : `radial-gradient(circle, rgba(${col},1) 0%, rgba(${col},1) ${core.toFixed(0)}%, rgba(${col},0) 100%)`;
-                return (
-                  <span
-                    className="brushdab"
-                    style={{
-                      width: `${d}px`,
-                      height: `${d}px`,
-                      opacity: Math.max(0.2, strength),
-                      background: grad,
-                    }}
-                  />
-                );
-              })()}
-            </div>
-            {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`)}
-            {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
-            {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
-          </div>
-        </aside>
-      )}
+        </nav>
+        {(["left", "right"] as const).map((x) => <Sidebar key={x} side={x} layout={layout} change={setLayout} drag={panelDrag} panels={panels} />)}
+      </>}
 
-      <main className="middle">
-        <div className={`stage${ordering || (mode === "draw" && comparing && sideTab === "draw") ? " away" : ""}`} ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
-          <div className="sheet" ref={sheet} style={{ ...(mode === "draw" && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
-          {mode === "draw" && trace?.visible && trace.placement === "behind" && <TraceStageImage trace={trace} width={W} height={H} />}
+      <main className="middle" hidden={!inDraw}>
+        <div className={`stage${comparing ? " away" : ""}`} ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
+          <div className="sheet" ref={sheet} style={{ ...(inDraw && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
+          {inDraw && trace?.visible && trace.placement === "behind" && <TraceStageImage trace={trace} width={W} height={H} />}
           <canvas
             ref={main}
-            className={`painting${moving ? " moving" : ""}`}
+            className={`painting${moving ? " moving" : !inDraw || picking ? " picking" : ""}`}
             width={W}
             height={H}
             onPointerDown={(e) => { down(e); followRing(e); }}
-            onPointerMove={(e) => { move(e); followRing(e); }}
+            onPointerMove={(e) => { move(e); followRing(e); followPick(e); }}
             onPointerUp={(e) => { up(e); followRing(e); }}
             onPointerCancel={(e) => { up(e); followRing(e); }}
-            onPointerLeave={followRing}
+            onPointerLeave={(e) => { followRing(e); followPick(e); }}
             // A mouse's right button opens the menu. A finger or pen held still is drawing, never a menu.
-            onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; if (mode === "draw" && by !== "touch" && by !== "pen") openCtx(e, { kind: "canvas" }); else e.preventDefault(); }}
+            onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; if (inDraw && by !== "touch" && by !== "pen") openCtx(e, { kind: "canvas" }); else e.preventDefault(); }}
           />
-          {mode === "draw" && trace?.visible && trace.placement === "above" && <TraceStageImage trace={trace} width={W} height={H} />}
-          {mode === "draw" && trace?.visible && traceMove && <TraceMover trace={trace} width={W} change={patchTrace} />}
-          {mode === "draw" && loop && (
+          {inDraw && trace?.visible && trace.placement === "above" && <TraceStageImage trace={trace} width={W} height={H} />}
+          {inDraw && trace?.visible && traceMove && <TraceMover trace={trace} width={W} change={patchTrace} />}
+          {inDraw && loop && (
             <svg className="lassoloop" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none" aria-hidden="true">
               <polygon points={loop.map(([x, y]) => `${x},${y}`).join(" ")} className="under" />
               <polygon points={loop.map(([x, y]) => `${x},${y}`).join(" ")} />
             </svg>
           )}
-          {mode === "draw" && mirror && <div className="mirrorline" style={{ left: `${mirrorAt * 100}%` }} />}
-          {mode === "draw" && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
+          {inDraw && over && <canvas ref={overlay} className="pickover" width={W} height={H} aria-hidden="true" />}
+          {inDraw && over && overBox && <div className="pickbox" aria-hidden="true" style={{ left: `${overBox.x * 100}%`, top: `${overBox.y * 100}%`, width: `${overBox.w * 100}%`, height: `${overBox.h * 100}%`, outlineWidth: 2 / zoom.z }} />}
+          {inDraw && mirror && <div className="mirrorline" style={{ left: `${mirrorAt * 100}%` }} />}
+          {inDraw && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
           </div>
-          {mode === "draw" && [0, ...(mirror ? [1] : [])].map((i) => <div key={i} className="brushring" ref={(el) => { rings.current[i] = el; }} />)}
-          {mode === "draw" && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => { setLevelsOpen(false); setGuideOpen(!guideOpen); }}><RulerIcon /></button>}
-          {mode === "draw" && guideOpen && (
+          {inDraw && [0, ...(mirror ? [1] : [])].map((i) => <div key={i} className="brushring" ref={(el) => { rings.current[i] = el; }} />)}
+          {inDraw && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => setGuideOpen(!guideOpen)}><RulerIcon /></button>}
+          {inDraw && guideOpen && (
             <div className="guidepanel">
               <div className="heading"><span>{COPY.guide}</span><CloseButton onClick={closeGuide} /></div>
               <div className="heading">{COPY.faceGuide}</div>
@@ -1746,17 +1946,17 @@ export function App() {
               <input ref={tracePicker} type="file" accept="image/*" hidden onChange={(e) => { void openTrace(e.target.files?.[0]); e.target.value = ""; }} />
             </div>
           )}
-          {mode === "draw" && <button className="square onstage" title={COPY.randomAround(part.name)} aria-label={COPY.randomAround(part.name)} onClick={() => setDoc({ ...doc, character: around(doc, part) })}><DiceIcon /></button>}
+          {inDraw && <button className="square onstage" title={COPY.tips.random} aria-label={COPY.randomAround(part.name)} onClick={() => setDoc({ ...doc, character: around(doc, part) })}><DiceIcon /></button>}
           <div className="zoombar onstage">
             <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
-            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}>−</button>
+            <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}><MinusIcon /></button>
             <input type="range" aria-label={COPY.zoom} min={MIN_ZOOM * 100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
-            <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}>+</button>
+            <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}><PlusIcon /></button>
             <span className="num">{Math.round(zoom.z * 100)}%</span>
-            <button className="square" title={COPY.fit(Math.round(zoom.z * 100))} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
+            <button className="square" title={COPY.fitShort} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
           </div>
-          {mode === "draw" && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <CloseButton onClick={() => setTraceMove(false)} /></div>}
-          {mode === "draw" && lasso && loop && !looping.current && (
+          {inDraw && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <CloseButton onClick={() => setTraceMove(false)} /></div>}
+          {inDraw && lasso && loop && !looping.current && (
             <div className="hint live">
               <select className="small" aria-label={COPY.lassoMoveTo} value="" onChange={(e) => moveLoop(e.target.value)}>
                 <option value="" disabled>{COPY.lassoMoveTo}</option>
@@ -1765,14 +1965,11 @@ export function App() {
               <button className="small" onClick={() => setLoop(null)}>{COPY.cancel}</button>
             </div>
           )}
-          {mode === "draw" && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <CloseButton onClick={() => setGuideMove(false)} /></div>}
-          {mode === "draw" && !target && <div className="hint">{COPY.nothingToDraw(part.name)}</div>}
+          {inDraw && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <CloseButton onClick={() => setGuideMove(false)} /></div>}
+          {inDraw && !target && <div className="hint">{COPY.nothingToDraw}</div>}
         </div>
-        {ordering && <OrderPreview doc={doc} reset={() => hideOrder(new Set())} render={(canvas,c) => {
-          mapper.render(stackOf(doc,c,skinOf(doc,c)).filter(x => !hiddenOrder.has(x.id.split(":").at(-1)!)),canvas);
-        }}/>}
-        {mode === "draw" && sideTab === "draw" && comparing && <Crowd count={guests.length} small={small} size={{ width: 320, height: tall(320) }} choose={(i) => { setDoc((d) => withGuest(d, part, wearing(d, guests[i]!, part, option))); setComparing(false); }} />}
-        {mode === "draw" && sideTab === "draw" && !comparing && (
+        {inDraw && comparing && <Crowd count={guests.length} small={small} size={{ width: 320, height: tall(320) }} choose={(i) => { setDoc((d) => withGuest(d, part, wearing(d, guests[i]!, part, option))); setComparing(false); }} roll={newGuests} close={() => setComparing(false)} />}
+        {inDraw && !comparing && (
           <div className="seeing">
             <div className="pill" role="group" aria-label={COPY.showOnCanvas}>
               {([["character", COPY.wholeCharacter], ["focus", COPY.focus], ["base", COPY.basePreview], ["isolate", COPY.isolate]] as const).map(([id, name]) =>
@@ -1783,227 +1980,76 @@ export function App() {
               <button className="small" aria-pressed={!greyView} title={`${COPY.inColour} (C)`} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
               <button className="small" aria-pressed={greyView} title={`${COPY.inGrey} (C)`} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
             </div>
-            <HeaderMenu up icon={<span className="plusmark">+</span>} label={COPY.newThing} title={COPY.newThingAbout} open={menu === "new"} setOpen={(open) => setMenu(open ? "new" : undefined)}>
-              {groupsOf(doc, doc.parts).map((g) => (
-                <Fragment key={g.name ?? ""}>
-                  {g.name && <div className="heading"><span>{g.name}</span></div>}
-                  {g.parts.map((p) => <MenuItem key={p.id} label={COPY.newOne(oneOf(p))} close={closeMenu} act={() => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); setSideTab("draw"); setPanelOpen(true); }} />)}
-                </Fragment>
-              ))}
-            </HeaderMenu>
           </div>
         )}
-        {mode === "draw" && sideTab === "draw" && (
-          <People
-            cast={castOf(doc)} small={small} size={{ width: CELL, height: tall(CELL) }} closeUp={closeUp} setCloseUp={setCloseUp} comparing={comparing} compare={toggleCompare}
-            choose={(i) => {
-              setGreyView(false);
-              if (i !== castOf(doc).on) setDoc((d) => withPerson(d, i, part, option));
-            }}
-            keep={(i) => setDoc((d) => withKept(d, i))} menu={(e, i) => openCtx(e, { kind: "person", i })}
-            roll={() => (comparing ? newGuests() : setDoc((d) => ({ ...d, cast: rolled(d) })))}
-          />
-        )}
+        {inDraw && <Sidebar side="bottom" layout={layout} change={setLayout} drag={panelDrag} panels={panels} />}
       </main>
 
-      {panelOpen && sideTab === "kit" ? (
-          <KitPanel key={part.id} section={section} select={setSection}
-            order={<LayerOrder doc={doc} small={small} hidden={hiddenOrder} toggle={id => hideOrder(new Set(flipped(hiddenOrder,id)))}
-              setDoc={change => changeArtwork(typeof change === "function" ? change(doc) : change, COPY.layerOrder)} />}
-            tabs={sideTabs} doc={doc} part={part} isDrawn={isDrawn} small={small}
-            act={{
-              draw: (p, o) => {
-                if (o) selectArtwork(p, o); else choosePart(p);
-                setSideTab("draw");
-              },
-              newOption: (p) => { if (p.id !== part.id) choosePart(p); addOption(undefined, p); setSideTab("draw"); },
-              preview: (p,o) => setCharacter(c => p.many ? toggled(c,p,o.id) : withPick(c,p.id,o.id)),
-              assign: (p,id) => changeColours(d => withFeaturePalette(d,p.id,id), undefined, COPY.palette),
-              createPalette: p => void createPalette(p),
-              moveFolder: (name, by) => setDoc((d) => movedInBuild(d, name, by)),
-              settings: (p) => { if (p.id !== part.id) choosePart(p); setSettings({}); },
-              shades: openMaterials,
-              menu: openCtx,
-              newPart: (folder) => setAdding({ folder }),
-              change: (f) => setDoc(f),
-              newFolder: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => withNewFolder(d, name))),
-            }}
-          />
-      ) : panelOpen && sideTab === "draw" ? (
-          <BuilderPanel
-            tabs={sideTabs}
-            doc={doc} part={part} layer={layer} option={option} open={slotOpen} setOpen={setSlotOpen}
-            folded={foldedGroups} foldGroup={(name) => setFoldedGroups(flipped(foldedGroups, name))}
-            unseen={unseen} alone={showing.alone?.by} small={small}
-            preview={
-              <div className="group nowdrawing">
-                <div className="heading">
-                  <span>{layer.name}</span>
-                </div>
-                <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
-                {(layer.mask || layer.palette === "lipstick") && part.layers.length > 1 && (
-                  <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{layer.mask ? COPY.guessOpening : COPY.guessLipstick}</span></button>
-                )}
-                <button ref={levelsButton} className="small withicon" disabled={!target || keeps} aria-pressed={levelsOpen} aria-expanded={levelsOpen} onClick={() => (levelsOpen ? setLevelsOpen(false) : openLevels())}><LevelsIcon /><span>{COPY.levels}</span></button>
-                <div className="pair">
-                  <button className="small withicon" disabled={!target} title={keeps ? COPY.openKeptAbout : COPY.openPictureAbout} onClick={() => picker.current?.click()}><ImportIcon /><span>{COPY.importIt}</span></button>
-                  <button className="small withicon" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}><ExportIcon /><span>{COPY.exportIt}</span></button>
-                </div>
-              </div>
-            }
-            act={{
-              fold: () => setPanelOpen(false),
-              keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)),
-              choose: selectArtwork, swap: swapArtwork, settings: () => setSettings({}),
-              hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
-              newLayer: newOptionLayer, renamePart: (id) => void renameArtPart(id), menu: openCtx,
-              toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
-              reorder: (fromId, toId) => setDoc((d) => {
-                const fromIdx = d.parts.findIndex((x) => x.id === fromId), toIdx = d.parts.findIndex((x) => x.id === toId);
-                if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return d;
-                const target = d.parts[toIdx]!, moved = { ...d.parts[fromIdx]!, group: target.group };
-                const parts = d.parts.filter((x) => x.id !== fromId);
-                parts.splice(toIdx, 0, moved);
-                return { ...d, parts };
-              }),
-            }}
-          />
-      ) : !panelOpen ? (
-          <aside className="side strip">
-          <button className="square" title={COPY.showPanel} aria-label={COPY.showPanel} aria-expanded={false} onClick={() => setPanelOpen(true)}><FoldOutIcon /></button>
-          <span className="rule" />
-          <button className="square" title={COPY.compare} aria-label={COPY.compare} aria-pressed={comparing} onClick={toggleCompare}><GridIcon /></button>
-          <button className="square" title={COPY.partSettings(part.name)} aria-label={COPY.partSettings(part.name)} onClick={() => setSettings({})}><GearIcon /></button>
-          </aside>
-      ) : (
-        <aside className="side">
-          {sideTabs}
-          <div className="pair">
-            <button className="withicon" onClick={() => setDoc({ ...doc, character: randomCharacter(doc) })}><DiceIcon /><span>{COPY.random}</span></button>
-            <button className="withicon" onClick={savePicture}><ExportIcon /><span>{COPY.savePicture}</span></button>
-          </div>
-          {buildGroups(doc).map((g, gi) => {
-            const list = g.parts.map((p) => {
-              const wornPart = wornOf(character, p);
-              const isBlush = p.layers.some((l) => l.clipToHead && l.makeupMask);
-              const hasLipMask = p.layers.length > 1 && p.layers.some((l) => l.makeupMask || l.palette === "lipstick");
-              const lipOn = hasLipMask && (character.fades?.[p.id] ?? 0) > 0;
-              const showMakeupControls = isBlush ? wornPart.length > 0 : hasLipMask ? lipOn : true;
-              const fadePct = Math.round((character.fades?.[p.id] ?? (isBlush ? 0.35 : hasLipMask ? 0 : 1)) * 100);
-              const mine = (a:string) => !canLock(doc,a) && listFor(doc,a).colours.length > 1;
-              const shared = (sharedAt.slot.get(p.id) ?? []).filter(mine);
-              const own = showMakeupControls ? p.layers.filter(l => !l.mask && hasOwnColour(doc,l) && mine(l.id)) : [];
-              const switches = p.layers.filter(l => l.optional && !l.mask), picks = playerPicks(p);
-              if (!picks && !switches.length && !shared.length && !own.length && !p.fades && !hasLipMask) return null;
-              return (
-            <div className="group" key={p.id}>
-              <div className="heading">
-                <span>{p.name}</span>
-                {hasLipMask && (
-                  <button className="small" aria-pressed={lipOn} onClick={() => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: lipOn ? 0 : 0.65 } }))}>
-                    {lipOn ? "Lipstick: On" : "+ Lipstick"}
-                  </button>
-                )}
-              </div>
-              {shared.map(a => colourPick(a))}
-              {own.map((l) => colourPick(l.id, own.filter((x) => x.palette === l.palette).length > 1 ? `${materialName(materialOf(doc, l))} · ${l.name}` : materialName(materialOf(doc, l))))}
-              {p.fades && showMakeupControls && slider(COPY.partStrength, isBlush ? Math.min(50, Math.max(20, fadePct)) : fadePct, isBlush ? 20 : 0, isBlush ? 50 : 100, (v) => setCharacter((c) => ({ ...c, fades: { ...c.fades, [p.id]: v / 100 } })), `${isBlush ? Math.min(50, Math.max(20, fadePct)) : fadePct}%`)}
-              {switches.length > 0 && (
-                <div className="wrap">
-                  {switches.map((l) => { const on = !isOff(character, l); return <button key={l.id} className="small" aria-pressed={on} onClick={() => setCharacter((c) => withSwitch(c, l.id, !on))}>{(on ? COPY.switchOn : COPY.switchOff)(l.name)}</button>; })}
-                </div>
-              )}
-              {picks && (
-              <div className="tiles">
-                {p.canBeEmpty && !p.many && (
-                  <button className="option" aria-pressed={!pickOf(character, p)} onClick={() => setCharacter((c) => withPick(c, p.id, null))}>
-                    <span className="empty" /><span>{COPY.none}</span>
-                  </button>
-                )}
-                {p.options.map((o) => (
-                  <button key={o.id} className="option" aria-pressed={wornPart.some((w) => w.id === o.id)} onClick={() => setCharacter((c) => (p.many ? toggled(c, p, o.id) : withPick(c, p.id, o.id)))}>
-                    <canvas width={THUMB} height={THUMB} ref={small(`build:${o.id}`)} /><span>{o.name}</span>
-                  </button>
-                ))}
-              </div>
-              )}
-            </div>
-              );
-            });
-            const name = g.name, folderAxes = (sharedAt.folder.get(gi) ?? []).filter((a) => !canLock(doc,a) && listFor(doc,a).colours.length > 1);
-            if (sharedAt.warp !== gi && !folderAxes.length && list.every((x) => x === null)) return null;
-            // What the whole folder shares comes first in it: a colour most of its slots take, and the shoulders' width.
-            const shared = (
-              <Fragment key={`shared:${gi}`}>
-                {folderAxes.map((a) => colourPick(a))}
-                {sharedAt.warp === gi && (
-            <div className="group">
-                  <div className="heading">
-                    <span>{COPY.shoulders}</span>
-                    <button className="small" disabled={!character.build} onClick={() => setCharacter((c) => ({ ...c, build: undefined }))}>{COPY.reset}</button>
-                  </div>
-                  <label className="row nolabel">
-                    <input type="range" aria-label={COPY.buildAbout} min={MIN_BUILD} max={MAX_BUILD} value={clampBuild(character.build ?? 0)} onChange={(e) => setCharacter((c) => ({ ...c, build: Number(e.target.value) || undefined }))} />
-                    <span className="num">{`${(character.build ?? 0) > 0 ? "+" : ""}${character.build ?? 0}%`}</span>
-                  </label>
-                </div>
-                    )}
-              </Fragment>
-            );
-            if (!name) return [shared, ...list];
-            const open = !foldedGroups.has(name);
-            return (
-              <div className="buildgroup" role="group" aria-label={name} key={`group:${name}`}>
-                <div className="buildhead">
-                  <button className="bare" aria-expanded={open} onClick={() => setFoldedGroups(flipped(foldedGroups, name))}>{open ? <ChevronDownIcon /> : <ChevronRightIcon />}<span>{name}</span></button>
-                </div>
-                {open && shared}
-                {open && list}
-              </div>
-            );
-          })}
-
-          <div className="group">
-            <div className="heading">
-              <span>{COPY.characters}</span>
-              <button className="small" onClick={() => void keepCharacter()}>{COPY.keepCharacter}</button>
-            </div>
-            <p className="about">{COPY.presetsAbout}</p>
-            {doc.saved.map((s) => (
-              <div className="kept" key={s.id}>
-                <button className="small" onClick={() => setDoc({ ...doc, character: (({ id: _id, ...c }) => c)(s) })}>{s.name}</button>
-                <button className="small" aria-label={COPY.deleteCharacter(s.name)} title={COPY.deleteCharacter(s.name)} onClick={() => void ask.confirm(COPY.askDelete(s.name), COPY.remove).then((yes) => yes && setDoc((d) => ({ ...d, saved: d.saved.filter((x) => x.id !== s.id) })))}>×</button>
-              </div>
-            ))}
-          </div>
-        </aside>
-      )}
+      {sideTab === "kit" && <>
+        <KitFeatures
+          doc={doc} part={kitPerson ? undefined : part} isDrawn={isDrawn} small={small} folded={foldedGroups} fold={(name) => setFoldedGroups(flipped(foldedGroups, name))}
+          act={{
+            pick: (p) => go(p), menu: openCtx, newFeature: (folder) => setAdding({ folder }),
+            newCategory: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && changeArtwork(withNewCategory(now.current.doc, name), COPY.newFolder)),
+            moved: (change, drag) => changeArtwork(change(now.current.doc), COPY.stepOrder, `kit:${drag}`),
+          }}
+        />
+        {kitPerson ? <KitPerson
+          key={kitPerson.id} saved={kitPerson} small={small} size={{ width: 600, height: tall(600) }}
+          act={{
+            close: () => setKitOn({}), edit: () => changeKept(kitPerson.id),
+            rename: (name) => setDoc((d) => ({ ...d, saved: d.saved.map((x) => (x.id === kitPerson.id ? { ...x, name } : x)) })),
+            duplicate: () => { const id = crypto.randomUUID(); setDoc((d) => ({ ...d, saved: [...d.saved, { ...kitPerson, id, name: `${kitPerson.name} 2` }] })); setKitOn({ saved: id }); },
+            remove: () => void ask.confirm(COPY.askDelete(kitPerson.name), COPY.remove).then((yes) => { if (yes) { setDoc((d) => ({ ...d, saved: d.saved.filter((x) => x.id !== kitPerson.id) })); setKitOn({}); } }),
+          }}
+        /> : <KitFeature
+          key={part.id} doc={doc} part={part} option={option} isDrawn={isDrawn} small={small} ask={ask} linked={linkedPick(part)}
+          act={{
+            assignLayer: (l, id) => changeColours((d) => withLayerPalette(d, l, id ?? ""), undefined, COPY.palette),
+            pick: (o) => go(part, o), draw: (o) => { selectArtwork(part, o); goPlace("draw"); }, plan: planOption, menu: openCtx, remove: () => void deleteSlot(part), removeLayer: (l) => void deleteLayer(l), keep: (l, keep) => void keepLayer(l, keep), drawLayer: (l) => { goPlace("draw"); selectArtwork(part, option ?? part.options[0]!, l); }, change: setDoc, createPalette: () => void createPalette(part),
+            openPalette: (id) => openMaterials(id, undefined, { part: part.id }),
+            assign: (id) => changeColours((d) => withFeaturePalette(d, part.id, id), undefined, COPY.palette),
+          }}
+        />}
+        <KitPalettes doc={doc} act={{ createPalette: () => void createPalette(), removeUnused: () => changeColours(withoutUnused, undefined, COPY.stepUnused), openPalette: (id) => openMaterials(id) }} />
+        <KitCharacters doc={doc} on={kitOn} small={small} size={{ width: 220, height: tall(220) }} act={{ pick: (id) => setKitOn({ saved: id }), add: () => { startBuild(undefined); goPlace("build"); } }} />
+        <KitOrder>
+          <OrderPreview doc={doc} all={!hiddenOrder.size} reset={() => hideOrder(new Set())} render={(canvas, c) => mapper.render(stackOf(doc, c, skinOf(doc, c)).filter((x) => !hiddenOrder.has(x.id.split(":").at(-1)!)), canvas)} />
+          <LayerOrder doc={doc} small={small} hidden={hiddenOrder} toggle={(id) => hideOrder(new Set(flipped(hiddenOrder, id)))}
+            setDoc={(change) => changeArtwork(typeof change === "function" ? change(doc) : change, COPY.layerOrder)} />
+        </KitOrder>
+      </>}
+      {sideTab === "build" && <BuildGame
+        doc={doc} who={player} resume={!!playing} small={small} size={{ width: 320, height: tall(320) }} scene={{ width: W, height: H }} isDrawn={isDrawn}
+        crop={(p) => { const o = pickOf(player, p) ?? p.options.find((x) => cropOf(p, x)); return o && cropOf(p, o); }}
+        at={playAt} go={(p) => setPlayAt(p.id)} started={started} start={startBuild} name={doc.saved.find((x) => x.id === changing)?.name}
+        act={{ set: (to) => setPlaying((c) => to(c ?? player)), random: () => setPlaying(drawnCharacter(doc, isDrawn)), tap: (x, y) => tapped(x, y, player, (p) => { setPlayAt(p.id); setTimeout(() => document.getElementById(`build-${p.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); }), finish: finishBuild, picture: savePicture }}
+      />}
 
       {incoming && <ImportImages doc={incoming.doc} files={incoming.files} drawn={(key) => painting.has(key)} filled={filled} ask={ask} done={importImages} close={() => setIncoming(undefined)} />}
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
       {tuning && (
         <Materials
-          doc={doc} change={(to, label, key) => changeColours(to, key, label)} colourActs={colourActions} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={showPalette} ask={ask} small={small} ratio={W / H}
+          doc={doc} change={(to, label, key) => changeColours(to, key, label)} colourActs={colourActions} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={(id) => showPalette(id)} ask={ask} small={small} ratio={W / H}
           undo={done.some((x) => !x.undone) ? undo : undefined} redo={done.some((x) => x.undone) ? redo : undefined} history={done} jump={(n) => stepped(painting.jumpTo(n))}
-          reroll={() => newModels(tuning)} closeUp={tuneView === WHOLE ? undefined : tuneClose} setCloseUp={setTuneClose} close={() => setTuning(undefined)}
+          users={usersOf(doc, tuning)} shownOn={tunePart} showOn={(p) => newModels(tuning, { part: p.id })}
+          levels={tuneTarget && tuneOption && tuneLayer && <details className="fold" open={inDraw}>
+            <summary>{COPY.levels}</summary>
+            <LevelsPanel levels={doc.levels?.[tuneTarget]} greys={greys} base={baseAt(materialOf(doc, tuneLayer))} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, tuneTarget, l))} />
+          </details>}
+          reroll={() => newModels(tuning, tuneOn)} closeUp={tuneView === WHOLE ? undefined : tuneClose} setCloseUp={setTuneClose} close={() => setTuning(undefined)}
         />
       )}
       {creating && <NewKit first={creating === "first"} create={(d) => void createKit(d)} readyMade={() => void openSample()} importKit={() => kitPicker.current?.click()} close={() => setCreating(undefined)} />}
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
-      {adding && <NewPart doc={doc} folder={adding.folder} add={addPart} close={() => setAdding(false)} />}
-      {mode === "draw" && historyOpen && (
-        <History button={historyButton} entries={painting.entries()} start={COPY.historyStart} jump={(n) => stepped(painting.jumpTo(n))} close={() => setHistoryOpen(false)} />
-      )}
-      {mode === "draw" && panelOpen && sideTab === "draw" && slotOpen && levelsOpen && !keeps && target && greys && (
-        <Beside button={levelsButton} label={COPY.levels}>
-          <div className="heading"><span>{COPY.levels}</span><CloseButton onClick={() => setLevelsOpen(false)} /></div>
-          <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} />
-        </Beside>
+      {adding && <NewPart doc={doc} folder={adding.folder} add={addPart} ask={ask} close={() => setAdding(false)} />}
+      {historyOpen && (
+        <History below button={historyButton} entries={painting.entries()} start={COPY.historyStart} jump={(n) => stepped(painting.jumpTo(n))} close={() => setHistoryOpen(false)} />
       )}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
       {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={changeColours} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={changeColours} close={() => setDeleting(undefined)} />}
-      {settings && <PartSettings doc={doc} part={part} at={settings.at} deleteSlot={deleteSlot} setDoc={setDoc} changeColours={changeColours} keepLayer={(l, keep) => void keepLayer(l, keep)} forget={forget} ask={ask} openMaterials={openMaterials} ownPalette={ownPalette} fixed={(l) => void createPalette(part, l)} close={() => setSettings(false)} />}
+      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} setDoc={setDoc} changeColours={changeColours} keepLayer={(l, keep) => void keepLayer(l, keep)} remove={deleteLayer} openMaterials={openMaterials} ownPalette={ownPalette} fixed={(l) => void createPalette(part, l)} close={() => setSettings(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}
     </div>

@@ -18,22 +18,25 @@ const names = (list) => list.filter((r) => r !== "-").map((r) => r.name);
 
 test("each menu has its rows, in order", () => {
   const d = at("Hair");
-  assert.deepEqual(names(rows(d, { kind: "slot", id: slot("Nose").id })), ["Show only", "Hide", "Keep showing", "Also show", "New nose", "Rename…", "Move to folder", "Feature settings…", "Delete"]);
+  assert.deepEqual(names(rows(d, { kind: "slot", id: slot("Nose").id })), ["Show only", "Hide", "Keep showing", "Also show", "New nose", "Rename…", "Move to category", "Feature settings…", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "folder", name: "Eyes" })), ["Show only", "Hide", "Keep showing", "Rename…", "New feature", "Move up", "Move down", "Ungroup"]);
-  assert.deepEqual(names(rows(d, { kind: "layer", id: slot("Hair").layers[0].id })), ["Hide", "Clear", "Can be off in the game", "Layer settings…"]);
+  assert.deepEqual(names(rows(d, { kind: "layer", id: slot("Hair").layers[0].id })), ["Hide", "Clear", "Allow off", "Layer settings…"]);
   assert.deepEqual(names(rows(d, { kind: "option", id: slot("Hair").options[0].id })), ["Use as guide", "Compare", "Rename…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "colour", axis: "hair", id: lists.listFor(d, "hair").colours[0].id })), ["Change…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "person", i: 0 })), ["Don't change", "New person", "Save as preset…"]);
-  assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Character", "Item", "Colour", "Grey", "Mirror", "Face guide", "Fit to screen", "Compare"]);
+  assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Character", "Item", "Colour", "Grey", "Mirror", "Face guide", "Fit", "Compare"]);
+});
+test("in Kit a feature's menu leaves out what its page has", () => {
+  assert.deepEqual(names(rows(at("Hair"), { kind: "slot", id: slot("Nose").id, kit: true })), ["Rename…", "Move to category", "Delete"]);
 });
 test("Base and its slots have the menus every folder and slot has", () => {
-  assert.deepEqual(names(rows(at("Hair"), { kind: "slot", id: slot("Face").id })), ["Show only", "Hide", "Keep showing", "Also show", "New face", "Rename…", "Move to folder", "Feature settings…", "Delete"]);
+  assert.deepEqual(names(rows(at("Hair"), { kind: "slot", id: slot("Face").id })), ["Show only", "Hide", "Keep showing", "Also show", "New face", "Rename…", "Move to category", "Feature settings…", "Delete"]);
   assert.deepEqual(names(rows(at("Hair"), { kind: "folder", name: "Base" })), names(rows(at("Hair"), { kind: "folder", name: "Eyes" })));
   assert.deepEqual(rows(at("Hair"), { kind: "folder", name: "Base" }).filter((r) => r.on).map((r) => r.name), ["Keep showing"]);
 });
-test("Move to folder lists the folders, No folder and New folder; the one it is in is ticked", () => {
-  const { rows: inside } = rows(at("Hair"), { kind: "slot", id: slot("Nose").id }).find((r) => r.name === "Move to folder");
-  assert.deepEqual(names(inside), [...doc.folders.map((f) => f.name), "No folder", "New folder…"]);
+test("Move to category lists the folders, No category and New category; the one it is in is ticked", () => {
+  const { rows: inside } = rows(at("Hair"), { kind: "slot", id: slot("Nose").id }).find((r) => r.name === "Move to category");
+  assert.deepEqual(names(inside), [...doc.folders.map((f) => f.name), "No category", "New category…"]);
   assert.deepEqual(names(inside.filter((r) => r.on)), ["Face"]);
 });
 test("what can't be done is greyed out: hiding what is drawn, the last option, the last colour, an empty slot", () => {

@@ -25,7 +25,7 @@ test("untouched, every palette looks as it did when its shades became a list", (
   // Taken once, when the halftones between two points became shades of their own: at most 4 of 255 from the ramps before.
   const h = createHash("sha256");
   for (const m of ramp.DEFAULT_MATERIALS) for (const c of ["#f4d8c8", "#c89068", "#8a5a3c", "#45271b", "#242026", "#9e4324", "#3c8c5c", "#ffffff", "#000000", "#5a3d66"]) h.update(of(m, c));
-  assert.equal(h.digest("hex"), "1dae4234b00ad7cd5b014c3e474fef1be25711ac471ec7ca6ba5273f095cacb1");
+  assert.equal(h.digest("hex"), "7b031294e9b03bf3a297e76e3d5893eec6580093ac0a36cf42cba2bb9a4e627b");
 });
 test("a palette is 2 to 9 shades, dark to light, each with an id; Base is one of them and is the picked colour", () => {
   for (const m of ramp.DEFAULT_MATERIALS) {
@@ -39,8 +39,8 @@ test("a palette is 2 to 9 shades, dark to light, each with an id; Base is one of
   assert.deepEqual(material("ink").shades.map((s) => [s.id, s.at]), [["black", 0], ["base", 0.2], ["white", 1]]);
   assert.equal(ramp.blendOf(material("ink")), "multiply");
   assert.equal(ramp.baseAt(material("skin")), 0.86);
-  for (const id of ["skin", "hair", "eyes", "fabric", "makeup"]) assert.deepEqual(at(of(material(id), "#a65152"), ramp.baseAt(material(id))), [0xa6, 0x51, 0x52], id);
-  const m = material("makeup"), r = of(m, "#a65152");
+  for (const id of ["skin", "hair", "eyes", "fabric", "blush"]) assert.deepEqual(at(of(material(id), "#a65152"), ramp.baseAt(material(id))), [0xa6, 0x51, 0x52], id);
+  const m = material("blush"), r = of(m, "#a65152");
   assert.ok(sum(at(r, 0.28)) < sum(at(r, 0.6)) - 60 && sum(at(r, 0.84)) > sum(at(r, 0.6)) + 40);
 });
 test("a change is on its shade: it fades to the shades beside it, and they stay as they were", () => {
@@ -138,7 +138,7 @@ test("palettes are kept in the kit as they are, and nonsense in them isn't", () 
   const doc = tune(tune(sample(), "skin", undefined, "core", "value", 0.25), "skin", "deep", "base", "temperature", -1);
   const skin = (d) => d.palettes.find((m) => m.id === "skin");
   assert.deepEqual(skin(again(doc)), skin(doc));
-  assert.deepEqual(again(sample()).palettes, JSON.parse(JSON.stringify(ramp.DEFAULT_MATERIALS.filter(m => !["brows","beard"].includes(m.id)))), "the sample kit has the palettes a kit starts with");
+  assert.deepEqual(again(sample()).palettes, JSON.parse(JSON.stringify(ramp.DEFAULT_MATERIALS.filter((m) => !["own", "fabric", "leather", "metal", "accessories"].includes(m.id)))), "the sample kit has the palettes a kit starts with, but those it has no use for");
   const odd = again({ ...doc, palettes: doc.palettes.map((m) => (m.id === "skin" ? { ...m, tune: { all: { core: { value: 9, saturation: "x" }, nowhere: { value: 1 }, base: {} }, colours: { deep: 3 } } } : m)) });
   assert.deepEqual(skin(odd).tune, { all: { core: { value: 1, saturation: 0, temperature: 0 } } });
   // Shades without an id or a grey are left out, the same id counts once, a base that is no shade is put right, and nine is the most.
@@ -206,10 +206,10 @@ test("the coloured pictures have the app's colours, tuned for all and for one", 
     const m = kit.materialOf(doc, layer), want = lists.layerRamp(doc, character, layer);
     const job = [...pictures.values()].find((p) => p.layer.id === layer.id && p.shade?.id === colour?.id);
     assert.ok(job, layer.id);
-    const got = bake.coloured(doc, painting, job.key, m, job.shade, false).data;
+    const got = bake.coloured(doc, painting, kit.pictureKey(job.option, job.layer), m, job.shade, false).data;
     assert.deepEqual([...got], [...want], `${m.id} ${colour?.name}`);
     // The same colour as the picture for one character: Picrew, PSD and the flat picture.
-    assert.deepEqual([...bake.coloured(doc, painting, job.key, m, bake.shadeNow(doc, layer, character), false).data], [...want]);
+    assert.deepEqual([...bake.coloured(doc, painting, kit.pictureKey(job.option, job.layer), m, bake.shadeNow(doc, layer, character), false).data], [...want]);
     seen++;
   }
   assert.ok(seen > 40);
@@ -219,10 +219,9 @@ test("the exports follow a palette's two settings as the app does", () => {
   const withPalette = (id, its) => ({ ...base, palettes: base.palettes.map((m) => (m.id === id ? { ...m, ...its } : m)) });
   const kits = {
     "eyes, a colour for each layer": withPalette("eyes", { each: true }),
-    "brows with colours of their own": lists.withFeaturePalette(base, "brows", "fabric"),
-    "lipstick following hair": withPalette("lipstick", { colours: undefined, follows: "hair" }),
-    "whites with one look": withPalette("whites", { colours: undefined, follows: undefined }),
-    "makeup, one colour for the whole character": withPalette("makeup", { each: undefined }),
+    "brows with colours of their own": lists.withFeaturePalette({ ...base, palettes: [...base.palettes, material("fabric")] }, "brows", "fabric"),
+    "whites with one look": withPalette("whites", { colours: undefined }),
+    "blush, one colour for the whole character": withPalette("blush", { each: undefined }),
   };
   const greys = () => { const data = new Uint8ClampedArray(256 * 4); for (let g = 0; g < 256; g++) data.set([g, g, g, 255], g * 4); return { data, width: 256, height: 1 }; };
   const painting = { w: 256, h: 1, has: () => true, layer: () => ({ bounds: () => ({ x: 0, y: 0, w: 256, h: 1 }), snapshot: greys }) };
@@ -237,4 +236,45 @@ test("the exports follow a palette's two settings as the app does", () => {
       assert.deepEqual([...new Set(made)].sort(), [...new Set(all.map((x) => x.colour?.id))].sort(), `${what}: pictures of ${layer.id}`);
     }
   }
+});
+
+test("A shade dragged toward dark gets darker and toward light lighter, and stays on its grey: on every palette and colour", () => {
+  for (const m of ramp.DEFAULT_MATERIALS) for (const c of m.colours ?? [undefined]) for (const [i, s] of m.shades.entries()) {
+    const look = (x) => sum(at(of(x, c?.colour, c?.id), s.at)), place = ramp.spotsOf(m, c?.id)[i], name = `${m.id} ${c?.id} ${s.id}`;
+    const dark = tuning.withShadeAt(m, c?.id, s.id, 0), light = tuning.withShadeAt(m, c?.id, s.id, 1);
+    assert.ok(look(dark) <= look(m) && look(m) <= look(light) && look(dark) < look(light), name);
+    for (const x of [dark, light]) assert.deepEqual([x.shades, x.colours], [m.shades, m.colours], `${name}: only tuned`);
+    const near = tuning.withShadeAt(m, c?.id, s.id, place + 0.01);
+    assert.ok(Math.abs(ramp.spotsOf(near, c?.id)[i] - place - 0.01) < 1e-6, `${name}: it is where it was dragged`);
+  }
+});
+
+test("Every shade dragged to the dark end makes every painted grey darker or the same", () => {
+  const m = material("lipstick"), c = m.colours[0];
+  const all = m.shades.reduce((x, s) => tuning.withShadeAt(x, c.id, s.id, 0), m);
+  for (let g = 0; g <= 1; g += 0.05) assert.ok(sum(at(of(all, c.colour, c.id), g)) <= sum(at(of(m, c.colour, c.id), g)), `grey ${g}`);
+});
+
+test("Linked colours move together, and stop when the one dragged is stopped", () => {
+  const m = material("lipstick"), [a, b, other] = m.colours, value = (x, c) => tuning.changeOf(x, c.id, "core").value;
+  let x = tuning.withShadeAt(m, a.id, "core", 0, [b.id]);
+  assert.ok(value(x, a) < 0);
+  assert.equal(value(x, a), value(x, b));
+  assert.equal(value(x, other), 0);
+  const once = value(x, b);
+  x = tuning.withShadeAt(tuning.withShadeAt(x, a.id, "core", 0, [b.id]), a.id, "core", 0, [b.id]);
+  assert.ok(Math.abs(value(x, b) - once) < 1e-9, "held against its neighbour, nothing more happens");
+});
+
+test("Reset shades puts a colour's shades back on the palette's greys, untuned, and leaves the others", () => {
+  const m = material("lipstick"), [a, b] = m.colours, seeded = (shift) => ({ base: m.base, shades: m.shades.map((s) => ({ ...s, at: s.at * shift })) });
+  const extra = { ...m.shades[1], id: "mine", at: 0.01 }, bent = seeded(0.1);
+  bent.shades.splice(2, 0, extra);
+  const was = tuning.withShadeAt({ ...m, colours: m.colours.map((c) => (c === a ? { ...c, ramp: bent } : c === b ? { ...c, ramp: seeded(0.5) } : c)) }, a.id, "base", 1);
+  assert.ok(tuning.isReshaded(was, a.id));
+  const now = tuning.reshaded(was, a.id), its = now.colours[0].ramp.shades;
+  assert.ok(!tuning.isReshaded(now, a.id));
+  assert.deepEqual(its.filter((s) => s.id !== "mine").map((s) => s.at), m.shades.map((s) => s.at));
+  assert.ok(its.every((s, i) => !i || s.at > its[i - 1].at), "a shade of its own is between its neighbours");
+  assert.deepEqual(now.colours[1], was.colours[1]);
 });

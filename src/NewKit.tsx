@@ -1,17 +1,13 @@
 import { useState } from "react";
-import { CANVASES, MAX_SIDE, MIN_SIDE, blankKit, type Doc } from "./kit";
+import { CANVASES, MAX_SIDE, MIN_SIDE, offeredPalette, plannedKit, type Doc } from "./kit";
+import type { Palette } from "./paint/ramp";
+import { FeatureStep, PaletteStep, offered } from "./NewKitSteps";
 import { COPY } from "./copy";
 
 /** What happens to the drawings when the canvas changes size. */
 export type Keep = "top" | "middle" | "bottom" | "scale";
 
 const sideOk = (n: number) => Number.isInteger(n) && n >= MIN_SIDE && n <= MAX_SIDE;
-
-/** A canvas's shape as a little outline, so a bust and a whole body are told apart at a glance. */
-function Shape({ width, height }: { width: number; height: number }) {
-  const k = 44 / Math.max(width, height);
-  return <span className="shapebox"><i style={{ width: Math.max(8, width * k), height: Math.max(8, height * k) }} /></span>;
-}
 
 /** The two sides in pixels, typed. */
 function Sides({ width, height, set }: { width: string; height: string; set: (w: string, h: string) => void }) {
@@ -30,8 +26,8 @@ function Sides({ width, height, set }: { width: string; height: string; set: (w:
 }
 
 /**
- * A new kit: how much of the character is drawn (a bust, half or the whole body, or a size of your own) and the
- * categories it starts with. Shown by itself only when the app opens with no kit and can't fetch the sample.
+ * A new kit, in two steps: its canvas and the features wanted, by category; then the palettes, beside those features.
+ * Shown by itself only when the app opens with no kit and can't fetch the sample.
  */
 export function NewKit({ first, create, readyMade, importKit, close }: {
   /** There is no kit here to go back to: this is the welcome. */
@@ -46,47 +42,49 @@ export function NewKit({ first, create, readyMade, importKit, close }: {
   const [width, setWidth] = useState(String(CANVASES[0]!.width));
   const [height, setHeight] = useState(String(CANVASES[0]!.height));
   const [name, setName] = useState("");
-  const [feature, setFeature] = useState("");
+  const [step, setStep] = useState<1 | 2>(1);
+  const [categories, setCategories] = useState(offered);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [palettes, setPalettes] = useState<Palette[]>([]);
+  /** Which palette each feature has, by name; empty: none, said so. */
+  const [uses, setUses] = useState<Record<string, string>>({});
   const choose = (c: (typeof CANVASES)[number]) => { setCanvas(c.id); setWidth(String(c.width)); setHeight(String(c.height)); };
-  const w = Number(width), h = Number(height), ok = sideOk(w) && sideOk(h) && !!feature.trim();
+  const w = Number(width), h = Number(height), ok = sideOk(w) && sideOk(h) && ticked.size > 0;
+  const groups = categories.map((c) => ({ name: c.name, own: c.own, features: c.features.filter((f) => ticked.has(f)) })).filter((c) => c.own || c.features.length);
+  /** To the palettes: a feature not seen there yet comes with the usual one for it; a usual one nothing has any more goes. */
+  const next = () => {
+    const to = { ...uses }, all = [...palettes];
+    for (const f of ticked) {
+      const usual = to[f] === undefined ? offeredPalette(f) : undefined;
+      if (usual && !all.some((m) => m.id === usual.id)) all.push(usual);
+      to[f] ??= usual?.id ?? "";
+    }
+    for (const f of Object.keys(to)) if (!ticked.has(f)) delete to[f];
+    const had = new Set(Object.values(uses));
+    setPalettes(all.filter((m) => !had.has(m.id) || Object.values(to).includes(m.id)));
+    setUses(to);
+    setStep(2);
+  };
   return (
-    <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <form className="window wide" role="dialog" aria-label={COPY.newKit} onSubmit={(e) => { e.preventDefault(); if (ok) create(blankKit(w, h, feature.trim(), name.trim())); }}>
-        <div className="heading"><span>{first ? COPY.welcome : COPY.newKit}</span><button type="button" className="small" onClick={close}>{first ? COPY.skip : COPY.cancel}</button></div>
-        <label className="row two">
-          <span>{COPY.kitName}</span>
-          <input type="text" autoFocus={!first} value={name} placeholder={COPY.unnamedKit} onChange={(e) => setName(e.target.value)} />
-        </label>
-
-        <div className="heading">{COPY.canvas}</div>
-        <div className="canvases">
-          {CANVASES.map((c) => (
-            <button type="button" key={c.id} className="canvascard" aria-pressed={canvas === c.id} onClick={() => choose(c)}>
-              <Shape width={c.width} height={c.height} />
-              <strong>{c.name}</strong>
-              <span>{c.about}</span>
-              <span className="num">{c.width} × {c.height}</span>
-            </button>
-          ))}
-          <button type="button" className="canvascard" aria-pressed={canvas === "own"} onClick={() => setCanvas("own")}>
-            <Shape width={sideOk(w) ? w : 1} height={sideOk(h) ? h : 1} />
-            <strong>{COPY.ownSize}</strong>
-            <span className="num">{canvas === "own" && sideOk(w) && sideOk(h) ? `${w} × ${h}` : "…"}</span>
-          </button>
-        </div>
-        <Sides width={width} height={height} set={(a, b) => { setWidth(a); setHeight(b); setCanvas("own"); }} />
-
-        <label className="row two">
-          <span>{COPY.firstFeature}</span>
-          <input type="text" value={feature} onChange={(e) => setFeature(e.target.value)} />
-        </label>
-        <p className="about">{COPY.startWithAbout}</p>
-
-        <button type="button" className="small" onClick={readyMade} title={COPY.readyMadeAbout}>{COPY.openSample}</button>
-        <div className="pair">
-          {first ? <button type="button" onClick={importKit}>{COPY.openKit}</button> : <button type="button" onClick={close}>{COPY.cancel}</button>}
-          <button type="submit" className="primary" disabled={!ok}>{COPY.createKit}</button>
-        </div>
+    <div className="veil">
+      <form className="window planning" role="dialog" aria-label={COPY.newKit} onSubmit={(e) => { e.preventDefault(); if (!ok) return; if (step === 1) next(); else create(plannedKit({ name: name.trim(), width: w, height: h, categories: groups, palettes, uses })); }}>
+        <div className="heading"><span>{COPY.newKit}</span><span className="num">{COPY.stepOf(step, 2)}</span></div>
+        {step === 1 ? <div className="planbody">
+          <div className="plantop">
+            <label><span>{COPY.kitName}</span><input type="text" autoFocus={!first} value={name} placeholder={COPY.unnamedKit} onChange={(e) => setName(e.target.value)} /></label>
+            <div role="group" aria-label={COPY.canvas}><span>{COPY.canvas}</span><div className="chips">
+              {CANVASES.map((c) => <button type="button" key={c.id} className="chip" aria-pressed={canvas === c.id} onClick={() => choose(c)}>{c.name} · {c.width} × {c.height}</button>)}
+              <button type="button" className="chip" aria-pressed={canvas === "own"} onClick={() => setCanvas("own")}>{COPY.ownSize}</button>
+            </div></div>
+          </div>
+          {canvas === "own" && <Sides width={width} height={height} set={(a, b) => { setWidth(a); setHeight(b); }} />}
+          <FeatureStep categories={categories} setCategories={setCategories} ticked={ticked} setTicked={setTicked} />
+        </div> : <PaletteStep groups={groups} palettes={palettes} setPalettes={setPalettes} uses={uses} setUses={setUses} />}
+        <footer className="planfoot">
+          {step === 1 ? <><button type="button" onClick={close}>{first ? COPY.skip : COPY.cancel}</button><button type="button" onClick={readyMade}>{COPY.openSample}</button>{first && <button type="button" onClick={importKit}>{COPY.openKit}</button>}</>
+            : <button type="button" onClick={() => setStep(1)}>{COPY.backTo}</button>}
+          <button type="submit" className="primary" disabled={!ok}>{step === 1 ? COPY.next : COPY.createKit}</button>
+        </footer>
       </form>
     </div>
   );

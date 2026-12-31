@@ -1,14 +1,18 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { ColourPanel } from "./ColourDot";
-import { colourOf, editColour, listFor, wearersOf, withoutColour, type ColourList } from "./lists";
-import type { Character, Doc } from "./kit";
+import { colourOf, editColour, listFor, paletteFor, wearersOf, withoutColour, type ColourList } from "./lists";
+import { nothingIn, type Character, type Doc } from "./kit";
 import { COPY, materialName } from "./copy";
+import { AddButton } from "./AddButton";
+import { PencilIcon } from "./icons";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
 export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel: what is changed meanwhile is one undo step a kind. */ visit: string };
 /** What the lists can be asked to do, wherever they are shown. */
 export type ColourActions = {
   pick: (axis: string, id: string) => void;
+  /** How strongly something shows, by its id, 0 to 1. */
+  fade: (id: string, to: number) => void;
   /** Another colour in a choice's list, worn at once, and its panel. */
   add: (axis: string, by: DOMRect) => void;
   edit: (listId: string, colourId: string, by: DOMRect) => void;
@@ -17,24 +21,27 @@ export type ColourActions = {
   move: (listId: string, id: string, to: number, drag: string) => void;
 };
 
-/** One choice of colour: its list as swatches, the one worn by name. The arrow opens its palette in Kit. */
-export function ColourPick({ doc, character, axis, title, actions, after, edit }: {
+/** One choice of colour: its list as swatches, the one worn by name. The button opens its palette. */
+export function ColourPick({ doc, character, axis, title, actions, after, edit, canAdd }: {
   doc: Doc;
   character: Character;
   axis: string;
   title: string;
   actions: ColourActions;
   edit: () => void;
-  /** After the buttons on the right. */
+  /** Another colour can be added right here. */
+  canAdd?: boolean;
+  /** Under the colours. */
   after?: ReactNode;
 }) {
-  const list = listFor(doc, axis), on = colourOf(doc, character, axis);
+  const list = listFor(doc, axis), on = nothingIn(doc, character, axis) ? undefined : colourOf(doc, character, axis);
   return <div className="colourpick" role="group" aria-label={title}>
-    <div className="heading"><span>{title}</span><span className="colourname">{on.name}</span>
-      <button className="bare" title="Open palette in Kit" aria-label={"Open palette "+title} onClick={edit}>↗</button>
+    <div className="heading"><span>{title}</span><span className="colourname">{on?.name ?? COPY.none}</span>
+      <button className="bare" title={COPY.tips.edit} aria-label={COPY.openPalette(title)} onClick={edit}><PencilIcon /></button>
+      {canAdd && <AddButton label={COPY.addColour} add={(by) => actions.add(axis, by)} />}
     </div>
     <div className="swatches">{list.colours.map(c =>
-      <button key={c.id} className="swatch" style={{background:c.colour}} aria-pressed={on.id === c.id} aria-label={c.name} title={c.name} onClick={() => actions.pick(axis,c.id)}/>
+      <button key={c.id} className="swatch" style={{background:c.colour}} aria-pressed={on?.id === c.id} aria-label={c.name} title={c.name} onClick={() => actions.pick(axis,c.id)} onContextMenu={(e) => actions.menu(e, axis, c.id)}/>
     )}</div>
     {after}
   </div>;
@@ -93,12 +100,10 @@ export function DeleteColour({ doc, list, colourId, change, close }: { doc: Doc;
   );
 }
 
-/** What a choice of colour is called: its palette's name, or the slot's, with the layer's where the slot has several. */
+/** What a choice of colour is called: its palette's name (the lips are on Skin colours), or the layer's where it has none. */
 export function axisName(doc: Doc, axis: string): string {
-  const palette = doc.palettes.find((m) => m.id === axis);
+  const palette = paletteFor(doc, axis);
   if (palette) return materialName(palette);
-  const feature = doc.parts.find((p) => p.id === axis && p.palette);
-  if (feature) return COPY.colourOfList(feature.name);
   const part = doc.parts.find((p) => p.layers.some((l) => l.id === axis)), layer = part?.layers.find((l) => l.id === axis);
   return !part || !layer ? "" : part.layers.filter((l) => !l.mask).length > 1 ? `${part.name} · ${layer.name}` : COPY.colourOfList(part.name);
 }

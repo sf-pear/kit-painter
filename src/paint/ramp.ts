@@ -41,7 +41,7 @@ export type Changes = Record<string, Change>;
 export const MIN_SHADES = 2, MAX_SHADES = 9;
 /**
  * A palette: the colours a character can have in it (its rows), and the shades each is painted with.
- * A layer is coloured by one palette. One with no colours of its own and following none has one look.
+ * A layer is coloured by one palette. One with no colours has one look.
  */
 export type Palette = {
   id: string;
@@ -49,10 +49,8 @@ export type Palette = {
   name?: string | undefined;
   /** One of your own: the starting palette it was made from. */
   from?: string | undefined;
-  /** Its own colours to choose from. Absent: it follows another palette, or has one look. */
+  /** The colours to choose from. Absent: it has one look. */
   colours?: Tone[] | undefined;
-  /** The id of the palette whose colours it takes: its own shades, and the same choice until a character has one of its own for it. */
-  follows?: string | undefined;
   /** Every layer in it has a choice of its own (a coat and a hat); absent: one choice for the whole character. */
   each?: true | undefined;
   /** Most characters have its first colour (the white of an eye): Random picks another only now and then. */
@@ -183,6 +181,12 @@ export function valueRoom(m: Material, who: string | undefined, shade: string): 
   // What is already kept is always within reach: a shade pushed by its neighbour can still be let go.
   return [Math.max(-1, Math.min(0, valueTo(u, Math.min(low, u)) - shared)), Math.min(1, Math.max(0, valueTo(u, Math.max(high, u)) - shared))];
 }
+/** The Value that puts a shade at a place on the strip: for every colour, or for one on top of what everyone has. */
+export function valueAt(m: Material, who: string | undefined, shade: string, at: number): number {
+  const i = m.shades.findIndex((s) => s.id === shade);
+  if (i < 0) return 0;
+  return valueTo(spot(m, i), within(at, 0, 1)) - (who === undefined ? 0 : (m.tune?.all?.[shade]?.value ?? 0));
+}
 /** The colour the strip has at a place: `own` are the shades' own colours, in order. */
 function stripAt(own: readonly Rgb[], at: number): Rgb {
   const line: Rgb[] = [[0, 0, 0], ...own, [255, 255, 255]], x = within(at, 0, 1) * (line.length - 1), k = Math.min(line.length - 2, Math.floor(x));
@@ -234,25 +238,18 @@ const HAIR = {
   base: "base",
   opacity: 1,
 };
+/** Blush, eye makeup: how much is painted is how strongly it covers, and it is blended with the skin. Soft shades, no shine. */
+const MAKEUP = {
+  each: true, usual: true, base: "base", opacity: 1, blend: "skin-makeup",
+    shades: shades(["occlusion", 0, shift(0.35, 1, -6)], ["core", 0.28, shift(0.66, 1.04, -4)], ["halftone", 0.44], ["base", 0.6, PICKED], ["highlight", 0.84, shift(1.15, 0.88, 3, 0.15)], ["light", 1, shift(1.22, 0.8, 4, 0.25)]),
+} as const;
 /** The palettes every kit starts with. A shade's grey is what that grey means in a drawing, so it is given once and stays. */
 const templates: readonly Material[] = [
   {
     id: "skin", colours: START.skin, base: "base", opacity: 1,
     shades: shades(["occlusion", 0, shift(0.2, 0.9, -28)], ["line", 0.32, shift(0.35, 1.1, -22)], ["core", 0.55, shift(0.58, 1.2, -14)], ["shadow", 0.7, shift(0.79, 1.18, -8)], ["halftone", 0.79, shift(0.9, 1.1, -4)], ["base", 0.86, PICKED], ["highlight", 0.94, shift(1.06, 0.9, 8, 0.16)]),
   },
-  {
-    // Shadows and lines laid over skin (a nose): its lightest grey is still a soft shadow, so it never leaves a seam.
-    id: "shadow", follows: "skin", base: "base", opacity: 0.88,
-    shades: shades(["occlusion", 0, shift(0.35, 1.1, -22)], ["core", 0.42, shift(0.65, 1.2, -12)], ["base", 0.84, shift(0.84, 1.14, -6)]),
-  },
-  {
-    // A rosier, slightly darker shade of the skin.
-    id: "lips", follows: "skin", base: "base", opacity: 0.94,
-    shades: shades(["occlusion", 0, shift(0.356, 0.981, -14, 0.039)], ["core", 0.35, shift(0.599, 1.162, -20, 0.007)], ["halftone", 0.52], ["base", 0.68, shift(0.826, 1.194, -16.3)], ["highlight", 0.92, shift(0.91, 1.082, -10, 0.003)]),
-  },
   { id: "hair", colours: START.hair, ...HAIR },
-  { id: "brows", follows: "hair", ...HAIR },
-  { id: "beard", follows: "hair", ...HAIR },
   {
     // The iris: its lightest grey is a white catchlight.
     id: "eyes", colours: START.eyes, base: "base", opacity: 0.92,
@@ -295,11 +292,8 @@ const templates: readonly Material[] = [
     id: "ink", base: "base", opacity: 0.78, blend: "multiply",
     shades: shades(["black", 0, fixed("#000000")], ["base", 0.2], ["white", 1, fixed("#ffffff")]),
   },
-  {
-    // Blush, eye makeup: how much is painted is how strongly it covers, and it is blended with the skin. Soft shades, no shine.
-    id: "makeup", colours: START.makeup, each: true, usual: true, base: "base", opacity: 1, blend: "skin-makeup",
-    shades: shades(["occlusion", 0, shift(0.35, 1, -6)], ["core", 0.28, shift(0.66, 1.04, -4)], ["halftone", 0.44], ["base", 0.6, PICKED], ["highlight", 0.84, shift(1.15, 0.88, 3, 0.15)], ["light", 1, shift(1.22, 0.8, 4, 0.25)]),
-  },
+  { id: "blush", colours: START.makeup, ...MAKEUP },
+  { id: "eye-makeup", colours: START.makeup, ...MAKEUP },
   {
     // Satin lipstick (paired with a mouth's sculpted shading): rich shadows and a satin lower-lip highlight across every shade.
     id: "lipstick", colours: START.makeup, usual: true, base: "base", opacity: 0.96,
@@ -323,7 +317,7 @@ export const blendOf = (m: Material): Blend => m.blend ?? "normal";
 export const isKept = (m: Material) => m.id === KEPT.id;
 
 const num = (v: unknown, min: number, max: number, otherwise: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : otherwise);
-const FIELDS = ["id", "name", "from", "colours", "follows", "each", "usual", "player", "shades", "base", "opacity", "blend", "tune"];
+const FIELDS = ["id", "name", "from", "colours", "each", "usual", "shades", "base", "opacity", "blend", "tune"];
 const HEX = /^#[0-9a-f]{6}$/i;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 /** Saved changes without what can't be read or changes nothing; nothing where none are left. */
@@ -342,10 +336,10 @@ export function readTune(v: unknown): Material["tune"] {
   const all = readChanges(v["all"]), colours = Object.entries(isObj(v["colours"]) ? v["colours"] : {}).flatMap(([id, c]) => { const read = readChanges(c); return read ? [[id, read] as const] : []; });
   return all || colours.length ? { ...(all ? { all } : {}), ...(colours.length ? { colours: Object.fromEntries(colours) } : {}) } : undefined;
 }
-/** A saved palette's colours, or what it follows: colours that can't be read are left out, and the same id twice is once. */
-function rows(m: Partial<Palette>): Pick<Palette, "colours" | "follows" | "each" | "usual"> {
+/** A saved palette's colours: ones that can't be read are left out, and the same id twice is once. */
+function rows(m: Partial<Palette>): Pick<Palette, "colours" | "each" | "usual"> {
   const colours = (Array.isArray(m.colours) ? m.colours : []).filter((c, i, all) => !!c && typeof c.id === "string" && !!c.id && typeof c.colour === "string" && HEX.test(c.colour) && all.findIndex((x) => x?.id === c.id) === i).map((c) => ({ id: c.id, name: String(c.name ?? ""), colour: c.colour }));
-  return { ...(colours.length ? { colours } : typeof m.follows === "string" && m.follows && m.follows !== m.id ? { follows: m.follows } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}) };
+  return { ...(colours.length ? { colours } : {}), ...(m.each === true ? { each: true } : {}), ...(m.usual === true ? { usual: true } : {}) };
 }
 /** Saved palettes, made whole: what can't be read is left out, and every default that is missing is put back. */
 export function readMaterials(v: unknown): Material[] {
@@ -402,6 +396,13 @@ export function rampOf(material: Material, colour = "", id?: string): Uint8Array
     }))));
   }
   return r;
+}
+
+/** The strip itself, black to white, as 256 colours: what a shade's Value moves it along. Tuning doesn't change it. */
+export function stripOf(material: Material, colour = "", id?: string): Uint8Array {
+  const m = rampMaterial(material, id), base = colour ? hexRgb(colour) : ([0, 0, 0] as Rgb);
+  const own = m.shades.map((s): Rgb => (isFixed(s) ? hexRgb(s.fixed) : shifted(base, s)));
+  return build([[0, [0, 0, 0]], ...own.map((c, i): Stop => [spot(m, i), c]), [1, [255, 255, 255]]]);
 }
 
 /** One colour of a ramp, as CSS. */

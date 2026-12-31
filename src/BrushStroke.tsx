@@ -1,0 +1,41 @@
+import { useEffect, useRef, useState } from "react";
+import { TIPS, brushFor, previewPaint, softOfTip, type TipId } from "./brushes";
+import type { MyPaint } from "./paint/mypaint";
+import { Surface } from "./paint/surface";
+
+/** The picture's own size: twice what it is shown at, for sharp screens. */
+const W = 360, H = 112, SHARP = 2, STEPS = 64;
+/** How wide the stroke is shown, in screen pixels: as it is while small; a big brush grows slower, so it stays inside. */
+const shownSize = (size: number) => (size <= 16 ? Math.max(2, size) : 16 + 14 * (1 - Math.exp((16 - size) / 90)));
+
+/** A stroke of the brush as it is set now, painted by the brush itself. `tip`: absent for the round tools (eraser, smudge). */
+export function BrushStroke({ tip, size, soft, strength, colour: [r, g, b], small }: { tip: TipId | undefined; size: number; soft: number; strength: number; colour: readonly [number, number, number]; /** In the list of brushes: painted wider, as it is shown smaller. */ small?: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [engine, setEngine] = useState<MyPaint>();
+  // The app says it when the brushes can't be fetched.
+  useEffect(() => { let live = true; previewPaint().then((e) => { if (live) setEngine(e); }, () => undefined); return () => { live = false; }; }, []);
+  useEffect(() => {
+    const to = canvas.current?.getContext("2d");
+    if (!to || (tip && !engine)) return;
+    const wide = shownSize(size) * SHARP * (small ? 1.7 : 1), made = tip && brushFor(tip, wide, soft), press = tip ? TIPS[tip].mouse : 1;
+    // The dry and airy brushes fade when pressed lightly: they keep to about what a mouse gives.
+    const light = press < 1 ? 0.8 : 0.25;
+    const surface = new Surface(W, H);
+    // An S from left to right, pressed lightly at both ends.
+    const spot = (i: number) => {
+      const t = i / STEPS, edge = 36;
+      return [edge + t * (W - 2 * edge), H / 2 - Math.sin(t * Math.PI * 2) * 20, press * (light + (1 - light) * Math.sin(t * Math.PI)), { time: i * 8, tiltX: 0, tiltY: 0 }] as const;
+    };
+    surface.begin({ kind: "paint", size: made?.size ?? wide, soft, strength, shade: 255, colour: [r, g, b], ...(made && engine ? { myPaint: { engine, text: made.text } } : {}) }, ...spot(0));
+    for (let i = 1; i <= STEPS; i++) surface.move(...spot(i));
+    surface.end();
+    to.clearRect(0, 0, W, H);
+    to.drawImage(surface.canvas, 0, 0);
+  }, [engine, tip, size, soft, strength, r, g, b, small]);
+  return <canvas ref={canvas} className={small ? "brushline" : "brushpreview"} width={W} height={H} aria-hidden="true" />;
+}
+
+/** The text's colour: in the list a brush is about its stroke, not its colour. */
+const PLAIN = [232, 230, 227] as const;
+/** A brush in the list, as it comes: its own size and soft edge. */
+export const BrushSample = ({ tip }: { tip: TipId }) => <BrushStroke small tip={tip} size={TIPS[tip].size} soft={softOfTip(tip)} strength={1} colour={PLAIN} />;

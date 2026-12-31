@@ -7,9 +7,9 @@ import { pngOf } from "./paint/surface";
 import { blendOf } from "./paint/ramp";
 import type { Blend } from "./paint/blend";
 import type { Painting } from "./paint/painting";
-import { materialOf, wearingOnly, wornOf, type Character, openingOf, type Doc, type Layer, type Part } from "./kit";
-import { axisOf, withOnly } from "./lists";
-import { bytes, canvasOf, coloured, cutNow, cutsOf, drawnLayers, drawingOf, fadedFor, fileNames, flat, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade, type Shown } from "./bake";
+import { materialOf, wearingOnly, wornOf, type Character, type Doc, type Layer, type Option, type Part } from "./kit";
+import { axisOf, withColour } from "./lists";
+import { bytes, canvasOf, cutNow, cutsOf, drawnLayers, drawingOf, fileNames, fitsTo, fitted, flat, placed, shadeNow, shadesOf, stacked, tinted, type Cut, type Shade, type Shown } from "./bake";
 import { download } from "./download";
 
 /** The blend a layer needs from the program that shows it, if it needs one. */
@@ -20,12 +20,15 @@ type Files = Record<string, Uint8Array>;
 const zipped = (files: Files, name: string) => download(new Blob([zipSync(files, { level: 0 }) as BlobPart], { type: "application/zip" }), name);
 const kitName = (doc: Doc) => fileNames([doc.name || "character kit"], "-")[0]!;
 /** A picture still to be made. */
-type Job = { key: string; layer: Layer; shade: Shown; cut: string | undefined };
+type Job = { option: Option; layer: Layer; shade: Shown; /** What it is made to fit. */ cut: Cut };
 /** An export worked out but not made: its pictures by file name, and its texts. Counting them costs nothing. */
 export type Plan = { name: string; pictures: Map<string, Job>; texts: Record<string, string> };
 export async function make(doc: Doc, painting: Painting, plan: Plan) {
   const files: Files = {};
-  for (const [name, { key, layer, shade, cut }] of plan.pictures) files[name] = await bytes(await pngOf(canvasOf(coloured(doc, painting, key, materialOf(doc, layer), shade, true, undefined, cut))));
+  for (const [name, { option, layer, shade, cut }] of plan.pictures) {
+    const c = cut.part && cut.option ? wearingOnly(doc.character, cut.part, cut.option.id) : doc.character;
+    files[name] = await bytes(await pngOf(canvasOf(fitted(doc, painting, c, layer, option, materialOf(doc, layer), shade, true, cutNow(doc, painting, c, layer, option))!)));
+  }
   for (const [name, text] of Object.entries(plan.texts)) files[name] = strToU8(text);
   zipped(files, plan.name);
 }
@@ -41,12 +44,11 @@ export function planPngs(doc: Doc, painting: Painting): Plan {
   for (const p of doc.parts) {
     const layers = drawnLayers(p), optionName = naming(p.options, "-"), layerName = naming(layers, "-");
     for (const o of p.options) for (const l of layers) {
-      const key = drawingOf(painting, o, l);
-      if (!key) continue;
+      if (!drawingOf(painting, o, l)) continue;
       const shades: (Shade | undefined)[] = shadesOf(doc, l);
       for (const cut of cutsOf(doc, painting, l)) for (const s of shades.length ? shades : [undefined]) {
         const name = [optionName(o), ...(layers.length > 1 ? [layerName(l)] : []), ...(cut.name ? [cut.name.replace(/_/g, "-")] : []), ...(s ? [s.name.replace(/_/g, "-")] : [])].join("_");
-        pictures.set(`${partName(p)}/${name}.png`, { key, layer: l, shade: s, cut: cut.key });
+        pictures.set(`${partName(p)}/${name}.png`, { option: o, layer: l, shade: s, cut });
       }
     }
   }
@@ -64,8 +66,8 @@ ${stacked(doc).map(({ part, layer }) => `  ${partName(part)}${drawnLayers(part).
 /** What the README says about pictures cut to fit an opening, if there are any. */
 function cutNotes(doc: Doc, name: (p: Part) => string): string {
   const by = new Map<Part, Set<Part>>();
-  for (const { part, layer } of stacked(doc)) { const o = openingOf(doc, layer); if (o) by.set(o.part, (by.get(o.part) ?? new Set()).add(part)); }
-  return [...by].map(([o, parts]) => `${[...parts].map(name).join(", ")}: cut to fit each option of ${name(o)}, which the name says before the colour. Use the ones made for the option you show.\n`).join("");
+  for (const { part, layer } of stacked(doc)) { const o = fitsTo(doc, layer); if (o) by.set(o.part, (by.get(o.part) ?? new Set()).add(part)); }
+  return [...by].map(([o, parts]) => `${[...parts].map(name).join(", ")}: made to fit each option of ${name(o)}, which the name says before the colour. Use the ones made for the option you show.\n`).join("");
 }
 
 /** The option names of a part without the part's own words ("Hair 1" is "1"), as they are said after it. */
@@ -92,7 +94,7 @@ export function planRenpy(doc: Doc, painting: Painting): Plan {
   const groupNames = fileNames(groups.map((g) => g.name), "");
   /** Each option of a part, once for every way its layers are cut. */
   const looksOf = (part: Part): { o: Part["options"][number]; cut: Cut; name: string }[] => {
-    const cutLayer = drawnLayers(part).find((l) => l.clip), cuts = cutLayer ? cutsOf(doc, painting, cutLayer) : [{} as Cut], names = shortOptions(part);
+    const cutLayer = drawnLayers(part).find((l) => fitsTo(doc, l)), cuts = cutLayer ? cutsOf(doc, painting, cutLayer) : [{} as Cut], names = shortOptions(part);
     const looks = part.options.flatMap((o, i) => cuts.map((cut) => ({ o, cut, name: cut.name ? `${names[i]!}_${cut.name}` : names[i]! })));
     const once = cuts.length > 1 ? fileNames(looks.map((l) => l.name), "_") : looks.map((l) => l.name);
     return looks.map((l, i) => ({ ...l, name: once[i]! }));
@@ -113,19 +115,18 @@ export function planRenpy(doc: Doc, painting: Painting): Plan {
   for (const { part, layer } of stacked(doc)) {
     const at = groups.findIndex((g) => g.part.id === part.id && g.layers.some((l) => l.id === layer.id)), g = groups[at]!, group = groupNames[at]!;
     const variant = g.layers.length > 1 ? fileNames(g.layers.map((l) => l.name), "")[g.layers.findIndex((l) => l.id === layer.id)] : undefined;
-    const looks = looksOf(part), worn = wornOf(doc.character, part), opening = openingOf(doc, drawnLayers(part).find((l) => l.clip) ?? layer), shape = opening && wornOf(doc.character, opening.part).at(-1);
+    const looks = looksOf(part), worn = wornOf(doc.character, part), opening = fitsTo(doc, drawnLayers(part).find((l) => fitsTo(doc, l)) ?? layer), shape = opening && wornOf(doc.character, opening.part).at(-1);
     const leader = g.layers.find((l) => axisOf(doc, l) === g.axis && g.axis !== undefined);
     const shades: (Shade | undefined)[] = leader ? shadesOf(doc, leader) : [undefined], now = leader && shadeNow(doc, leader);
     const oneLook = axisOf(doc, layer) === undefined && g.axis !== undefined;
     const base = [tag, group, ...(variant ? [variant] : [])].join("_");
     const found: { attribute: string; image: string; worn: boolean }[] = [];
     for (const [i, { o, cut, name }] of looks.entries()) {
-      const key = drawingOf(painting, o, layer), by = layer.clip ? cut.key : undefined;
-      if (!key) continue;
-      if (oneLook) pictures.set(`images/${tag}/${base}_${name}.png`, { key, layer, shade: undefined, cut: by });
+      if (!drawingOf(painting, o, layer)) continue;
+      if (oneLook) pictures.set(`images/${tag}/${base}_${name}.png`, { option: o, layer, shade: undefined, cut });
       for (const s of shades) {
         const attribute = attributes[at]![i]!.get(s?.name)!, image = `${base}_${oneLook ? name : attribute}`;
-        if (!oneLook) pictures.set(`images/${tag}/${image}.png`, { key, layer, shade: s, cut: by });
+        if (!oneLook) pictures.set(`images/${tag}/${image}.png`, { option: o, layer, shade: s, cut });
         found.push({ attribute, image, worn: worn.some((w) => w.id === o.id) && (!cut.option || cut.option.id === shape?.id) && (!s || s.name === now?.name) });
       }
     }
@@ -156,7 +157,7 @@ export function planRenpy(doc: Doc, painting: Painting): Plan {
 #   show ${tag} -${names.at(-1) ?? "..."}    one thing taken off
 #
 # An attribute is <slot>_<option>_<colour>. For another skin tone, change every slot that shows skin.
-${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "# Slots cut to fit another (an iris to the eyelids) say which option of it in their name: change them along with it.\n" : ""}
+${stacked(doc).some(({ layer }) => fitsTo(doc, layer)) ? "# Slots made to fit another (an iris or lashes to the eyelids) say which option of it in their name: change them along with it.\n" : ""}
 ${stacked(doc).filter(({ layer }) => ["overlay", "soft-light"].includes(needs(doc, layer) ?? "")).map(({ part, layer }) => `# ${part.name} (${layer.name}) is ${BLEND_NAMES[needs(doc, layer)!]} in the app. Ren'Py has no such blend, so it is simply laid on top here.\n`).join("")}layeredimage ${tag}:${lines.length ? lines.join("\n") : "\n    pass"}
 
 # Every attribute:
@@ -167,10 +168,10 @@ ${names.map((n) => `#   ${n}`).join("\n")}
 
 /** Picrew's canvases, square and tall, and twice their size, which it advises. */
 const PICREW = [[600, 600], [540, 960]] as const;
-/** The character on the canvas, in one of the colours a part is had in. What is locked to that choice stays as it is. */
+/** The character on the canvas, in one of the colours a part is had in. */
 const inShade = (doc: Doc, leader: Layer, s: Shade): Character => {
   const c = doc.character, axis = axisOf(doc, leader)!;
-  return withOnly(doc, c, axis, s.id);
+  return withColour(c, axis, s.id);
 };
 /** Folders by part, layer and colour, files by item number: what Picrew's bulk upload takes one colour of one layer at a time. */
 export async function exportPicrew(doc: Doc, painting: Painting) {
@@ -184,8 +185,7 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
     const leader = layers.find((l) => axisOf(doc, l) !== undefined), shades: (Shade | undefined)[] = leader ? shadesOf(doc, leader) : [undefined];
     list.push("", folder, ...p.options.map((o, n) => `  ${n + 1}  ${o.name}`));
     for (const l of layers) for (const [n, o] of p.options.entries()) {
-      const key = drawingOf(painting, o, l);
-      if (!key) continue;
+      if (!drawingOf(painting, o, l)) continue;
       // Picrew only lays pictures on top: one that is mixed is made for what the character has under it.
       const mixes = tinted(doc, l);
       const follows = !!leader && axisOf(doc, l) === axisOf(doc, leader);
@@ -193,13 +193,13 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
       for (const s of shades) {
         // A layer that doesn't change with the part's colours is still wanted under each of them.
         if (follows || mixes || !same) {
-          const on = wearingOnly(s && leader ? inShade(doc, leader, s) : doc.character, p, o.id);
+          const on = wearingOnly(s && leader && (follows || mixes) ? inShade(doc, leader, s) : doc.character, p, o.id);
           const c = document.createElement("canvas");
           c.width = w;
           c.height = h;
           const ctx = c.getContext("2d")!;
           ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(canvasOf(coloured(doc, painting, key, fadedFor(doc, p, l, doc.character), follows ? s : shadeNow(doc, l), true, mixes ? flat(doc, painting, on, l) : undefined, cutNow(doc, painting, doc.character, l))), (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
+          ctx.drawImage(canvasOf(placed(doc, painting, on, p, l, o, true, mixes ? flat(doc, painting, on, l) : undefined)!), (w - W * k) / 2, (h - H * k) / 2, W * k, H * k);
           same = await bytes(await pngOf(c));
         }
         files[`${folder}/${layerName(l)}/${s?.name ?? "one-colour"}/${n + 1}.png`] = same;
@@ -213,7 +213,7 @@ export async function exportPicrew(doc: Doc, painting: Painting) {
 For each slot, make the items, layers and colours in Picrew first. Then in Bulk upload pick a layer and a colour
 and drop the pictures of that folder. A layer that never changes colour is repeated under every colour.
 
-${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * are mixed with what is under them, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other options they do not match the app.\n\n" : ""}${stacked(doc).some(({ layer }) => openingOf(doc, layer)) ? "Pictures can't cut each other in Picrew: what the eyelids cut is cut for the ones the character had in the app.\n\n" : ""}Layers, back to front:
+${stacked(doc).some(({ layer }) => tinted(doc, layer)) ? "Layers marked * are mixed with what is under them, which Picrew can't do. Their pictures are mixed for the character\nas it was in the app, so over another skin tone or other options they do not match the app.\n\n" : ""}${stacked(doc).some(({ layer }) => fitsTo(doc, layer)) ? "Pictures can't cut or move each other in Picrew: what has to fit the eyelids (an iris, lashes) is made for the ones\nthe character had in the app.\n\n" : ""}Layers, back to front:
 ${stacked(doc).map(({ part, layer }) => `  ${partNames[parts.indexOf(part)]} / ${naming(drawnLayers(part), "-")(layer)}${tinted(doc, layer) ? " *" : ""}`).join("\n")}
 
 Item numbers:${list.join("\n")}

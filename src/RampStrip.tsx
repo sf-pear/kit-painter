@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { rampCss, rampGradient, type Material } from "./paint/ramp";
-import { shadeName } from "./copy";
+import { COPY, shadeName } from "./copy";
+import { PencilIcon } from "./icons";
 
-/** A place on the ramp with a name. `at`: 0 to 1 along the greys. */
-export type Mark = { id: string; name: string; at: number };
+/** A place on the ramp with a name. `at`: 0 to 1 along what is shown. `grey`: where its colour is on the ramp, when that is elsewhere. */
+export type Mark = { id: string; name: string; at: number; grey?: number };
 /** What is marked on a palette's ramp: its shades, dark to light. */
 export const marksOf = (m: Material): Mark[] => m.shades.map((s) => ({ id: s.id, name: shadeName(s), at: s.at }));
 
@@ -17,7 +18,7 @@ const GREYS = "linear-gradient(to right, #000 var(--end), #fff calc(100% - var(-
  * The Ramp: colours over the greys they are painted in, numbered 1 (black) to 9 (white). Several colours are stacked.
  * With `pick` it is a slider: a tap near a mark lands on it, a drag goes anywhere. With `move` the marks are dragged.
  */
-export function RampStrip({ ramps, marks, on, at, pick, move, bare, label, children }: {
+export function RampStrip({ ramps, marks, on, at, pick, move, bare, strip, label, children }: {
   ramps: readonly Uint8Array[];
   marks: readonly Mark[];
   /** The mark that is picked. */
@@ -28,6 +29,8 @@ export function RampStrip({ ramps, marks, on, at, pick, move, bare, label, child
   move?: MoveMark;
   /** Only the colours: no greys, numbers or lines. */
   bare?: boolean;
+  /** Black to white through the shades, not over the greys: no greys or numbers. */
+  strip?: boolean;
   label?: string;
   /** Under the numbers. */
   children?: ReactNode;
@@ -74,23 +77,25 @@ export function RampStrip({ ramps, marks, on, at, pick, move, bare, label, child
     },
   };
   return (
-    <div className={`rampstrip${bare ? " slim" : ""}`}>
+    <div className={`rampstrip${bare ? " slim" : ""}${strip ? " whole" : ""}`}>
       <div className={`rampband${pick ? " live" : move ? " grab" : ""}`} {...slide} {...grab}>
         <div className="ramps" style={{ minHeight: ramps.length * 8 }}>{ramps.map((r, i) => <i key={i} style={{ background: rampGradient(r) }} />)}</div>
-        {!bare && <div className="greys" style={{ background: GREYS }} />}
+        {!bare && !strip && <div className="greys" style={{ background: GREYS }} />}
         <div className="along" ref={inner}>
           {!bare && marks.map((m) => <span key={m.id} className={`tickmark${m.id === on ? " on" : ""}`} title={m.name} style={{ left: `${m.at * 100}%` }} />)}
           {at !== undefined && <span className="handle" style={{ left: `${at * 100}%` }} />}
         </div>
       </div>
-      {!bare && <div className="numbers" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} style={{ left: `${(i / 8) * 100}%` }}>{i + 1}</span>)}</div>}
+      {!bare && !strip && <div className="numbers" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <span key={i} style={{ left: `${(i / 8) * 100}%` }}>{i + 1}</span>)}</div>}
       {children}
     </div>
   );
 }
 
-/** Boxes under the ramp, each by its mark, with the colour it has in every ramp shown. They are dragged like the marks, or moved with the arrow keys. One that would lie over another goes a row down; none sticks out at the ends. */
-export function MarkButtons({ ramps, marks, on, move }: { ramps: readonly Uint8Array[]; marks: readonly Mark[]; on: string | undefined; move: MoveMark }) {
+/** Boxes under the ramp, each by its mark, with the colour it has in every ramp shown. They are dragged like the marks, or moved with the arrow keys. One that would lie over another goes a row down; none sticks out at the ends. With `rename`, a tap on the picked one renames it. */
+export function MarkButtons({ ramps, marks, on, move, rename }: { ramps: readonly Uint8Array[]; marks: readonly Mark[]; on: string | undefined; move: MoveMark; rename?: (() => void) | undefined }) {
+  /** The tap is on the one picked already, and hasn't become a drag. */
+  const again = useRef(false);
   const box = useRef<HTMLDivElement>(null), held = useRef<{ at: number; x: number; far: boolean } | undefined>(undefined);
   const [spots, setSpots] = useState<{ left: number; row: number }[]>([]);
   const names = marks.map((m) => `${m.name}@${m.at}`).join("|");
@@ -111,19 +116,20 @@ export function MarkButtons({ ramps, marks, on, move }: { ramps: readonly Uint8A
     watch.observe(el);
     return () => watch.disconnect();
     // The marks by what is drawn of them: the list itself is new at every drawing of the screen.
-  }, [names]);
+  }, [names, on, rename === undefined]);
   const rows = 1 + Math.max(0, ...spots.map((s) => s.row));
   return (
     <div className="markbuttons" role="group" ref={box} style={{ "--rows": rows } as object}>
       {marks.map((m, i) => (
         <button
-          key={m.id} type="button" aria-pressed={m.id === on} title={m.name} style={{ left: spots[i]?.left ?? 0, "--row": spots[i]?.row ?? 0 } as object}
-          onClick={() => { if (m.id !== on) move.take(m.id); }}
-          onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); held.current = { at: m.at, x: e.clientX, far: false }; move.take(m.id); }}
+          key={m.id} type="button" aria-pressed={m.id === on} title={rename && m.id === on ? COPY.tips.rename : m.name} style={{ left: spots[i]?.left ?? 0, "--row": spots[i]?.row ?? 0 } as object}
+          onClick={(e) => { if (m.id !== on) move.take(m.id); else if (again.current || !e.detail) rename?.(); }}
+          onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); held.current = { at: m.at, x: e.clientX, far: false }; again.current = m.id === on; move.take(m.id); }}
           onPointerMove={(e) => {
             const h = held.current;
             if (!h || !e.currentTarget.hasPointerCapture(e.pointerId) || (!h.far && Math.abs(e.clientX - h.x) < SLIP)) return;
             h.far = true;
+            again.current = false;
             move.to?.(m.id, h.at + (e.clientX - h.x) / box.current!.clientWidth);
           }}
           onPointerUp={() => { held.current = undefined; }}
@@ -135,8 +141,8 @@ export function MarkButtons({ ramps, marks, on, move }: { ramps: readonly Uint8A
             move.to?.(m.id, m.at + (by * (e.shiftKey ? 10 : 1)) / 255);
           }}
         >
-          <span className="its">{ramps.map((r, n) => <i key={n} style={{ background: rampCss(r, m.at * 255) }} />)}</span>
-          <span>{m.name}</span>
+          <span className="its">{ramps.map((r, n) => <i key={n} style={{ background: rampCss(r, (m.grey ?? m.at) * 255) }} />)}</span>
+          <span className="shadelabel">{m.name}{rename && m.id === on && <PencilIcon />}</span>
         </button>
       ))}
     </div>

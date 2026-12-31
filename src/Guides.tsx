@@ -35,15 +35,15 @@ export function GuideLines({ guide, width, height, z, move, change }: { guide: G
   const across = (y: number, name: string, what?: Grab, soft = false) => (
     <div key={name} className={`gl${soft ? " soft" : ""}`} style={{ top: pc(y) }}>
       <span className="tag">{name}</span>
-      {move && what && <i className="grab" title={COPY.dragGuide(name)} {...drag(what)} />}
+      {move && what && <i className="grab" title={COPY.tips.move} {...drag(what)} />}
     </div>
   );
   const down = (x: number, what: Grab, name: string) => (
-    <div key={what} className="gl v" style={{ left: pc(x) }}>{move && <i className="grab" title={COPY.dragGuide(name)} {...drag(what)} />}</div>
+    <div key={what} className="gl v" style={{ left: pc(x) }}>{move && <i className="grab" title={COPY.tips.move} {...drag(what)} />}</div>
   );
   const jaw = jawSpot(p.jaw);
   const dot = (x: number, y: number, what: Grab, name: string, cursor: string) => (
-    <i key={`${what}${x < p.cx}`} className="gdot" style={{ left: pc(x), top: pc(y), cursor }} title={COPY.dragGuide(name)} {...drag(what)} />
+    <i key={`${what}${x < p.cx}`} className="gdot" style={{ left: pc(x), top: pc(y), cursor }} title={COPY.tips.move} {...drag(what)} />
   );
   return (
     <div ref={box} className={`guides${move ? " move" : ""}`} style={{ "--z": z } as CSSProperties} aria-hidden="true">

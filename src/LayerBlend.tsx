@@ -35,7 +35,6 @@ export function LayerBlend({ doc, layer, change }: { doc: Doc; layer: Layer; cha
             <input type="text" value={on.name} onChange={(e) => edit({ name: e.target.value })} />
           </label>
           <BlendFields blend={on.blend} opacity={on.opacity} set={edit} />
-          <p className="about">{COPY.blendShared}</p>
           <button className="small" onClick={() => change((d) => withoutBlend(d, on.id))}>{COPY.deleteBlend}</button>
         </>
       )}

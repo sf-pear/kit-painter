@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { GUIDE_STYLES, type Guide, type GuidePreset, type GuideStyle } from "./guide";
 import { COPY } from "./copy";
-import { ChevronDownIcon, StarIcon } from "./icons";
+import { ChevronDownIcon, StarIcon, TrashIcon } from "./icons";
 
 /** What the star marks: a built-in style ("style:anime") or a preset of your own (its id). */
 export const styleKey = (s: GuideStyle) => `style:${s}`;
@@ -34,7 +34,7 @@ export function GuidePicker({ guide, presets, favourite, setFavourite, off, pick
         <span className="tick">{chosen ? "●" : ""}</span><span className="kitlabel">{name}</span>
       </button>
       <button className={`bare star${favourite === key ? " on" : ""}`} title={favourite === key ? COPY.guideIsDefault(name) : COPY.guideMakeDefault(name)} aria-label={favourite === key ? COPY.guideIsDefault(name) : COPY.guideMakeDefault(name)} aria-pressed={favourite === key} onClick={() => setFavourite(key)}><StarIcon on={favourite === key} /></button>
-      {remove && <button className="bare" title={COPY.deleteIt(name)} aria-label={COPY.deleteIt(name)} onClick={remove}>×</button>}
+      {remove && <button className="bare" title={COPY.tips.remove} aria-label={COPY.deleteIt(name)} onClick={remove}><TrashIcon /></button>}
     </div>
   );
   return (

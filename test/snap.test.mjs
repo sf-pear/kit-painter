@@ -81,10 +81,25 @@ test("lashes say which eye shape they were drawn on; without that, the first", (
   assert.equal(part(on, "Eyelashes").options[0].drawnOn, "sleepy");
   assert.equal(shown(on, "sleepy"), undefined);
   assert.deepEqual(shown(on, first), { drawn: `sleepy:${cutout}`, worn: `${first}:${cutout}` });
-  assert.equal(kit.asDrawn(on, on.character, layer, part(on, "Eyelashes").options[0]).picks[lids.id], "sleepy");
   assert.ok(!("drawnOn" in part(again(kit.withDrawnOn(doc, lash.id, "gone")), "Eyelashes").options[0]));
 
   const makeup = kit.stackOf(doc, kit.withPick(doc.character, lids.id, "sleepy"), "#c89068").find((x) => x.exclude);
   assert.deepEqual([makeup.exclude, makeup.snap], [`sleepy:${cutout}`, undefined]);
   assert.deepEqual([part(doc, "Eyelashes").group, part(doc, "Eye makeup").group], ["Eyes", "Eyes"]);
+});
+
+test("a pen on carried lashes paints under its own tip", () => {
+  const c = carry(eye(30, 70, 50), eye(24, 80, 40));
+  // One dot painted where the pen would be sent is shown where the pen was.
+  for (const [x, y] of [[40, 36], [52, 38], [66, 35]]) {
+    const [sx, sy] = snap.carriedFrom(c, x, y).map(Math.round);
+    const out = snap.carried(picture((px, py) => Math.abs(px - sx) < 2 && Math.abs(py - sy) < 2), c);
+    assert.ok(alphaAt(out, x, y) > 0, `${x},${y}`);
+  }
+});
+
+test("a new lash option follows the eyes like the ones before it", () => {
+  const doc = usualKit(kit, 768, 768, ["Eyelids", "Eyelashes"]), p = doc.parts.find((x) => x.name === "Eyelashes");
+  const next = kit.withBlankOption(doc, p.id, { id: "new", name: "New" });
+  assert.equal(next.parts.find((x) => x.id === p.id).layers.at(-1).snap, p.layers[0].snap);
 });

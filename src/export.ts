@@ -3,7 +3,7 @@ import { baseAt, blendOf, DEFAULT_MATERIALS, isFixed, isKept, rampOf, type Mater
 import type { Painting } from "./paint/painting";
 import { pngOf } from "./paint/surface";
 import { axesOf, axisOf, colourOf, listFor, type Colour, type ColourList } from "./lists";
-import { layersOf, clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
+import { layersOf, clampBuild, DEFAULT_BUILD_BAND, drawnOnOf, fadeOf, ownLayers, openingOf, materialOf, pickOf, pictureKey, snapOpeningOf, wornOf, type Character, type Doc, type Option, type Part } from "./kit";
 import { materialName } from "./copy";
 import { download } from "./download";
 
@@ -128,7 +128,7 @@ for its slot: that option's "files", by the layer's id. Give it a ShaderMaterial
 All but normal also change your game's background where such a picture is painted outside the character.
 Set "opacity" to the layer's opacity and "ramp" to a ramp of
 its material. Which colour it is follows the layer's "source":
-  skin, hair, eyes, brows, beard   the preset's colour of that name
+  skin, hair, eyes                 the preset's colour of that name
   own                              the preset's "colours", by the layer's id
   none                             it has one look: the material's "ramp"
   keep                             the picture's own colours: set "keep_colours" to true, and no ramp. It has no material
@@ -138,12 +138,13 @@ pick from: a layer's "list" says which list is its own.
 sprite per option worn.
 
 A layer with a "clip" is cut by the opening with that id: set "mask" to the opening's PNG of the option worn in its
-slot, and set it again whenever that option changes. Openings are never shown, so they aren't in the stack. An option
+slot, and set it again whenever that option changes. An opening that isn't in the stack is never shown itself. An option
 whose opening has nothing on it (it is missing from the opening's "files") cuts nothing: leave "mask" unset.
+A layer with an "exclude" is the other way round: it is hidden where that opening is painted. The shaders here don't do that.
 A layer with a "snap" (eyelashes) follows the top edge of the opening with that id. Its PNGs are as they were painted:
 right for the option of that opening's slot in "drawnOn". The shaders here don't move them for other eye shapes.
 A slot with "fades": true (freckles, ageing) shows as strongly as the preset's "fades" says, 0 to 1: multiply the
-layer's opacity by it.
+layer's opacity by it. A layer with "fades": true (lipstick) has a strength of its own there, by the layer's id; 0 is off.
 A layer with "optional": true is a switch the player can turn off; a
 preset's "off" lists the layers that are off. A layer with "only" is drawn for those options alone; the others
 have no picture for it.
@@ -203,7 +204,7 @@ function materialFiles(materials: readonly Material[], endings: (m: Material) =>
 const isDefault = (m: Material) => DEFAULT_MATERIALS.some((d) => d.id === m.id);
 
 /** Where a material's colour comes from, in a word: nowhere, the layer's own choice, or the choice by this id. */
-const sourceOf = (m: Material) => (!m.colours?.length && !m.follows ? "none" : m.each ? "own" : m.id);
+const sourceOf = (m: Material) => (!m.colours?.length ? "none" : m.each ? "own" : m.id);
 /** Every list a material's layers take their colour from. */
 function listsFor(doc: Doc, m: Material): ColourList[] {
   const layers = doc.parts.flatMap((p) => p.layers).filter((l) => materialOf(doc, l).id === m.id && !l.mask && !l.keep);
@@ -233,6 +234,7 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
   const folder = unique(doc.parts, (p) => safe(p.name));
   // Kept by drawing. The whole name is compared: "A b" on "C" and "A" on "B c" are both a-b-c.
   const file = new Map<string, string>();
+  const masking = new Set(doc.parts.flatMap((p) => p.layers.flatMap((l) => [l.clip, l.exclude, l.snap])));
   for (const p of doc.parts) {
     const used = new Set<string>();
     for (const o of p.options) for (const l of layersOf(p, o)) {
@@ -276,17 +278,18 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
         opacity: m.opacity,
         blend: blendOf(m),
         ...(by ? { clip: by.layer.id } : {}),
+        ...(l.exclude ? { exclude: l.exclude } : {}),
         ...(snapBy ? { snap: snapBy.layer.id } : {}),
         ...(l.warpsWithBuild ? { warpsWithBuild: true } : {}),
         ...(l.makeupMask ? { makeupMask: true } : {}),
-        ...(l.clipToHead ? { clipToHead: true } : {}),
+        ...(l.fades ? { fades: true } : {}),
         ...(l.optional ? { optional: true } : {}),
         ...(l.only ? { only: l.only } : {}),
       }];
     }),
-    // The openings that cut something, by the options they are painted for.
-    openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
-    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(m.follows && !m.each ? { follows: m.follows } : {}), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
+    // What masks something, by the options it is painted for: masks, and painted layers used as one.
+    openings: doc.parts.flatMap((p) => p.layers.filter((l) => l.mask || masking.has(l.id)).map((l) => ({ id: l.id, name: l.name, slot: p.id, files: Object.fromEntries(p.options.filter((o) => painting.has(pictureKey(o, l)) && painting.layer(pictureKey(o, l)).bounds()).map((o) => [o.id, file.get(pictureKey(o, l))!])) }))),
+    materials: used.map((m) => ({ id: m.id, name: materialName(m), source: sourceOf(m), ...(!colours.get(m.id)!.all.length ? { ramp: rampFile(m) } : { ramps: Object.fromEntries(colours.get(m.id)!.all.map((c) => [c.id, rampFile(m, c)])) }), base: baseAt(m), opacity: m.opacity, multiply: blendOf(m) === "multiply", steps: m.shades.map(({ id: _id, name: _name, ...x }) => (isFixed(x as Shade) ? { at: x.at, colour: (x as { fixed: string }).fixed } : x)) })),
     slots: doc.parts.map((p) => ({
       id: p.id,
       name: p.name,
@@ -303,8 +306,8 @@ export async function exportForGodot(doc: Doc, painting: Painting) {
       name: c.name,
       // By what the choice is for: a material's id, or a layer's where every layer of its material has its own.
       colours: Object.fromEntries(axesOf(doc).map((axis) => [axis, colourOf(doc, c, axis).id])),
-      // By slot.
-      fades: Object.fromEntries(doc.parts.filter((p) => p.fades).map((p) => [p.id, fadeOf(c, p)])),
+      // By slot, or by layer where a layer fades by itself.
+      fades: Object.fromEntries(doc.parts.flatMap((p) => [...(p.fades ? [p] : []), ...ownLayers(p)]).map((x) => [x.id, fadeOf(c, x)])),
       build: c.build ? clampBuild(c.build) : 0,
       off: c.off ?? [],
       picks: Object.fromEntries(doc.parts.map((p) => [p.id, p.many ? wornOf(c, p).map((o) => o.id) : worn(c, p)])),

@@ -1,6 +1,6 @@
 import { sampleColours } from "./sample-colours.mjs";
 /**
- * Builds public/kits/sample.kit.json (format 9) directly from a folder of painted PNG layers.
+ * Builds public/kits/sample.kit.json directly from a folder of painted PNG layers.
  *   node scripts/make-sample.mjs <layers-folder> [out-path]
  * Requires ImageMagick 7 (`magick`). This script alone makes the file: never patch the kit by hand, change this instead.
  * A layer is looked for in scripts/sample-layers/ first, then in the folder given. Kept there: the good Long wavy
@@ -33,6 +33,7 @@ const magick = (args, input) => execFileSync("magick", args, { input, maxBuffer:
 // The app's own, so the two never differ.
 const vite = await createServer({ root: fileURLToPath(new URL("..", import.meta.url)), configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
 const MATERIALS = (await vite.ssrLoadModule("/src/paint/ramp.ts")).DEFAULT_MATERIALS;
+const { withoutUnused } = await vite.ssrLoadModule("/src/lists.ts");
 await vite.close();
 
 // ----- Image processing helpers -----
@@ -203,7 +204,7 @@ function splitIrisDetail(name) {
 
 /** Generates a soft white-RGB + smooth elliptical radial-gradient-alpha mask PNG (exact prototype falloff, zero stray pixels). */
 /** The grey that is makeup's own colour. */
-const MAKEUP = MATERIALS.find((m) => m.id === "makeup");
+const MAKEUP = MATERIALS.find((m) => m.id === "blush");
 const MAKEUP_BASE = Math.round(MAKEUP.shades.find((s) => s.id === MAKEUP.base).at * 255);
 function makeSoftMaskPng(blobs) {
   const alpha = new Float32Array(SIDE * SIDE);
@@ -340,7 +341,7 @@ put("age-weathered", "age-skin", encodeCanvas(loadCanvasRgba("age_weathered_pain
 // Blush (soft radial-gradient alpha masks matching prototype coordinates)
 const blushPart = {
   id: "blush", name: "Blush", group: "Makeup", canBeEmpty: true, fades: true,
-  layers: [{ id: "blush-blush", name: "Blush", palette: "makeup", makeupMask: true, clipToHead: true, exclude: "lids-opening" }],
+  layers: [{ id: "blush-blush", name: "Blush", palette: "blush", makeupMask: true, clip: "face-skin", exclude: "lids-opening" }],
   options: [
     ["blush-cheeks", "Soft Cheeks", [[302, 412, 54, 44, 0, 0.90], [466, 412, 54, 44, 0, 0.90]]],
     ["blush-across-nose", "Across Nose", [[298, 404, 64, 40, 0, 0.88], [470, 404, 64, 40, 0, 0.88], [384, 398, 58, 28, 0, 0.72]]],
@@ -369,7 +370,7 @@ const tattoosPart = {
 // Nose
 const nosePart = {
   id: "nose", name: "Nose", group: "Face",
-  layers: [{ id: "nose-shadow", name: "Shadow", palette: "shadow" }],
+  layers: [{ id: "nose-shadow", name: "Shadow", palette: "skin" }],
   options: [
     ["nose-delicate", "Delicate", "nose_delicate", [384, 396, 84]],
     ["nose-strong", "Strong", "nose_strong", [384, 396, 94]],
@@ -384,7 +385,7 @@ const nosePart = {
 // Facial hair
 const beardPart = {
   id: "beard", name: "Facial hair", group: "Hair", canBeEmpty: true,
-  layers: [{ id: "beard-hair", name: "Hair", palette: "beard" }],
+  layers: [{ id: "beard-hair", name: "Hair", palette: "hair" }],
   options: [
     ["beard-short", "Short beard", "beard_short_painted"],
     ["beard-full", "Full beard", "beard_full_painted"],
@@ -415,10 +416,10 @@ function lipInside(maskRgba) {
 
 // Mouth + Satin Lipstick (mouth's sculpted grayscale shading masked by the feathered lipmask)
 const mouthPart = {
-  id: "mouth", name: "Mouth", group: "Face", fades: true,
+  id: "mouth", name: "Mouth", group: "Face",
   layers: [
-    { id: "mouth-lips", name: "Lips", palette: "lips" },
-    { id: "mouth-lipstick", name: "Lipstick", palette: "lipstick" },
+    { id: "mouth-lips", name: "Lips", palette: "skin" },
+    { id: "mouth-lipstick", name: "Lipstick", palette: "lipstick", fades: true },
   ],
   options: [
     ["mouth-full", "Full neutral", "mouth_full", "mouth_full_lipmask", [384, 480, 128]],
@@ -491,7 +492,7 @@ put("shine-spot", "shine-shine", encodeCanvas(shineRgba));
 const eyesPart = {
   id: "eyes", name: "Eyelids", group: "Eyes",
   layers: [
-    { id: "lids-opening", name: "Cutout", palette: "plain", mask: true },
+    { id: "lids-opening", name: "Mask", palette: "plain", mask: true },
     { id: "eyes-lids", name: "Lids", palette: "skin" },
   ],
   options: [
@@ -508,7 +509,7 @@ const eyesPart = {
 
 const eyeMakeupPart = {
   id: "eyemakeup", name: "Eye makeup", group: "Eyes", many: true, fades: true,
-  layers: [{ id: "eyemakeup-makeup", name: "Makeup", palette: "makeup", makeupMask: true, exclude: "lids-opening" }],
+  layers: [{ id: "eyemakeup-makeup", name: "Makeup", palette: "eye-makeup", makeupMask: true, exclude: "lids-opening" }],
   options: [{ id: "eyemakeup-smoky", name: "Smoky shadow" }],
 };
 put("eyemakeup-smoky", "eyemakeup-makeup", makeSoftMaskPng([
@@ -527,7 +528,7 @@ put("lashes-dramatic", "lashes-lashes", encodeCanvas(placeEyePairRgba(filePath("
 // Eyebrows (median-calibrated levels to target 108)
 const browsPart = {
   id: "brows", name: "Eyebrows", group: "Face",
-  layers: [{ id: "brows-hair", name: "Brows", palette: "brows" }],
+  layers: [{ id: "brows-hair", name: "Brows", palette: "hair" }],
   options: [
     ["brows-full", "Full natural", "brows_full_natural", [384, 304, 232]],
     ["brows-angular", "Strong angular", "brows_strong_angular", [384, 304, 232]],
@@ -659,7 +660,7 @@ const doc = {
   levels,
   saved: [],
   character: {
-    // By palette, or by layer where every layer of its palette has a choice of its own. Eyebrows and beard have none: they follow the hair.
+    // By palette, or by layer where every layer of its palette has a choice of its own.
     colours: {
       skin: "medium",
       hair: "hair-9e4324",
@@ -674,7 +675,7 @@ const doc = {
     fades: {
       age: 0.88,
       blush: 0.35,
-      mouth: 0,
+      "mouth-lipstick": 0,
       eyemakeup: 0.5,
     },
     picks: {
@@ -706,5 +707,5 @@ const doc = {
 
 sampleColours(doc);
 mkdirSync(dirname(out), { recursive: true });
-writeFileSync(out, JSON.stringify({ kit: FORMAT, doc, pictures }));
+writeFileSync(out, JSON.stringify({ kit: FORMAT, doc: withoutUnused(doc), pictures }));
 console.log(`Wrote ${out} (${expectedKeys.length} pictures, ${parts.length} parts, ${stack.length} layers)`);

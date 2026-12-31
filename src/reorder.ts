@@ -6,10 +6,11 @@ const FAR = 6;
 /**
  * Things in a row or a grid, put in another order by dragging one: it goes to the place it is held over.
  * The things are the elements with `data-move` in what `box` is given to. `place`: `drag` is the same during one drag.
+ * `aim`: the place meant, where that isn't the nearest one (`near`), with the pointer at `y`.
  */
-export function useReorder(ids: readonly string[], place: (id: string, to: number, drag: string) => void) {
-  const box = useRef<HTMLDivElement>(null), now = useRef({ ids, place });
-  now.current = { ids, place };
+export function useReorder(ids: readonly string[], place: (id: string, to: number, drag: string) => void, aim?: (id: string, near: number, y: number) => number) {
+  const box = useRef<HTMLDivElement>(null), now = useRef({ ids, place, aim });
+  now.current = { ids, place, aim };
   const [dragging, setDragging] = useState<string>();
   const stop = useRef<() => void>(undefined), dragged = useRef(false);
   useEffect(() => () => stop.current?.(), []);
@@ -33,7 +34,7 @@ export function useReorder(ids: readonly string[], place: (id: string, to: numbe
       if (m.pointerId !== pointerId) return;
       if (!dragged.current && Math.hypot(m.clientX - clientX, m.clientY - clientY) < FAR) return;
       if (!dragged.current) { dragged.current = true; setDragging(id); }
-      const to = nearest(m.clientX, m.clientY);
+      const near = nearest(m.clientX, m.clientY), to = now.current.aim?.(id, near, m.clientY) ?? near;
       if (to >= 0 && to !== now.current.ids.indexOf(id)) now.current.place(id, to, drag);
     };
     const end = (m: globalThis.PointerEvent) => { if (m.pointerId === pointerId) stop.current?.(); };

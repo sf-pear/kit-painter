@@ -1,11 +1,13 @@
 /**
- * Reading brushes someone else made: MyPaint's (`.myb`), Photoshop's (`.abr`, read in `abr.ts`), sets of them as a zip,
+ * Reading brushes someone else made: MyPaint's (`.myb`), Photoshop's (`.abr`, read in `abr.ts`), Krita's (`.kpp`, in `kpp.ts`),
+ * sets of them as a zip (Krita's `.bundle` is one),
  * and pictures to stamp with (`.png`).
  * What comes out can be painted with as it is, whatever was in the file. No screens in here.
  */
 import { strFromU8, unzipSync } from "fflate";
 import type { Pics, StampBrush } from "../paint/stamps";
 import { isAbr, readAbr } from "./abr";
+import { presetIn, readKpp, type Files } from "./kpp";
 import { isPng, readPng } from "./png";
 import { PLAIN_STAMP, fitted, solidOf, trimmed } from "./tips";
 
@@ -120,10 +122,12 @@ export function readBrush(file: string): string {
   return JSON.stringify({ version: 3, settings });
 }
 
-const isBrush = (path: string) => /\.myb$/i.test(path), isSet = (path: string) => /\.abr$/i.test(path);
+const isBrush = (path: string) => /\.myb$/i.test(path), isSet = (path: string) => /\.(abr|kpp)$/i.test(path);
+/** What Krita's brushes stamp with, in the folders a set keeps them in. */
+const isPart = (path: string) => /(^|\/)(brushes|patterns)\/[^/]+\.(png|gbr|gih|pat)$/i.test(path);
 const fileOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 /** A file's name as a brush's: `classic/dry_brush#1.myb` is "dry brush". */
-export const nameOf = (path: string) => fileOf(path).replace(/\.(myb|abr|zip|bundle|png)$/i, "").replace(/#\d+$/, "").replace(/_+/g, " ").trim() || fileOf(path);
+export const nameOf = (path: string) => fileOf(path).replace(/\.(myb|abr|kpp|zip|bundle|png)$/i, "").replace(/#\d+$/, "").replace(/_+/g, " ").trim() || fileOf(path);
 
 /** MyPaint's list of what is in a set: "Group: name", then its brushes' paths without the ending. */
 function groupsOf(order: string, folder: string): Map<string, string> {
@@ -147,13 +151,13 @@ function plainPath(path: string): string {
 const folderOf = (path: string) => { const name = path.split("/").at(-2); return name === "paintoppresets" ? undefined : name; };
 
 /** The brushes in a zip, by group: MyPaint's own list of them where there is one, else the folder, else the zip's name. */
-function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, read: (path: string, text: string) => ReadBrush | undefined, readSet: (path: string, bytes: Uint8Array) => ReadSet[]): ReadSet[] {
+function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, read: (path: string, text: string) => ReadBrush | undefined, readSet: (path: string, bytes: Uint8Array) => ReadSet[], readPreset: (path: string, bytes: Uint8Array, files: Files) => ReadBrush | undefined): ReadSet[] {
   let count = 0, all = 0;
   const files = unzipSync(bytes, { filter: (f) => {
     const list = fileOf(f.name) === "order.conf";
-    if ((!list && !isBrush(f.name) && !isSet(f.name)) || f.name.startsWith("__MACOSX/")) return false;
-    if (++count > MOST_BRUSHES) throw new Error("too many");
-    if (f.originalSize > (isSet(f.name) ? MOST_UNPACKED : MOST_BYTES) || (all += f.originalSize) > MOST_UNPACKED) { fail(f.name); return false; }
+    if ((!list && !isBrush(f.name) && !isSet(f.name) && !isPart(f.name)) || f.name.startsWith("__MACOSX/")) return false;
+    if (!isPart(f.name) && ++count > MOST_BRUSHES) throw new Error("too many");
+    if (f.originalSize > (isSet(f.name) || isPart(f.name) ? MOST_UNPACKED : MOST_BYTES) || (all += f.originalSize) > MOST_UNPACKED) { fail(f.name); return false; }
     return true;
   } });
   const paths = Object.entries(files).map(([path, data]) => ({ path: plainPath(path), data }));
@@ -167,7 +171,13 @@ function readZip(zip: string, bytes: Uint8Array, fail: (path: string) => void, r
     const name = groups.get(path.replace(/\.myb$/i, "")) ?? folderOf(path) ?? nameOf(zip);
     sets.set(name, [...(sets.get(name) ?? []), brush]);
   }
-  return [...[...sets].map(([name, brushes]) => ({ name, brushes })), ...paths.filter((f) => isSet(f.path)).flatMap((f) => readSet(f.path, f.data))];
+  const beside = new Map(paths.filter((f) => isPart(f.path)).map((f) => [fileOf(f.path), f.data]));
+  for (const { path, data } of paths.filter((f) => /\.kpp$/i.test(f.path)).sort((a, b) => (a.path < b.path ? -1 : 1))) {
+    const brush = readPreset(path, data, (name) => beside.get(fileOf(name)));
+    const name = folderOf(path) ?? nameOf(zip);
+    if (brush) sets.set(name, [...(sets.get(name) ?? []), brush]);
+  }
+  return [...[...sets].map(([name, brushes]) => ({ name, brushes })), ...paths.filter((f) => /\.abr$/i.test(f.path)).flatMap((f) => readSet(f.path, f.data))];
 }
 
 /** How brushes are tried before they are let in, each on its engine: gives how wide it paints, or `undefined` when it can't. */
@@ -199,6 +209,17 @@ export function readFiles(files: readonly { name: string; bytes: Uint8Array }[],
     failed.push(fileOf(path));
     return undefined;
   };
+  /** One of Krita's. Those it can't open are named as Krita names them. */
+  const readPreset = (path: string, bytes: Uint8Array, files: Files, preset = presetIn(bytes)): ReadBrush | undefined => {
+    try {
+      const found = readKpp(preset ?? "", files), name = nameOf(found.name ?? path);
+      if (!("myb" in found)) return stampBrush(name, found.brush, found.pics, found.size, tries);
+      const text = readBrush(found.myb), wide = tries.myb(text);
+      if (wide !== undefined) return { name, text, wide };
+    } catch { /* Said below. */ }
+    failed.push(nameOf(path));
+    return undefined;
+  };
   /** A file with several in it: by its folders, else by its name. */
   const readSet = (path: string, bytes: Uint8Array): ReadSet[] => {
     const its = new Map<string, ReadBrush[]>(), before = failed.length;
@@ -218,13 +239,15 @@ export function readFiles(files: readonly { name: string; bytes: Uint8Array }[],
     if (bytes[0] === 0x50 && bytes[1] === 0x4b) {
       const before = failed.length;
       try {
-        const its = readZip(name, bytes, (path) => failed.push(fileOf(path)), read, readSet);
+        const its = readZip(name, bytes, (path) => failed.push(fileOf(path)), read, readSet, readPreset);
         if (its.length) sets.push(...its);
         else if (failed.length === before) failed.push(name);
       } catch { failed.push(name); }
     } else if (isAbr(bytes)) sets.push(...readSet(name, bytes));
     else if (isPng(bytes)) {
-      try { alone.push(pictureBrush(nameOf(name), bytes, tries)); } catch { failed.push(name); }
+      const preset = presetIn(bytes);
+      if (preset) { const brush = readPreset(name, bytes, () => undefined, preset); if (brush) alone.push(brush); }
+      else try { alone.push(pictureBrush(nameOf(name), bytes, tries)); } catch { failed.push(name); }
     } else if (bytes.length > MOST_BYTES) failed.push(name);
     else { const brush = read(name, strFromU8(bytes)); if (brush) alone.push(brush); }
   }

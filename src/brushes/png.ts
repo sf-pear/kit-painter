@@ -1,5 +1,5 @@
 /** Reading a PNG without a browser's help: its pixels as they are in the file, and the text kept in it (Krita keeps a brush there). */
-import { strFromU8, unzlibSync } from "fflate";
+import { Unzlib, strFromU8, unzlibSync } from "fflate";
 
 export type Picture = { w: number; h: number; /** Straight, four bytes a pixel. */ rgba: Uint8Array };
 /** No tip is near this many pixels: past it the file isn't what it says, or won't fit in memory. */
@@ -19,6 +19,17 @@ function* parts(bytes: Uint8Array): Generator<[string, Uint8Array]> {
     at += 12 + size;
   }
 }
+/** Unpacked, a piece at a time: past `most` it isn't what it says. */
+function opened(packed: Uint8Array, most: number): Uint8Array {
+  const all: Uint8Array[] = [];
+  let size = 0;
+  const z = new Unzlib((piece) => { size += piece.length; if (size > most) throw new Error("too long"); all.push(piece); });
+  for (let at = 0; at < packed.length; at += 65536) z.push(packed.subarray(at, at + 65536), at + 65536 >= packed.length);
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const a of all) { out.set(a, at); at += a.length; }
+  return out;
+}
 /** The text in it, by its key. `most`: how long one may be. */
 export function pngText(bytes: Uint8Array, most = 50_000_000): Map<string, string> {
   const out = new Map<string, string>();
@@ -27,11 +38,11 @@ export function pngText(bytes: Uint8Array, most = 50_000_000): Map<string, strin
     const end = d.indexOf(0), key = strFromU8(d.subarray(0, end), true);
     if (end < 0) continue;
     if (kind === "tEXt") out.set(key, strFromU8(d.subarray(end + 1), true));
-    else if (kind === "zTXt") out.set(key, strFromU8(unzlibSync(d.subarray(end + 2)).subarray(0, most), true));
+    else if (kind === "zTXt") out.set(key, strFromU8(opened(d.subarray(end + 2), most), true));
     else {
       const language = d.indexOf(0, end + 3), word = d.indexOf(0, language + 1), text = d.subarray(word + 1);
       if (language < 0 || word < 0) continue;
-      out.set(key, strFromU8(d[end + 1] ? unzlibSync(text).subarray(0, most) : text));
+      out.set(key, strFromU8(d[end + 1] ? opened(text, most) : text));
     }
   }
   return out;

@@ -1,4 +1,5 @@
 /** Makes PNG files for the tests. `text`: kept in it, as Krita keeps a brush. */
+import { crc32 } from "node:zlib";
 import { strToU8, zlibSync } from "fflate";
 
 const part = (kind, data) => {
@@ -6,6 +7,7 @@ const part = (kind, data) => {
   new DataView(out.buffer).setUint32(0, data.length);
   out.set(strToU8(kind), 4);
   out.set(data, 8);
+  new DataView(out.buffer).setUint32(data.length + 8, crc32(out.subarray(4, data.length + 8)));
   return out;
 };
 export const joined = (...all) => new Uint8Array(Buffer.concat(all.map((a) => Uint8Array.from(a))));

@@ -126,3 +126,16 @@ test("PNG: broken or endless ones are refused", () => {
   for (const bad of [new Uint8Array(), strToU8("hello"), good.slice(0, 50), rawPng(4, 4, 8, 6, [0, 1]), rawPng(60000, 60000, 8, 0, [0]), rawPng(1, 1, 8, 3, [0, 0]), rawPng(1, 1, 7, 0, [0, 0])]) assert.throws(() => readPng(bad));
 });
 test("PNG: the text in it", () => assert.equal(pngText(pngOf({ w: 1, h: 1, rgba: new Uint8Array(4) }, { preset: "<Preset/>", version: "2.2" })).get("preset"), "<Preset/>"));
+test("paper that is taken away: a light press only reaches where it takes most, and a faint brush reaches as far as a strong one", () => {
+  const tip = { w: 1, h: 1, alpha: Uint8Array.of(255) }, paper = { w: 2, h: 1, alpha: Uint8Array.of(255, 128) };
+  const reached = (flow, pressure) => {
+    const e = new Stamps();
+    e.use({ spacing: 1, angle: 0, flow, opacity: 1, flowBy: [{ by: "pressure" }], paper: { across: 2, depth: 1, cuts: true } }, { tips: [tip], paper });
+    e.begin(new Uint8ClampedArray(16 * 16 * 4), 16, 16, "", { size: 12, strength: 1, shade: 0 }, { x: 8, y: 8, pressure, time: 0 });
+    e.changed();
+    return [e.pixels()[(8 * 16 + 8) * 4 + 3] > 0, e.pixels()[(8 * 16 + 9) * 4 + 3] > 0];
+  };
+  assert.deepEqual(reached(1, 1), [true, true]);
+  assert.deepEqual(reached(1, 0.3), [true, false]);
+  assert.deepEqual(reached(0.1, 1), [true, true]);
+});

@@ -7,7 +7,7 @@
  * that does open, the second brush laid over it, wet edges, noise, changes of colour, mixing, and what a pen's wheel or turn does.
  */
 import type { By, Curve, Pic, Pics, StampBrush, Turn } from "../paint/stamps";
-import { fitted, roundTip, trimmed } from "./tips";
+import { fitted, paperFor, roundTip, trimmed } from "./tips";
 
 /** A brush as the file has it, ready to be tried. `size`: how big a stamp is. */
 export type FoundBrush = { name: string; brush: StampBrush; pics: Pics; size: number; folder?: string | undefined };
@@ -205,15 +205,12 @@ function brushOf(s: Settings, tips: Map<string, Pic>, papers: Map<string, Pic>):
   Object.assign(brush, some("sizeBy", size), some("opacityBy", opacity));
   const pics: Pics = { tips: [tip] }, paper = s.useTexture === true && isSettings(s.Txtr) ? papers.get(word(s.Txtr, "Idnt")) : undefined;
   if (paper) {
-    pics.paper = paperFor(paper, num(s, "textureBrightness", 0), num(s, "textureContrast", 0), (s.InvT === true) !== (word(s, "textureBlendMode") === "Sbtr" || word(s, "textureBlendMode") === "blendSubtraction"));
-    brush.paper = { across: Math.max(1, paper.w * Math.max(0.01, part(s, "textureScale", 1))), depth: Math.min(1, Math.max(0, part(s, "textureDepth", 1))) };
+    const cuts = ["Sbtr", "blendSubtraction"].includes(word(s, "textureBlendMode"));
+    const contrast = num(s, "textureContrast", 0);
+    pics.paper = paperFor(paper, num(s, "textureBrightness", 0), contrast >= 0 ? 1 + contrast / 50 : Math.max(0, 1 + contrast / 100), (s.InvT === true) !== cuts);
+    brush.paper = { across: Math.max(1, paper.w * Math.max(0.01, part(s, "textureScale", 1))), depth: Math.min(1, Math.max(0, part(s, "textureDepth", 1))), ...(cuts ? { cuts } : {}) };
   }
   return { brush, pics, size: Math.max(1, num(its, "Dmtr", Math.max(tip.w, tip.h))) };
-}
-/** Lighter and stronger as the brush asks; `turned`: light holds the paint off in place of dark. */
-function paperFor({ w, h, alpha }: Pic, brighter: number, stronger: number, turned: boolean): Pic {
-  const by = stronger >= 0 ? 1 + stronger / 50 : Math.max(0, 1 + stronger / 100);
-  return { w, h, alpha: alpha.map((v) => { const x = Math.min(255, Math.max(0, (v - 128) * by + 128 + brighter)); return turned ? 255 - x : x; }) };
 }
 
 /** Versions 1 and 2, up to Photoshop 6: the brushes one after another, each with its tip. */

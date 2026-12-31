@@ -39,8 +39,8 @@ export type StampBrush = {
   builds?: boolean;
   /** The settings that answer to the pen. Several for one are multiplied. */
   sizeBy?: By[]; opacityBy?: By[]; flowBy?: By[]; ratioBy?: By[]; scatterBy?: By[];
-  /** The paper's grain: how wide one tile of it is in picture pixels, and how much of it shows, 0–1. */
-  paper?: { across: number; depth: number };
+  /** The paper's grain: how wide one tile of it is in picture pixels, and how much of it shows, 0–1. `cuts`: it is taken away from the paint, so a light press only reaches where the paper takes most. */
+  paper?: { across: number; depth: number; cuts?: boolean };
 };
 export type Pics = { tips: Pic[]; paper?: Pic };
 
@@ -181,10 +181,11 @@ export class Stamps implements Painter {
         const beside = (this.random() * 2 - 1) * far, along = b.along ? (this.random() * 2 - 1) * far : 0, way = (this.way ?? 0) * RAD, c = Math.cos(way), s = Math.sin(way);
         x += along * c + beside * s; y += beside * c - along * s;
       }
-      let flow = Math.min(1, b.flow * this.by(b.flowBy, at)) * (b.builds ? opacity : 1);
+      const pressed = this.by(b.flowBy, at);
+      let flow = Math.min(1, b.flow * pressed) * (b.builds ? opacity : 1);
       if (step > asked && flow < 1) flow = 1 - (1 - flow) ** (step / asked);
       const n = this.tips.length, tip = this.tips[n < 2 ? 0 : b.pick === "turns" ? this.made % n : Math.min(n - 1, Math.floor(this.random() * n))];
-      const dab = { size, turn, ratio: Math.max(0.02, (b.ratio ?? 1) * this.by(b.ratioBy, at)), flow, most: b.builds ? 1 : opacity, flipX: !!b.flipX !== (!!b.flips?.x && this.random() < 0.5), flipY: !!b.flipY !== (!!b.flips?.y && this.random() < 0.5) };
+      const dab = { size, turn, ratio: Math.max(0.02, (b.ratio ?? 1) * this.by(b.ratioBy, at)), flow, cut: pressed > 0 ? flow / pressed : 0, most: b.builds ? 1 : opacity, flipX: !!b.flipX !== (!!b.flips?.x && this.random() < 0.5), flipY: !!b.flipY !== (!!b.flips?.y && this.random() < 0.5) };
       this.made++;
       if (!tip || !(flow > 0) || !(opacity > 0)) continue;
       this.stamp(tip, x, y, dab, false);
@@ -193,7 +194,7 @@ export class Stamps implements Painter {
     return step;
   }
 
-  private stamp(tip: Tip, x: number, y: number, d: { size: number; turn: number; ratio: number; flow: number; most: number; flipX: boolean; flipY: boolean }, mirrored: boolean) {
+  private stamp(tip: Tip, x: number, y: number, d: { size: number; turn: number; ratio: number; flow: number; /** What the paper takes away: against how hard the pen is pressed, not how faint the brush is. */ cut: number; most: number; flipX: boolean; flipY: boolean }, mirrored: boolean) {
     const { w, h, laid, paper } = this, k = d.size / tip.long, halfW = (tip.w * k) / 2, halfH = (tip.h * k * d.ratio) / 2;
     const c = Math.cos(d.turn * RAD), s = Math.sin(d.turn * RAD), outX = Math.abs(c) * halfW + Math.abs(s) * halfH + 1, outY = Math.abs(s) * halfW + Math.abs(c) * halfH + 1;
     const x0 = Math.max(0, Math.floor(x - outX)), x1 = Math.min(w, Math.ceil(x + outX) + 1), y0 = Math.max(0, Math.floor(y - outY)), y1 = Math.min(h, Math.ceil(y + outY) + 1);
@@ -204,7 +205,7 @@ export class Stamps implements Painter {
     const { w: lw, h: lh, wide, a } = tip.levels[n]!, perX = (lw / (2 * halfW)) * (d.flipX ? -1 : 1), perY = (lh / (2 * halfH)) * (d.flipY ? -1 : 1), side = mirrored ? -1 : 1;
     // One pixel to the right on the layer is this far on the picture.
     const du = c * perX * side, dv = s * perY * side, flow = d.flow / 255, { most } = d;
-    const grain = paper && this.brush.paper, per = grain ? paper.w / Math.max(1, grain.across) : 0, depth = grain ? grain.depth : 0;
+    const grain = paper && this.brush.paper, per = grain ? paper.w / Math.max(1, grain.across) : 0, depth = grain ? grain.depth : 0, cuts = grain?.cuts ? grain.depth * d.cut : 0;
     for (let py = y0; py < y1; py++) {
       const oy = py + 0.5 - y, ox = x0 + 0.5 - x;
       let u = ox * du - oy * s * perX + lw / 2 + 0.5, v = ox * dv + oy * c * perY + lh / 2 + 0.5;
@@ -214,7 +215,11 @@ export class Stamps implements Painter {
         const ui = u | 0, vi = v | 0, fu = u - ui, fv = v - vi, at = vi * wide + ui, top = a[at]! + (a[at + 1]! - a[at]!) * fu, low = a[at + wide]! + (a[at + wide + 1]! - a[at + wide]!) * fu;
         let on = (top + (low - top) * fv) * flow;
         if (on <= 0) continue;
-        if (grain) on *= 1 - depth + (depth * paper!.alpha[row + (Math.floor(px * per) % paper!.w)]!) / 255;
+        if (grain) {
+          const takes = paper!.alpha[row + (Math.floor(px * per) % paper!.w)]! / 255;
+          if (cuts) on -= cuts * (1 - takes); else on *= 1 - depth + depth * takes;
+          if (on <= 0) continue;
+        }
         const was = laid[i]!;
         if (was < most) laid[i] = was + (most - was) * on;
       }

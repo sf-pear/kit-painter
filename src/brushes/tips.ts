@@ -38,17 +38,34 @@ export const upFrom = (least: number): Curve => [[0, least], [1, 1]];
 /** What a picture opened on its own paints like: a plain stamp, close enough to make a line, bigger the harder it is pressed. */
 export const PLAIN_STAMP: StampBrush = { spacing: 0.05, angle: 0, flow: 1, opacity: 1, sizeBy: [{ by: "pressure", curve: upFrom(0.15) }] };
 
-const rounds = new Map<number, Pic>();
-/** A round tip: solid as far out as `hard` (0–1), then fading to nothing at its edge. */
-export function roundTip(hard: number): Pic {
-  const key = Math.round(Math.min(1, Math.max(0, hard)) * 20), was = rounds.get(key);
+/** A paper, `brighter` (in 0–255) and with its light and dark `stronger` times as far apart. `turned`: light holds the paint off in place of dark. */
+export function paperFor({ w, h, alpha }: Pic, brighter: number, stronger: number, turned: boolean): Pic {
+  return { w, h, alpha: alpha.map((v) => { const x = Math.min(255, Math.max(0, (v - 128) * stronger + 128 + brighter)); return turned ? 255 - x : x; }) };
+}
+
+const smooth = (f: number) => f * f * (3 - 2 * f);
+const made = new Map<string, Pic>();
+/** A tip worked out and not painted. `hard`: solid as far out as this, 0–1, across and up and down, then `fade` to nothing at its edge: 1 is all of it, 0 none. */
+export function madeTip(across: number, down: number, square: boolean, fade: (left: number) => number = smooth, key = ""): Pic {
+  const step = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 20) / 20, x0 = step(across), y0 = step(down), name = `${x0} ${y0} ${square} ${key}`, was = made.get(name);
   if (was) return was;
-  const N = 256, from = Math.min(0.985, key / 20), alpha = new Uint8Array(N * N);
+  // Never quite sharp, so an edge isn't jagged.
+  const N = 256, a = Math.min(0.985, x0), b = Math.min(0.985, y0), alpha = new Uint8Array(N * N), left = (r: number, from: number) => Math.min(1, Math.max(0, (1 - r) / (1 - from)));
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    const f = Math.min(1, Math.max(0, (1 - Math.hypot(x + 0.5 - N / 2, y + 0.5 - N / 2) / (N / 2)) / (1 - from)));
-    alpha[y * N + x] = Math.round(255 * f * f * (3 - 2 * f));
+    const u = Math.abs(x + 0.5 - N / 2) / (N / 2), v = Math.abs(y + 0.5 - N / 2) / (N / 2), r = Math.hypot(u, v);
+    // Round, how far it is solid goes from the one to the other with the way out.
+    const on = square ? fade(left(u, a)) * fade(left(v, b)) : r ? fade(left(r, (a * u * u + b * v * v) / (r * r))) : fade(1);
+    alpha[y * N + x] = Math.round(255 * Math.min(1, Math.max(0, on)));
   }
   const pic = { w: N, h: N, alpha };
-  rounds.set(key, pic);
+  if (made.size > 100) made.clear();
+  made.set(name, pic);
   return pic;
+}
+export const roundTip = (hard: number) => madeTip(hard, hard, false);
+/** The tip `size` pixels big with only some of its pixels, `density` of them, each as much weaker as `uneven` lets chance make it. */
+export function speckled(tip: Pic, size: number, density: number, uneven: number, random: () => number = Math.random): Pic {
+  const n = Math.max(1, Math.min(MOST, Math.round(size))), alpha = new Uint8Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (random() < density) alpha[y * n + x] = tip.alpha[Math.floor(((y + 0.5) * tip.h) / n) * tip.w + Math.floor(((x + 0.5) * tip.w) / n)]! * (1 - uneven * random());
+  return { w: n, h: n, alpha };
 }

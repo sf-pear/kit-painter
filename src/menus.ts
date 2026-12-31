@@ -13,6 +13,8 @@ export type MenuOn =
   | { kind: "option"; id: string; kit?: true }
   | { kind: "colour"; axis: string; id: string }
   | { kind: "person"; i: number }
+  | { kind: "brush"; id: string }
+  | { kind: "brushset"; id: string }
   | { kind: "canvas" };
 
 /** What the menus read of the app beside the kit. */
@@ -56,6 +58,10 @@ export type MenuActs = {
   changeColour: (listId: string, id: string) => void;
   duplicateColour: (axis: string, id: string) => void;
   deleteColour: (listId: string, id: string) => void;
+  renameBrush: (id: string) => void;
+  deleteBrush: (id: string) => void;
+  renameBrushSet: (id: string) => void;
+  deleteBrushSet: (id: string) => void;
   keep: (i: number) => void;
   newPerson: (i: number) => void;
   savePerson: (i: number) => void;
@@ -168,6 +174,16 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       { name: COPY.keepShort, on: !!s.kept[on.i], pick: () => act.keep(on.i) },
       { name: COPY.newPerson, pick: () => act.newPerson(on.i) },
       { name: COPY.savePreset, pick: () => act.savePerson(on.i) },
+    ];
+    case "brush": return [
+      { name: COPY.renameOpen, pick: () => act.renameBrush(on.id) },
+      "-",
+      { name: COPY.remove, danger: true, pick: () => act.deleteBrush(on.id) },
+    ];
+    case "brushset": return [
+      { name: COPY.renameOpen, pick: () => act.renameBrushSet(on.id) },
+      "-",
+      { name: COPY.remove, danger: true, pick: () => act.deleteBrushSet(on.id) },
     ];
     // Every row has a key, so it has a button too (`src/keys.ts`): there is no "…" for the canvas.
     case "canvas": return [

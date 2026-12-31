@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { TIPS, brushFor, previewPaint, softOfTip, type TipId } from "./brushes";
+import { brushFor, previewPaint, softOfTip, tipOf, type TipId } from "./brushes";
+import { needsPaint } from "./brushes/settings";
 import type { MyPaint } from "./paint/mypaint";
 import { Surface } from "./paint/surface";
 
@@ -17,7 +18,7 @@ export function BrushStroke({ tip, size, soft, strength, colour: [r, g, b], smal
   useEffect(() => {
     const to = canvas.current?.getContext("2d");
     if (!to || (tip && !engine)) return;
-    const wide = shownSize(size) * SHARP * (small ? 1.7 : 1), made = tip && brushFor(tip, wide, soft), press = tip ? TIPS[tip].mouse : 1;
+    const wide = shownSize(size) * SHARP * (small ? 1.7 : 1), made = tip && brushFor(tip, wide, soft), press = tip ? tipOf(tip).mouse : 1;
     // The dry and airy brushes fade when pressed lightly: they keep to about what a mouse gives.
     const light = press < 1 ? 0.8 : 0.25;
     const surface = new Surface(W, H);
@@ -26,7 +27,10 @@ export function BrushStroke({ tip, size, soft, strength, colour: [r, g, b], smal
       const t = i / STEPS, edge = 36;
       return [edge + t * (W - 2 * edge), H / 2 - Math.sin(t * Math.PI * 2) * 20, press * (light + (1 - light) * Math.sin(t * Math.PI)), { time: i * 8, tiltX: 0, tiltY: 0 }] as const;
     };
-    surface.begin({ kind: "paint", size: made?.size ?? wide, soft, strength, shade: 255, colour: [r, g, b], ...(made && engine ? { myPaint: { engine, text: made.text } } : {}) }, ...spot(0));
+    // A brush that only rubs out, or drags paint along, is shown on some.
+    const on = made && needsPaint(made.text);
+    if (on) { const c = surface.canvas.getContext("2d")!; c.fillStyle = "#8c8c8c"; if (on === "under") c.fillRect(20, 24, W - 40, H - 48); else c.fillRect(0, 0, W * 0.4, H); }
+    surface.begin({ kind: "paint", size: made?.size ?? wide, soft, strength, shade: 255, ...(on ? {} : { colour: [r, g, b] as const }), ...(made && engine ? { myPaint: { engine, text: made.text } } : {}) }, ...spot(0));
     for (let i = 1; i <= STEPS; i++) surface.move(...spot(i));
     surface.end();
     to.clearRect(0, 0, W, H);
@@ -38,4 +42,4 @@ export function BrushStroke({ tip, size, soft, strength, colour: [r, g, b], smal
 /** The text's colour: in the list a brush is about its stroke, not its colour. */
 const PLAIN = [232, 230, 227] as const;
 /** A brush in the list, as it comes: its own size and soft edge. */
-export const BrushSample = ({ tip }: { tip: TipId }) => <BrushStroke small tip={tip} size={TIPS[tip].size} soft={softOfTip(tip)} strength={1} colour={PLAIN} />;
+export const BrushSample = ({ tip }: { tip: TipId }) => <BrushStroke small tip={tip} size={tipOf(tip).size} soft={softOfTip(tip)} strength={1} colour={PLAIN} />;

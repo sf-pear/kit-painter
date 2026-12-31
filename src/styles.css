@@ -572,7 +572,16 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .brushbtn .brushname { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brushbtn svg:last-child { width: 14px; height: 14px; flex: none; opacity: 0.7; }
 .brushline { width: 90px; height: 28px; flex: none; }
-.brushlist { display: flex; flex-direction: column; gap: 2px; min-width: 224px; }
+.brushhead { flex: none; }
+.brushlist { display: flex; flex-direction: column; gap: 2px; min-width: 224px; max-height: min(520px, calc(100vh - 100px)); overflow-y: auto; }
+.brushset { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.brushrow { display: flex; align-items: center; flex: none; }
+.brushrow > .brushopt, .brushsetname { flex: 1; min-width: 0; }
+.brushrow > .more { flex: none; width: var(--control); height: var(--control); }
+.brushrow .brushname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.brushsetname { display: flex; align-items: center; gap: 6px; height: var(--control); padding: 0 4px; border: 0; background: none; font-size: 13px; font-weight: 600; }
+.brushsetname svg { flex: none; width: 16px; height: 16px; color: var(--text-soft); }
+.brushopt .brushline { display: block; }
 .brushopt { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: none; font-size: 13px; text-align: left; }
 .brushopt:hover { background: #303038; }
 .brushopt.on { background: #44444e; border-color: #8f8f9c; }

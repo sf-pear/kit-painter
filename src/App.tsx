@@ -1,8 +1,10 @@
 import { OrderPreview } from "./OrderPreview";
 import { featureAxis, paletteFor, linkColour, unlinkColour } from "./lists";
 import { CloseButton } from "./CloseButton";
-import { TIPS, brushFor, myPaint, softOfTip, widthOf, type TipId } from "./brushes";
-import { BrushPicker } from "./BrushPicker";
+import { TIPS, brushFor, myPaint, softOfTip, tipOf, widthOf, type TipId } from "./brushes";
+import { changeSets, ownBrush, useOwnSets } from "./brushes/own";
+import { withBrushNamed, withSetNamed, withoutBrush, withoutSet } from "./brushes/sets";
+import { BrushPicker, brushName } from "./BrushPicker";
 import { BrushStroke } from "./BrushStroke";
 import { maskFrom, trimmed } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
@@ -984,8 +986,11 @@ export function App() {
   const tipSizes = useRef<Partial<Record<TipId, number>>>({});
   const chooseTip = (tip: TipId) => {
     tipSizes.current[tool.tip] = tool.size;
-    setTool({ ...tool, tip, size: tipSizes.current[tip] ?? TIPS[tip].size, soft: softOfTip(tip) });
+    setTool({ ...tool, tip, size: tipSizes.current[tip] ?? tipOf(tip).size, soft: softOfTip(tip) });
   };
+  const brushSets = useOwnSets();
+  // The brush in hand was deleted: back to the first one.
+  useEffect(() => { setTool((t) => (t.tip in TIPS || ownBrush(t.tip) ? t : { ...t, tip: "ink", size: TIPS.ink.size, soft: softOfTip("ink") })); }, [brushSets]);
   const movingNow = useRef(moving);
   movingNow.current = moving;
   /** The pen on the canvas, while it is down: every touch is a resting hand then. */
@@ -1248,8 +1253,8 @@ export function App() {
       if (!engine.current) return;
       brush.myPaint = { engine: engine.current, text: made.text };
     }
-    const [x, y] = fitted(at(e)), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
-    const toolName = use === "paint" ? COPY.brushKinds[tip] : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
+    const [x, y] = fitted(at(e)), p = pressure(e, brush.myPaint && tipOf(tip).mouse), more = penMore(e);
+    const toolName = use === "paint" ? brushName(tip) : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
     const stepLabel = `${toolName} · ${part.name}`;
     const begin = () => { painting.remember(target, false, stepLabel); noteShape(); fence(); painting.layer(target).begin(brush, x, y, p, more); };
     const fence = () => {
@@ -1268,7 +1273,7 @@ export function App() {
     };
     // A tap with liquify changes nothing, so it is no undo step: it begins with the first drag.
     const finger = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : undefined;
-    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && TIPS[tip].mouse, begin: use === "push" || finger ? begin : undefined, finger };
+    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && tipOf(tip).mouse, begin: use === "push" || finger ? begin : undefined, finger };
     working.current = { id: target, lifted: false };
     if (drawing.current.begin) return;
     begin();
@@ -1367,6 +1372,7 @@ export function App() {
   const goTo = (p: Part, l: Layer) => { if (p.id !== part.id || l.id !== layer.id) choosePart(p, l); };
   const keepFolder = (name: string) => change((d) => withKeptFolder(d, name), COPY.stepIn(name, COPY.pin));
   const keepPerson = (i: number) => change((d) => withKept(d, i), COPY.keepShort);
+  const setBrushes = (to: Parameters<typeof changeSets>[0]) => void changeSets(to).catch(() => ask.tell(COPY.brushesNotKept));
   const ctxRows = (): MenuRow[] => ctx ? menuRows(doc, ctx.on, {
     showing, guide: reference?.optionId, comparing, undo: canUndo, redo: canRedo, grey: greyView, mirror,
     kept: castOf(doc).people.map((p) => !!p.kept),
@@ -1397,6 +1403,10 @@ export function App() {
     compare: (o) => { if (o) { chooseOption(o); if (!comparing) toggleCompare(); } else toggleCompare(); },
     renameOption: (p, o) => void renameOption(p, o), duplicateOption: (p, o) => addOption(o, p), deleteOption: (p, o) => void deleteOption(p, o),
     changeColour: (listId, id) => colourActions.edit(listId, id, ctx.by), duplicateColour: (axis, id) => duplicateColour(listFor(doc, axis).id, id, ctx.by, axis), deleteColour: (listId, colourId) => setDeleting({ listId, colourId }),
+    renameBrush: (id) => { const b = ownBrush(id); if (b) void ask.name(COPY.renameIt(b.name), b.name).then((to) => to && setBrushes((s) => withBrushNamed(s, id, to))); },
+    deleteBrush: (id) => { const b = ownBrush(id); if (b) void ask.confirm(COPY.askDelete(b.name), COPY.remove).then((yes) => yes && setBrushes((s) => withoutBrush(s, id))); },
+    renameBrushSet: (id) => { const s = brushSets.find((x) => x.id === id); if (s) void ask.name(COPY.renameIt(s.name), s.name).then((to) => to && setBrushes((all) => withSetNamed(all, id, to))); },
+    deleteBrushSet: (id) => { const s = brushSets.find((x) => x.id === id); if (s) void ask.confirm(COPY.askDeleteBrushes(s.name, s.brushes.length), COPY.remove).then((yes) => yes && setBrushes((all) => withoutSet(all, id))); },
     keep: keepPerson, newPerson: (i) => change((d) => withNewPerson(d, i, part), COPY.newPerson), savePerson: (i) => void savePerson(i),
     undo, redo, whole: () => choosePreview("character"), justThis: () => choosePreview("isolate"), grey: setGreyView,
     mirror: () => setMirror(!mirror), faceGuide: toggleFaceGuide, fit: () => toFit(),
@@ -1912,7 +1922,7 @@ export function App() {
           : tool.use === "transform" ? <TransformOptions on={selecting} />
           : !hasBrush(tool.use) ? <div className="group"><p className="about">{COPY.noOptions}</p></div>
           : <div className="group">
-            {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} />}
+            {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} menu={openCtx} ask={ask} />}
             <BrushStroke tip={tool.use === "paint" ? tool.tip : undefined} size={tool.size} soft={tool.soft} strength={strength} colour={strokeColour} />
             {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`, `${COPY.size} (${keyHint("smaller")} ${keyHint("larger")})`)}
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}

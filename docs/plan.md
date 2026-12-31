@@ -133,7 +133,9 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 **Brush engine**
 - The app's brushes are MyPaint's own (public domain): Ink, Solid, Soft paint, Airbrush, Pencil, Charcoal and Chalk, painted by Hokusai (MIT or Apache-2.0) as WebAssembly. `engine/` builds it, `src/paint/mypaint.ts` drives it, and Pixel Forge could use both as they are. The eraser, dodge, burn and liquify stay ours: MyPaint has no such tools.
 - Learned: greys, see-through edges, Mirror and undo all hold. The grain of the dry brushes is made of tiny dabs, so they stay fine-lined: made much bigger they turn to blobs. A big charcoal needs a brush of its own.
-- Still to find out: how it feels with a real pen on an iPad. Not made: opening a `.myb` file of your own, or making a brush.
+- Still to find out: how it feels with a real pen on an iPad. Not made: making or changing a brush in the app.
+- Your own brushes open from the + in the brush list: MyPaint's `.myb` files (all three versions) and sets of them as a `.zip`. `src/brushes/reading.ts` reads them, `src/brushes/own.ts` keeps them. They are kept in the browser for every kit and never inside one: a brush is a tool, a kit holds what was painted, and a set belongs to who made it.
+- What such a brush can't do here: change hue or saturation while painting (a layer is grey), mix pigments, or, on a layer that keeps its colours, rub out or smudge what is there. `softness` and smudge buckets are not in the engine and are left out. Not opened: Krita's `.kpp`, Photoshop's `.abr`, Procreate's `.brushset`.
 
 **From PhotoCraft** (MIT or Apache-2.0, https://github.com/storytold/photocraft; its liquify works as ours does)
 - Liquify: a "put back" brush, and a freeze mask. If big brushes still lag on an iPad: a coarser map, or the graphics card.

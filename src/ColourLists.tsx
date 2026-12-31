@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ColourPanel } from "./ColourDot";
 import { colourOf, editColour, listFor, paletteFor, withoutColour, type ColourList } from "./lists";
 import { wearersOf } from "./showing";
@@ -6,7 +6,8 @@ import { nothingIn, type Character, type Doc } from "./kit";
 import type { ChangeKit } from "./stepping";
 import { COPY, materialName } from "./copy";
 import { AddButton } from "./AddButton";
-import { MoreIcon, PencilIcon } from "./icons";
+import { MoreButton, type OpenMenu } from "./MoreButton";
+import { PencilIcon } from "./icons";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
 export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel. */ visit: string };
@@ -18,7 +19,7 @@ export type ColourActions = {
   /** Another colour in a choice's list, worn at once, and its panel. */
   add: (axis: string, by: DOMRect) => void;
   edit: (listId: string, colourId: string, by: DOMRect) => void;
-  menu: (e: MouseEvent, axis: string, id: string) => void;
+  menu: OpenMenu;
   /** A colour to another place in its list; `drag` is the same during one drag. */
   move: (listId: string, id: string, to: number, drag: string) => void;
 };
@@ -37,14 +38,14 @@ export function ColourPick({ doc, character, axis, title, actions, after, edit, 
   after?: ReactNode;
 }) {
   const list = listFor(doc, axis), on = nothingIn(doc, character, axis) ? undefined : colourOf(doc, character, axis);
-  return <div className="colourpick" role="group" aria-label={title}>
+  return <div className="colourpick" role="group" aria-label={title} data-thing>
     <div className="heading"><span>{title}</span><span className="colourname">{on?.name ?? COPY.none}</span>
       <button className="bare" title={COPY.tips.edit} aria-label={COPY.openPalette(title)} onClick={edit}><PencilIcon /></button>
-      {on && <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(on.name || COPY.unnamedColour)} onClick={(e) => actions.menu(e, axis, on.id)}><MoreIcon /></button>}
+      <MoreButton name={on ? on.name || COPY.unnamedColour : title} on={on && { kind: "colour", axis, id: on.id }} each={(id) => ({ kind: "colour", axis, id })} open={actions.menu} />
       {canAdd && <AddButton label={COPY.addColour} add={(by) => actions.add(axis, by)} />}
     </div>
     <div className="swatches">{list.colours.map(c =>
-      <button key={c.id} className="swatch" style={{background:c.colour}} aria-pressed={on?.id === c.id} aria-label={c.name} title={c.name} onClick={() => actions.pick(axis,c.id)} onContextMenu={(e) => actions.menu(e, axis, c.id)}/>
+      <button key={c.id} data-each={c.id} className="swatch" style={{background:c.colour}} aria-pressed={on?.id === c.id} aria-label={c.name} title={c.name} onClick={() => actions.pick(axis,c.id)}/>
     )}</div>
     {after}
   </div>;

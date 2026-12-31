@@ -1,5 +1,7 @@
 import { AddButton } from "./AddButton";
 import { CloseButton } from "./CloseButton";
+import { MoreButton } from "./MoreButton";
+import { tip } from "./keys";
 import { ContextMenu } from "./ContextMenu";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_MATERIALS, SLIDERS, rampGradient, blendOf, rampOf, rampMaterial, spotsOf, stripOf, between, MAX_SHADES, MIN_SHADES, seedRamp, type Material, type ColourRamp } from "./paint/ramp";
@@ -167,12 +169,12 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
           <span className="undos">
             {closeUp !== undefined && <button className="square" title={closeUp ? COPY.zoomOut : COPY.closeUp} aria-label={closeUp ? COPY.zoomOut : COPY.closeUp} onClick={() => setCloseUp(!closeUp)}>{closeUp ? <ZoomOutIcon /> : <CloseUpIcon />}</button>}
             <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-expanded={historyOpen} aria-pressed={historyOpen} onClick={() => setHistoryOpen(!historyOpen)}><HistoryIcon /></button>
-            <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!undo} onClick={undo}><UndoIcon /></button>
-            <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!redo} onClick={redo}><RedoIcon /></button>
+            <button className="square" title={tip("undo")} aria-label={COPY.undo} disabled={!undo} onClick={undo}><UndoIcon /></button>
+            <button className="square" title={tip("redo")} aria-label={COPY.redo} disabled={!redo} onClick={redo}><RedoIcon /></button>
             <CloseButton onClick={close} />
           </span>
         </div>
-        <div className="tunesplit">
+        <div className="tunesplit" data-thing>
         <div className="tunepics">
         {users.length > 1 && <div className="shownon" role="group" aria-label={COPY.shownOn}>
           <span className="status">{COPY.shownOn}</span>
@@ -185,13 +187,13 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
         </div>
         {axis && colours.length > 0 && <div className="heading"><span>{COPY.colours}</span><AddButton label={COPY.addColour} add={(by) => colourActs.add(axis, by)} /></div>}
         {compareBy !== "own" && <>
-          {colours.length > 0 && <div className="swatches" role="group" aria-label={COPY.whoChanges}>{colours.map((c) => <button key={c.id} className="swatch" style={{ background: c.colour }} title={nameOf(c)} aria-label={nameOf(c)} aria-pressed={who === c.id} onClick={() => { setOnly(c.id); setLinked([]); }} onContextMenu={axis ? (e) => colourActs.menu(e, axis, c.id) : undefined} />)}</div>}
+          {colours.length > 0 && <div className="swatches" role="group" aria-label={COPY.whoChanges}>{colours.map((c) => <button key={c.id} data-each={c.id} className="swatch" style={{ background: c.colour }} title={nameOf(c)} aria-label={nameOf(c)} aria-pressed={who === c.id} onClick={() => { setOnly(c.id); setLinked([]); }} />)}</div>}
           <div className="who">{pictures.map((x) => <div key={x.key} className="only">{picture(x.key, 240)}{x.name !== undefined && <span>{x.name || COPY.unnamedColour}</span>}</div>)}</div>
         </>}
         {compareBy === "own" && <div className="who" role="group" aria-label={COPY.whoChanges} ref={order.box}>
           {colours.map((c) => (
-            <div className={`whocell${order.dragging === c.id ? " dragging" : ""}`} key={c.id} data-move={c.id}>
-              <button aria-pressed={who === c.id} onClick={() => {setOnly(c.id); setLinked([]);}} onContextMenu={axis ? (e) => colourActs.menu(e, axis, c.id) : undefined}>
+            <div className={`whocell${order.dragging === c.id ? " dragging" : ""}`} key={c.id} data-move={c.id} data-each={c.id}>
+              <button aria-pressed={who === c.id} onClick={() => {setOnly(c.id); setLinked([]);}}>
                 {picture(c.id, 240)}
                 <span>{nameOf(c)}</span>
               </button>
@@ -212,7 +214,7 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
           <span>{one ? nameOf(one) : materialName(m)} · {targets.length ? (targets.length+1)+" linked ramps" : "Shading"}</span>
           {bent.length > 0 && <button className="small" style={{ marginLeft: "auto" }} onClick={() => edit((x) => bent.reduce(reshaded, x), COPY.resetShades)}>{COPY.resetShades}</button>}
           {one && peers.length > 0 && <button className="small" style={bent.length ? undefined : { marginLeft: "auto" }} onClick={() => setLinked(targets.length === peers.length ? [] : colours.map(c => c.id))}>{targets.length === peers.length ? "Unlink all" : "Link all"}</button>}
-          {one && axis && <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(nameOf(one))} onClick={(e) => colourActs.menu(e, axis, one.id)}><MoreIcon /></button>}
+          {axis && <MoreButton name={one ? nameOf(one) : COPY.colours} on={one && { kind: "colour", axis, id: one.id }} each={(id) => ({ kind: "colour", axis, id })} open={colourActs.menu} />}
           {(one || !colours.length) && <AddButton label={COPY.addShade} disabled={selected.shades.length >= MAX_SHADES} add={addShade} />}
         </div>
         <RampStrip strip ramps={strips} marks={marks} on={shade.id} move={pickShade}>

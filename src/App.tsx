@@ -6,12 +6,12 @@ import { BrushPicker } from "./BrushPicker";
 import { BrushStroke } from "./BrushStroke";
 import { maskFrom, trimmed } from "./paint/auto-mask";
 import type { MyPaint } from "./paint/mypaint";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
 import { Steps } from "./paint/steps";
 import { changedAt, drawingsMoved, lookingAt, savedAt, spotOf, stepTo, stillThere, strays, type ChangeKit, type Spot } from "./stepping";
-import { isTyping, undoKey, watchHolds } from "./keys";
+import { keyHint, listenForEscape, listenForKeys, listenForSpace, tip, watchHolds, type KeyId } from "./keys";
 import { pngOf, type Brush } from "./paint/surface";
 import { commonGrey, greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
@@ -23,7 +23,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { carriedFrom, carryOf, edgesOf, type Carry } from "./paint/snap";
 import { read, remove, write } from "./store";
 import { dropDeleted, dropKept, keep, noteDeleted, readKept } from "./kept";
-import { layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
+import { keepsShowing, layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
@@ -56,15 +56,17 @@ import { LayerWindow } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { axisName, ColourEditor, DeleteColour, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
-import { previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
+import { canHide, previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withPaletteOn, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, withColourAt, withColours, withCopy, withLayerPalette, withPicked, type ColourList } from "./lists";
 import { download } from "./download";
 import { Materials } from "./Materials";
 import { PEOPLE, comparisons, lineupOf, type CompareBy, type Lineup } from "./comparing";
 import { History } from "./History";
+import { nameOnHold } from "./holdname";
+import { MoreButton, type OpenMenu } from "./MoreButton";
 import { keepPageStill, keepPencilDragging } from "./pencil";
 import { Touches } from "./touches";
-import { CheckerIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { CheckerIcon, EyeIcon, EyeOffIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -928,6 +930,7 @@ export function App() {
   const toFit = () => { gliding.current = null; if (sheet.current) sheet.current.style.transform = "translate(0px, 0px) scale(1)"; setZoom(NO_ZOOM); };
   useEffect(() => keepPencilDragging(), []);
   useEffect(() => keepPageStill(), []);
+  useEffect(() => nameOnHold(), []);
   /** Zooms by a factor, the point at (mx, my) on screen staying where it is. */
   const zoomAt = useCallback((mx: number, my: number, factor: number) => {
     const r = stage.current?.getBoundingClientRect();
@@ -1052,16 +1055,7 @@ export function App() {
     if (touches.count < 2) land();
     if (tapped && inDraw && !noUndoNow.current) (tapped === 2 ? undo : redo)();
   };
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || (e.target instanceof HTMLInputElement && e.target.type === "text") || e.target instanceof HTMLSelectElement) return;
-      e.preventDefault();
-      space.current = e.type === "keydown";
-    };
-    window.addEventListener("keydown", key);
-    window.addEventListener("keyup", key);
-    return () => { window.removeEventListener("keydown", key); window.removeEventListener("keyup", key); };
-  }, []);
+  useEffect(() => listenForSpace((held) => { space.current = held; }), []);
 
   // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
   const drawing = useRef<{ pointer: number; id: string; /** How hard a mouse presses with this brush. */ mouse?: number | undefined; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined; /** Where a finger came down: it paints once it has moved, as a second one may follow. */ finger?: { x: number; y: number } | undefined } | null>(null);
@@ -1302,12 +1296,9 @@ export function App() {
   // ----- right-click menus: what can be done to the thing under the pointer -----
   const [ctx, setCtx] = useState<{ x: number; y: number; on: MenuOn; by: DOMRect } | null>(null);
   const closeCtx = useCallback(() => setCtx(null), []);
-  /** Opens a menu where the pointer is; from a button, or the keyboard, under what was pressed. */
-  const openCtx = (e: ReactMouseEvent, on: MenuOn) => {
-    e.preventDefault();
-    const by = e.currentTarget.getBoundingClientRect(), pointed = e.type === "contextmenu" && (e.clientX || e.clientY);
-    setCtx({ x: pointed ? e.clientX : by.left, y: pointed ? e.clientY : by.bottom + 4, on, by });
-  };
+  const openCtx: OpenMenu = (at, on) => setCtx({ ...at, on });
+  /** What has Keep showing on, hidden or shown again. */
+  const togglePinned = () => setShowing((s) => withKeptEyes(doc, s));
   const toggleFaceGuide = () => put((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
   /** Goes to a layer, unless it is the one being drawn. */
   const goTo = (p: Part, l: Layer) => { if (p.id !== part.id || l.id !== layer.id) choosePart(p, l); };
@@ -1357,65 +1348,29 @@ export function App() {
   };
 
   // Escape closes whichever window is open.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setLoop(null);
-      setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined);  setGuideOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined); setEditing(undefined); setDeleting(undefined);
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, []);
+  useEffect(() => listenForEscape(() => {
+    setLoop(null);
+    setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined);  setGuideOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined); setEditing(undefined); setDeleting(undefined);
+  }), []);
   const windowOpen = settings || adding || sizing || !!creating || !!menu || !!tuning || !!incoming || !!editing || !!deleting || !!askWindow;
-  const canStepNow = useRef({ undo: canUndo, redo: canRedo });
-  canStepNow.current = { undo: canUndo, redo: canRedo };
-  const compareNow = useRef(toggleCompare);
-  compareNow.current = toggleCompare;
   const windowOpenNow = useRef(windowOpen);
   windowOpenNow.current = windowOpen;
   /** A window that has nothing to undo, or asks something first. In the others undo works as it does without them. */
   const noUndoNow = useRef(false);
   noUndoNow.current = !ready || !!adding || sizing || !!creating || !!incoming || !!deleting || !!askWindow;
 
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const steps = undoKey(e);
-      if (steps) {
-        if (noUndoNow.current || isTyping(e.target)) return;
-        e.preventDefault();
-        if (canStepNow.current[steps]) (steps === "undo" ? undo : redo)();
-        return;
-      }
-      if (windowOpenNow.current || isTyping(e.target) || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
-      const k = e.key.toLowerCase();
-      // Alt swaps dodge and burn: it shouldn't open the browser's menu too.
-      if (k === "alt") { if (strengthOf(now.current.tool.use) === "retouch") e.preventDefault(); return; }
-      if (k === "b") choose("paint");
-      else if (k === "e") choose("erase");
-      else if (k === "o") choose(e.shiftKey ? "burn" : "dodge");
-      else if (k === "w") choose("push");
-      else if (k === "u") choose("smudge");
-      else if (k === "i") choose("dropper");
-      else if (k === "h") choose("move");
-      else if (k === "v") choose("pick");
-      else if (k === "l") choose("lasso");
-      else if (k === "m") setMirror((m) => !m);
-      else if (k === "[") setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) }));
-      else if (k === "]") setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) }));
-      else if (k === "0") toFit();
-      else if (e.metaKey || e.ctrlKey) return;
-      else if (k === "s" && e.shiftKey) setShowing((was) => withKeptEyes(now.current.doc, was));
-      else if (k === "s") {
-        setShowing((was) => ({ hidden: was.hidden }));
-        setPreview((was) => was === "character" ? "isolate" : "character");
-      }
-      else if (k === "c") setGreyView((on) => !on);
-      else if (k === "p") compareNow.current();
-      else if (k === "g") put((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
-    };
-    window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
-  }, [undo, redo, choose]);
+  /** What each key does: what its button does. */
+  const keyActs: Record<KeyId, () => void> = {
+    undo: () => { if (canUndo) undo(); }, redo: () => { if (canRedo) redo(); },
+    pick: () => choose("pick"), paint: () => choose("paint"), erase: () => choose("erase"), dodge: () => choose("dodge"), burn: () => choose("burn"), push: () => choose("push"),
+    smudge: () => choose("smudge"), dropper: () => choose("dropper"), move: () => choose("move"), lasso: () => choose("lasso"), mirror: () => setMirror((m) => !m),
+    smaller: () => setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) })), larger: () => setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) })),
+    fit: toFit, whole: () => choosePreview(preview === "character" ? "isolate" : "character"), pinned: togglePinned,
+    grey: () => setGreyView((on) => !on), compare: toggleCompare, guide: toggleFaceGuide,
+  };
+  const keyActsNow = useRef(keyActs);
+  keyActsNow.current = keyActs;
+  useEffect(() => listenForKeys(() => keyActsNow.current, { steps: () => !noUndoNow.current, rest: () => !windowOpenNow.current, alt: () => strengthOf(now.current.tool.use) === "retouch" }), []);
 
   /** Something that fades and is at nothing can't be seen while it is drawn: it is put on. */
   const putOn = (l: Layer, p?: Part) => { if (p) setCharacter((c) => withFades(c, fadeIds(p, (x) => x.id === l.id).filter((id) => (c.fades?.[id] ?? (id === p.id ? 1 : 0)) <= 0), (id) => backAt(p, id))); };
@@ -1744,7 +1699,7 @@ export function App() {
       setEditing({ listId: list.id, colourId: id, by, visit: crypto.randomUUID() });
     },
     edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
-    menu: (e, axis, id) => openCtx(e, { kind: "colour", axis, id }),
+    menu: openCtx,
     move: (listId, id, to, drag) => change((d) => withColourAt(d, listId, id, to), COPY.stepIn(listCalled(listId)?.name ?? COPY.colours, COPY.stepOrder), `order:${drag}`),
   };
   /** A layer that had one look gets colours: the one it had, and another to change at once. */
@@ -1793,8 +1748,8 @@ export function App() {
     setPreview(next);
     setShowing((s) => ({ hidden: s.hidden }));
   };
-  const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => (
-    <label className="row">
+  const slider = (label: string, value: number, min: number, max: number, set: (v: number) => void, shown: string, title?: string) => (
+    <label className="row" title={title}>
       <span>{label}</span>
       <input type="range" min={min} max={max} value={value} onChange={(e) => set(Number(e.target.value))} />
       <span className="num">{shown}</span>
@@ -1824,17 +1779,19 @@ export function App() {
       choose: selectArtwork, swap: swapArtwork,
       hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
       newLayer: newOptionLayer, renamePart: (id) => void renameArtPart(id), menu: openCtx,
-      toFolder: (id, name) => change((d) => inFolder(d, id, name), COPY.stepMoved(nameOf(id))),
-      reorder: (fromId, toId) => change((d) => {
+      toFolder: (id, name, drag) => change((d) => inFolder(d, id, name), COPY.stepMoved(nameOf(id)), `draw:${drag}`),
+      reorder: (fromId, toId, drag) => change((d) => {
         const fromIdx = d.parts.findIndex((x) => x.id === fromId), toIdx = d.parts.findIndex((x) => x.id === toId);
         if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return d;
         const target = d.parts[toIdx]!, moved = { ...d.parts[fromIdx]!, group: target.group };
         const parts = d.parts.filter((x) => x.id !== fromId);
         parts.splice(toIdx, 0, moved);
         return { ...d, parts };
-      }, COPY.stepMoved(nameOf(fromId))),
+      }, COPY.stepMoved(nameOf(fromId)), `draw:${drag}`),
     },
   };
+  /** What has Keep showing on and can be hidden, and whether all of it is. */
+  const pinned = doc.parts.filter((p) => keepsShowing(doc, p) && wornOf(character, p).length && canHide(doc, p)), pinnedGone = pinned.every((p) => unseen.has(p.id));
   /** Draw's panels, whichever side each is on. */
   const panels: Record<PanelId, PanelBody> = {
     shade: { about: keeps ? ink : shadeName, body: keeps ? <div className="group">
@@ -1850,12 +1807,13 @@ export function App() {
     brush: { body: <div className="group">
             {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} />}
             <BrushStroke tip={tool.use === "paint" ? tool.tip : undefined} size={tool.size} soft={tool.soft} strength={strength} colour={strokeColour} />
-            {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`)}
+            {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`, `${COPY.size} (${keyHint("smaller")} ${keyHint("larger")})`)}
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div> },
-    preview: { body: <div className="group nowdrawing">
-                <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
+    preview: { body: <div className="group nowdrawing" data-thing>
+                <MoreButton name={layer.name} on={{ kind: "layer", id: layer.id }} open={openCtx} />
+                <canvas ref={grey} className="grey" width={CELL * 2} height={tall(CELL * 2)} />
                 {(layer.mask || layer.fades) && part.layers.length > 1 && (
                   <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{COPY.autofill}</span></button>
                 )}
@@ -1865,7 +1823,7 @@ export function App() {
                 </div>
               </div> },
     layers: { add: <AddLayer option={option} act={lists.act} />, body: <LayersPanel {...lists} /> },
-    canvas: { body: <CanvasPanel {...lists} /> },
+    canvas: { add: pinned.length > 0 && <button className="bare" title={tip("pinned", pinnedGone ? COPY.showPinned : COPY.hidePinned)} aria-label={pinnedGone ? COPY.showPinned : COPY.hidePinned} aria-pressed={pinnedGone} onClick={togglePinned}>{pinnedGone ? <EyeOffIcon /> : <EyeIcon />}</button>, body: <CanvasPanel {...lists} /> },
     palette: { body: palettePanel },
     levels: { body: keeps || !target ? <p className="about">{keeps ? COPY.ownColours : COPY.nothingToDraw}</p>
       : <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={setLevels(target)} /> },
@@ -1876,7 +1834,7 @@ export function App() {
         setGreyView(false);
         if (i !== castOf(doc).on) change((d) => withPerson(d, i, part, option), COPY.stepPerson);
       }}
-      keep={keepPerson} menu={(e, i) => openCtx(e, { kind: "person", i })}
+      keep={keepPerson} menu={openCtx}
       roll={() => change((d) => ({ ...d, cast: rolled(d) }), COPY.random)}
     /> },
   };
@@ -1946,8 +1904,8 @@ export function App() {
         {sideTabs}
         <div className="doing">
         <span className="status">{!ready ? COPY.opening : exporting ? COPY.exporting : saving ? COPY.saving : COPY.saved}</span>
-        <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!canUndo} onClick={undo}><UndoIcon /></button>
-        <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!canRedo} onClick={redo}><RedoIcon /></button>
+        <button className="square" title={tip("undo")} aria-label={COPY.undo} disabled={!canUndo} onClick={undo}><UndoIcon /></button>
+        <button className="square" title={tip("redo")} aria-label={COPY.redo} disabled={!canRedo} onClick={redo}><RedoIcon /></button>
         <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-pressed={historyOpen} aria-expanded={historyOpen} onClick={() => setHistoryOpen((o) => !o)}><HistoryIcon /></button>
         {inDraw && <>
           <HeaderMenu label={COPY.layout} title={COPY.layouts} open={menu === "layout"} setOpen={(open) => setMenu(open ? "layout" : undefined)}>
@@ -1978,16 +1936,16 @@ export function App() {
 
       {inDraw && <>
         <nav className="toolbar" aria-label={COPY.tools}>
-            <button className="square" title={`${COPY.pickTool} (V)`} aria-label={COPY.pickTool} aria-pressed={picking} onClick={() => choose("pick")}><PointerIcon /></button>
-            <button className="square" title={`${COPY.brush} (B)`} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
-            <button className="square" title={`${COPY.eraser} (E)`} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
-            <button className="square" disabled={keeps} title={COPY.altFor(COPY.dodge, "O", COPY.burn)} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
-            <button className="square" disabled={keeps} title={COPY.altFor(COPY.burn, "Shift+O", COPY.dodge)} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
-            <button className="square" disabled={keeps} title={`${COPY.liquify} (W)`} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
-            <button className="square" title={`${COPY.smudge} (U)`} aria-label={COPY.smudge} aria-pressed={tool.use === "smudge"} onClick={() => choose("smudge")}><SmudgeIcon /></button>
-            <button className="square" title={`${COPY.dropper} (I)`} aria-label={COPY.dropper} aria-pressed={tool.use === "dropper"} onClick={() => choose("dropper")}><DropperIcon /></button>
-            <button className="square" title={`${COPY.mirror} (M)`} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
-            <button className="square" title={`${COPY.lasso} (L)`} aria-label={COPY.lasso} aria-pressed={lasso} onClick={() => choose("lasso")}><LassoIcon /></button>
+            <button className="square" title={tip("pick")} aria-label={COPY.pickTool} aria-pressed={picking} onClick={() => choose("pick")}><PointerIcon /></button>
+            <button className="square" title={tip("paint")} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
+            <button className="square" title={tip("erase")} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
+            <button className="square" disabled={keeps} title={tip("dodge")} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
+            <button className="square" disabled={keeps} title={tip("burn")} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
+            <button className="square" disabled={keeps} title={tip("push")} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
+            <button className="square" title={tip("smudge")} aria-label={COPY.smudge} aria-pressed={tool.use === "smudge"} onClick={() => choose("smudge")}><SmudgeIcon /></button>
+            <button className="square" title={tip("dropper")} aria-label={COPY.dropper} aria-pressed={tool.use === "dropper"} onClick={() => choose("dropper")}><DropperIcon /></button>
+            <button className="square" title={tip("mirror")} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
+            <button className="square" title={tip("lasso")} aria-label={COPY.lasso} aria-pressed={lasso} onClick={() => choose("lasso")}><LassoIcon /></button>
         </nav>
         {(["left", "right"] as const).map((x) => <Sidebar key={x} side={x} layout={layout} change={setLayout} drag={panelDrag} panels={panels} />)}
       </>}
@@ -2007,7 +1965,7 @@ export function App() {
             onPointerCancel={(e) => { up(e); followRing(e); }}
             onPointerLeave={(e) => { followRing(e); followPick(e); }}
             // A mouse's right button opens the menu. A finger or pen held still is drawing, never a menu.
-            onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; if (inDraw && by !== "touch" && by !== "pen") openCtx(e, { kind: "canvas" }); else e.preventDefault(); }}
+            onContextMenu={(e) => { const by = (e.nativeEvent as PointerEvent).pointerType; e.preventDefault(); if (inDraw && by !== "touch" && by !== "pen") openCtx({ x: e.clientX, y: e.clientY, by: e.currentTarget.getBoundingClientRect() }, { kind: "canvas" }); }}
           />
           {inDraw && trace?.visible && trace.placement === "above" && <TraceStageImage trace={trace} width={W} height={H} />}
           {inDraw && trace?.visible && traceMove && <TraceMover trace={trace} width={W} change={patchTrace} />}
@@ -2023,7 +1981,7 @@ export function App() {
           {inDraw && doc.guide?.on && <GuideLines guide={doc.guide} width={W} height={H} z={zoom.z} move={guideMove} change={setGuide} />}
           </div>
           {inDraw && [0, ...(mirror ? [1] : [])].map((i) => <div key={i} className="brushring" ref={(el) => { rings.current[i] = el; }} />)}
-          {inDraw && <button className="square onstage second" title={`${COPY.guide} (G)`} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => setGuideOpen(!guideOpen)}><RulerIcon /></button>}
+          {inDraw && <button className="square onstage second" title={tip("guide")} aria-label={COPY.guide} aria-pressed={!!doc.guide?.on} aria-expanded={guideOpen} onClick={() => setGuideOpen(!guideOpen)}><RulerIcon /></button>}
           {inDraw && guideOpen && (
             <div className="guidepanel">
               <div className="heading"><span>{COPY.guide}</span><CloseButton onClick={closeGuide} /></div>
@@ -2068,12 +2026,12 @@ export function App() {
           )}
           {inDraw && <button className="square onstage" title={COPY.tips.random} aria-label={COPY.randomAround(part.name)} onClick={() => change((d) => ({ ...d, character: around(d, part) }), COPY.random)}><DiceIcon /></button>}
           <div className="zoombar onstage">
-            <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
+            <button className="square" title={tip("move")} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
             <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}><MinusIcon /></button>
             <input type="range" aria-label={COPY.zoom} min={0} max={1000} value={zoomToSlider(zoom.z)} aria-valuetext={`${Math.round(zoom.z * 100)}%`} onChange={(e) => zoomTo(sliderToZoom(Number(e.target.value)))} />
             <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}><PlusIcon /></button>
             <span className="num">{Math.round(zoom.z * 100)}%</span>
-            <button className="square" title={COPY.fitShort} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => toFit()}><FitIcon /></button>
+            <button className="square" title={tip("fit")} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => toFit()}><FitIcon /></button>
           </div>
           {inDraw && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <CloseButton onClick={() => setTraceMove(false)} /></div>}
           {inDraw && lasso && loop && !looping.current && (
@@ -2093,12 +2051,12 @@ export function App() {
           <div className="seeing">
             <div className="pill" role="group" aria-label={COPY.showOnCanvas}>
               {([["character", COPY.wholeCharacter], ["focus", COPY.focus], ["base", COPY.basePreview], ["isolate", COPY.isolate]] as const).map(([id, name]) =>
-                <button key={id} className="small" aria-pressed={!showing.alone && preview === id} onClick={() => choosePreview(id)}>{name}</button>
+                <button key={id} className="small" aria-pressed={!showing.alone && preview === id} title={id === "character" ? tip("whole") : undefined} onClick={() => choosePreview(id)}>{name}</button>
               )}
             </div>
             <div className="pill" role="group" aria-label={COPY.showAs}>
-              <button className="small" aria-pressed={!greyView} title={`${COPY.inColour} (C)`} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
-              <button className="small" aria-pressed={greyView} title={`${COPY.inGrey} (C)`} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
+              <button className="small" aria-pressed={!greyView} title={tip("grey", COPY.inColour)} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
+              <button className="small" aria-pressed={greyView} title={tip("grey")} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
             </div>
             <button className="square" title={COPY.lightBack} aria-label={COPY.lightBack} aria-pressed={lightBack} onClick={flipBack}><CheckerIcon /></button>
           </div>

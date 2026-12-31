@@ -332,10 +332,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .pickrow .tick { flex: none; width: 12px; font-size: 9px; }
 .pickrow .kitlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pickrow .bare { width: 24px; height: 24px; font-size: 14px; }
-.pickrow .star { opacity: 0; }
-.pickrow:hover .star, .pickrow .star:focus-visible, .pickrow .star.on { opacity: 1; }
 .picksep { padding: 4px 8px 2px; }
-@media (hover: none) { .pickrow .star { opacity: 1; } }
 /* The picker's head: what is chosen, and Save as preset beside it once the lines have been moved. */
 .pickhead { display: flex; gap: 6px; }
 .pickhead .pickbutton { flex: 1; min-width: 0; }
@@ -504,7 +501,8 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .barname svg { flex: none; width: 14px; height: 14px; color: #a3a1a8; }
 .barname:active:not(:disabled) { transform: none; background: none; }
 .builder .bare { flex: none; width: 32px; height: 32px; }
-.builder .bare:disabled { opacity: 0.25; }
+.builder .bare:is(:disabled, [aria-disabled="true"]) { opacity: 0.25; }
+.bare[aria-disabled="true"] { cursor: default; }
 .builder .bare[aria-pressed="true"] { color: #fff; background: #44444e; border-radius: 6px; }
 .activepart, .itemname { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .itemname, .itempick { flex: 1; align-self: center; font-size: 12px; color: #d3d3de; }
@@ -514,6 +512,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .equipped .mini { width: 26px; height: 26px; }
 .equipped .grip { width: 14px; }
 .equipped .grip svg { width: 12px; }
+@media (any-pointer: coarse) { .equipped .grip { width: 32px; height: 100%; } }
 .layerlist { background: #1f1f24; }
 /* One line of the list: its eye in a column of its own, a small picture, its name. */
 .layerline { display: flex; align-items: stretch; height: 40px; border-bottom: 1px solid #17171a; background: #26262c; }
@@ -535,8 +534,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .layerline.open { background: #303038; }
 .layerline.on { background: #4a5672; }
 .layerline.on .worn { color: #c9d0e0; }
-.layerline.dropover, .layerline.dropinto { outline: 2px solid #e7a35c; outline-offset: -2px; }
-.dropinto { background: #3a3a44; }
+.slot.dragging .layerline { outline: 2px solid #e7a35c; outline-offset: -2px; }
 .builder .folder > .pin { flex: none; width: 34px; height: 100%; color: #6f6d75; touch-action: manipulation; }
 .builder .folder > .pin[aria-pressed="true"] { background: none; color: #fff; }
 .layerline > .grip { align-self: center; opacity: 0.45; }
@@ -571,6 +569,8 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .historyopt.undone { opacity: 0.48; }
 /* Keep room for the active layers and the rest of the character below the preview. */
 .nowdrawing { padding: 0 12px 10px; gap: 6px; }
+.nowdrawing { position: relative; }
+.nowdrawing > .more { position: absolute; top: 0; right: 4px; z-index: 1; }
 .nowdrawing .grey { width: auto; max-width: 100%; height: auto; max-height: clamp(100px, 22vh, 220px); aspect-ratio: var(--ar, 1); align-self: center; }
 .nowdrawing .pair .small { padding: 0; }
 /* Under the canvas, clear of the drawing: what shows, and in colour or grey. */
@@ -813,3 +813,6 @@ svg > [opacity="0.2"] { opacity: 0.38; }
   .square.onstage { top: 60px; }
   .guidepanel { top: 98px; }
 }
+
+/* What an icon is called, while a finger or a pen holds it (src/holdname.ts). */
+.holdname { position: fixed; z-index: 1000; max-width: min(280px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; background: #e8e6e3; color: #1f1f24; font-size: 14px; line-height: 1.3; pointer-events: none; }

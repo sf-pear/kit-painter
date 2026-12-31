@@ -1,3 +1,88 @@
+import { COPY } from "./copy";
+
+/**
+ * Every key there is, with the button that does the same: `name` is what that button is called. A key without a button
+ * can't be written down here, and `test/touch.test.mjs` fails when no button on screen uses `tip` with its id.
+ * `held`: what holding another key does meanwhile, and `as` the button for that.
+ */
+type Key = { name: string; keys: readonly string[]; shift?: true; ctrl?: true; held?: { key: string; as: string } };
+export const KEYS = {
+  undo: { name: COPY.undo, keys: ["z"], ctrl: true },
+  redo: { name: COPY.redo, keys: ["y"], ctrl: true },
+  pick: { name: COPY.pickTool, keys: ["v"] },
+  paint: { name: COPY.brush, keys: ["b"] },
+  erase: { name: COPY.eraser, keys: ["e"] },
+  dodge: { name: COPY.dodge, keys: ["o"], held: { key: "Alt", as: COPY.burn } },
+  burn: { name: COPY.burn, keys: ["o"], shift: true, held: { key: "Alt", as: COPY.dodge } },
+  push: { name: COPY.liquify, keys: ["w"] },
+  smudge: { name: COPY.smudge, keys: ["u"] },
+  dropper: { name: COPY.dropper, keys: ["i"] },
+  mirror: { name: COPY.mirror, keys: ["m"] },
+  lasso: { name: COPY.lasso, keys: ["l"] },
+  move: { name: COPY.move, keys: ["h"], held: { key: "Space", as: COPY.move } },
+  smaller: { name: COPY.size, keys: ["["] },
+  larger: { name: COPY.size, keys: ["]"] },
+  fit: { name: COPY.fitShort, keys: ["0"] },
+  whole: { name: COPY.wholeCharacter, keys: ["s"] },
+  pinned: { name: COPY.hidePinned, keys: ["s"], shift: true },
+  grey: { name: COPY.inGrey, keys: ["c"] },
+  compare: { name: COPY.compare, keys: ["p"] },
+  guide: { name: COPY.guide, keys: ["g"] },
+} as const satisfies Record<string, Key>;
+export type KeyId = keyof typeof KEYS;
+
+/** The key as it is written beside a menu row: "Ctrl Z". */
+export const keyHint = (id: KeyId): string => { const k: Key = KEYS[id]; return [k.ctrl && "Ctrl", k.shift && "Shift", k.keys[0]!.toUpperCase()].filter(Boolean).join(" "); };
+/** The tooltip of a button that has a key: its name, and the key. `name`: where the button is called something else just now. */
+export const tip = (id: KeyId, name?: string): string => {
+  const k: Key = KEYS[id], held = k.held && (k.held.as === k.name ? `, ${k.held.key}` : `, ${COPY.heldFor(k.held.key, k.held.as)}`);
+  return `${name ?? k.name} (${keyHint(id)}${held ?? ""})`;
+};
+/** The key pressed, by its id. Ctrl and Cmd are the browser's but for undo; with Alt they are how some keyboards type [ and ]. */
+export const keyOf = (e: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey">): KeyId | undefined => {
+  const steps = undoKey(e);
+  if (steps || ((e.ctrlKey || e.metaKey) && !e.altKey)) return steps;
+  const its = (Object.entries(KEYS) as [KeyId, Key][]).filter(([, k]) => !k.ctrl && k.keys.includes(e.key.toLowerCase()));
+  return (its.find(([, k]) => !!k.shift === e.shiftKey) ?? its.find(([, k]) => !k.shift))?.[0];
+};
+
+/** Hears every key of the list. `steps` and `rest`: whether undo and redo, and the others, do anything just now. */
+export function listenForKeys(act: () => Record<KeyId, () => void>, may: { steps: () => boolean; rest: () => boolean; /** Alt means something to the tool in hand. */ alt: () => boolean }): () => void {
+  const key = (e: KeyboardEvent) => {
+    const id = keyOf(e);
+    if (isTyping(e.target)) return;
+    if (id === "undo" || id === "redo") {
+      if (!may.steps()) return;
+      e.preventDefault();
+      act()[id]();
+      return;
+    }
+    if (!may.rest() || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+    // It shouldn't open the browser's menu too.
+    if (e.key === "Alt" && may.alt()) e.preventDefault();
+    if (id) act()[id]();
+  };
+  window.addEventListener("keydown", key);
+  return () => window.removeEventListener("keydown", key);
+}
+/** Space, for as long as it is held. */
+export function listenForSpace(set: (held: boolean) => void): () => void {
+  const key = (e: KeyboardEvent) => {
+    if (e.code !== "Space" || (e.target instanceof HTMLInputElement && e.target.type === "text") || e.target instanceof HTMLSelectElement) return;
+    e.preventDefault();
+    set(e.type === "keydown");
+  };
+  window.addEventListener("keydown", key);
+  window.addEventListener("keyup", key);
+  return () => { window.removeEventListener("keydown", key); window.removeEventListener("keyup", key); };
+}
+/** Escape: what it closes has a button that closes it too. */
+export function listenForEscape(close: () => void): () => void {
+  const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+  window.addEventListener("keydown", key);
+  return () => window.removeEventListener("keydown", key);
+}
+
 /** Something to type in, where Ctrl+Z takes back letters. A slider, a tick or a list isn't. */
 const NOT_TYPED = ["range", "checkbox", "radio", "button", "submit", "file", "color"];
 export const isTyping = (on: EventTarget | null): boolean => on instanceof HTMLTextAreaElement || (on instanceof HTMLInputElement && !NOT_TYPED.includes(on.type));

@@ -110,7 +110,7 @@ export function PaletteStep({ groups, palettes, setPalettes, uses, setUses }: {
         </div>
       </section>
       <section className="planstep">
-        <div className="kithead"><span className="kitname">{now ? COPY.usedBy(materialName(now)) : COPY.features}</span>{dots(now)}</div>
+        <div className="kithead"><span className="kitname">{COPY.features}</span>{dots(now)}</div>
         <div className="planlist">
           {groups.filter((g) => g.features.length).map((g) => (
             <div role="group" aria-label={g.name} key={g.name}>

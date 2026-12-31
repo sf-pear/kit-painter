@@ -52,7 +52,7 @@ function rowButtons({ alone, act }: Pick<ListProps, "alone" | "act">) {
   /** An eye: hides something, or shows it. `fixed`: why it can't be hidden. */
   const eye = (name: string, off: boolean, disabled: boolean, tap: () => void, fixed?: string) => {
     const label = fixed ?? (off ? COPY.showPart(name) : COPY.hidePart(name));
-    return <button className="bare eye" disabled={disabled || !!fixed} aria-pressed={off} title={label} aria-label={label} onClick={tap}>{off ? <EyeOffIcon /> : <EyeIcon />}</button>;
+    return <button className="bare eye" disabled={disabled || !!fixed} aria-pressed={off} title={fixed ?? (off ? COPY.show : COPY.hide)} aria-label={label} onClick={tap}>{off ? <EyeOffIcon /> : <EyeIcon />}</button>;
   };
   /** Beside the eye: shows only this slot or folder, with the base. */
   const onlyButton = (name: string, what: Part | string, disabled: boolean) => (
@@ -76,12 +76,12 @@ export function LayersPanel({ doc, part, layer, option, unseen, alone, small, ac
       {group.layers.map((l) => {
       const here = l.id === layer.id, gone = unseen.has(l.id);
       return <div key={l.id} className={`layerline${here ? " on" : ""}${gone ? " off" : ""}`}>
-        {l.mask ? <span className="noeye" /> : eye(l.name, gone, false, () => act.hideLayer(l.id), here ? COPY.drawnAlways(l.name) : undefined)}
+        {l.mask ? <span className="noeye" /> : eye(l.name, gone, false, () => act.hideLayer(l.id), here ? COPY.drawnAlways : undefined)}
         <button className="linename" aria-current={here || undefined} onClick={() => act.choose(part, option, l)} onContextMenu={(e) => act.menu(e, { kind: "layer", id: l.id })}>
           <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} />
           <span className="names"><span>{l.name}{l.mask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
         </button>
-        {l.keep && !l.mask && <span className="palettepick kept">{COPY.keptShort}</span>}
+        {l.keep && !l.mask && <span className="palettepick kept">{COPY.ownColours}</span>}
         {!l.mask && <MaskButton doc={doc} layer={l} small={small} change={change} />}
         {more(l.name, { kind: "layer", id: l.id })}
       </div>;
@@ -139,7 +139,7 @@ export function CanvasPanel({ doc, part, option, folded, foldGroup, unseen, alon
         {on.map((o, i) => {
           const here = chosen && option?.id === o.id;
           return <div key={o.id} className={`layerline equipped${here ? " on" : ""}${off ? " off" : ""}${overId === p.id ? " dropover" : ""}`}>
-            {i === 0 ? eye(p.name, off, false, () => act.hide([p.id]), chosen ? COPY.drawnAlways(p.name) : undefined) : <span className="noeye" />}
+            {i === 0 ? eye(p.name, off, false, () => act.hide([p.id]), chosen ? COPY.drawnAlways : undefined) : <span className="noeye" />}
             <button className="linename" aria-current={here || undefined} aria-label={COPY.drawOn(o.name)} title={COPY.tips.draw}
               onClick={() => act.choose(p, o)} onContextMenu={(e) => act.menu(e, { kind: "slot", id: p.id })}>
               <canvas className="mini" width={72} height={72} ref={small(p.many ? `worn:${o.id}` : `slot:${p.id}`)} />

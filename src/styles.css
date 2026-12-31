@@ -377,6 +377,8 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .blendfields .row { min-height: var(--control); }
 .dropdown { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; height: var(--control); padding: 0 8px; text-align: left; }
 .dropdown > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown > .kitdots { margin-left: auto; }
+.ctxmenu .menuitem > span:first-child { white-space: nowrap; }
 .dropdown > svg { flex: none; width: 16px; height: 16px; color: var(--text-soft); }
 @media (max-width: 700px) {
   .window.tuning { padding: 12px; }
@@ -665,12 +667,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .kitdots i { width: 15px; height: 15px; border: 1px solid #ffffff50; border-radius: 50%; margin-left: -3px; }
 .paletteitem { min-height: 38px; }
 .paletteitem svg { margin-left: auto; }
-.palettepick summary { cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 8px; background: #313138; border-radius: 6px; }
-.palettepick summary::after { content: "⌄"; }
-.palettepick input { width: 100%; margin: 6px 0; }
-.palettepick > div { max-height: 220px; overflow-y: auto; display: grid; gap: 3px; }
-.palettepick > div button { flex: none; min-height: 34px; justify-content: flex-start; text-align: left; white-space: nowrap; }
-.palettepick summary, .paletteitem { white-space: nowrap; }
+.paletteitem { white-space: nowrap; }
 .kitorder .orderrow { grid-template-columns: auto auto auto 1fr; min-height: 42px; height: auto; font-size: 13px; overflow-wrap: anywhere; }
 .kitorder .orderrow .bare { background: none; }
 .kitorder .status { margin: 8px 0; }
@@ -794,10 +791,6 @@ input[type="checkbox"]:checked::after { content: ""; width: 35%; height: 65%; ma
 .option .empty svg { width: 20px; height: 20px; }
 .paletteitem { display: flex; align-items: center; gap: 8px; height: auto; padding: 6px 10px; text-align: left; }
 .paletteitem svg { flex: none; margin-left: 0; }
-.palettepick summary { list-style: none; }
-.palettepick summary::after { content: none; }
-.palettepick summary svg { flex: none; width: 14px; height: 14px; }
-.palettepick .kitdots { flex: none; }
 .shownon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 /* An upright iPad: the tools down the left, the canvas over the sides. */

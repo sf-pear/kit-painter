@@ -3,13 +3,13 @@ import { ChevronRightIcon } from "./icons";
 import { COPY } from "./copy";
 
 /** One row of a right-click menu, or "-" for a line between groups. `rows`: it opens these in the menu's place. */
-export type MenuRow = "-" | { name: string; hint?: string; on?: boolean; disabled?: boolean; danger?: boolean; pick: () => void } | { name: string; disabled?: boolean; rows: MenuRow[] };
+export type MenuRow = "-" | { name: string; hint?: string; /** Shown at its end. */ end?: ReactNode; on?: boolean; disabled?: boolean; danger?: boolean; pick: () => void } | { name: string; disabled?: boolean; rows: MenuRow[] };
 
 /**
  * The menu a right-click (or a long press) opens where the pointer is: what can be done to the thing under it.
  * Closes on a pick, a press anywhere else, Escape, or when the window loses focus.
  */
-export function ContextMenu({ x, y, rows, close }: { x: number; y: number; rows: MenuRow[]; close: () => void }): ReactNode {
+export function ContextMenu({ x, y, wide, rows, close }: { x: number; y: number; /** At least as wide as the button it hangs from. */ wide?: number; rows: MenuRow[]; close: () => void }): ReactNode {
   const box = useRef<HTMLDivElement>(null);
   const [inside, setInside] = useState<{ name: string; rows: MenuRow[] }>();
   // Kept whole inside the window, whichever corner was pressed.
@@ -44,7 +44,7 @@ export function ContextMenu({ x, y, rows, close }: { x: number; y: number; rows:
     };
   }, [close]);
   return (
-    <div className="ctxmenu" role="menu" ref={box} style={{ left: x, top: y }} onContextMenu={(e) => e.preventDefault()}>
+    <div className="ctxmenu" role="menu" ref={box} style={{ left: x, top: y, minWidth: wide }} onContextMenu={(e) => e.preventDefault()}>
       {inside && <button className="menuitem back" aria-label={`${COPY.backTo}: ${inside.name}`} onClick={() => setInside(undefined)}><span><span className="tick turned"><ChevronRightIcon /></span>{inside.name}</span></button>}
       {inside && <hr />}
       {(inside?.rows ?? rows).map((r, i) => r === "-" ? <hr key={i} /> : "rows" in r ? (
@@ -53,7 +53,7 @@ export function ContextMenu({ x, y, rows, close }: { x: number; y: number; rows:
         </button>
       ) : (
         <button key={i} role={r.on === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={r.on} className={`menuitem${r.danger ? " risky" : ""}`} disabled={r.disabled} onClick={() => { close(); r.pick(); }}>
-          <span><span className="tick">{r.on ? "✓" : ""}</span>{r.name}</span>{r.hint && <span className="keyhint">{r.hint}</span>}
+          <span><span className="tick">{r.on ? "✓" : ""}</span>{r.name}</span>{r.hint && <span className="keyhint">{r.hint}</span>}{r.end}
         </button>
       ))}
     </div>

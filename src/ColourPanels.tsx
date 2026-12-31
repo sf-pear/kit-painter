@@ -33,7 +33,7 @@ export function PalettePanel({ doc, part, option, layer, actions, open, addFirst
     {plain && <div className="colourpick">
       <div className="heading"><span>{m.id ? materialName(m) : COPY.palette}</span><span className="colourname">{COPY.oneLook}</span><AddButton label={COPY.addColour} add={(by) => addFirst(layer, by)} /></div>
     </div>}
-    {layer.keep && !layer.mask && <p className="about">{COPY.keptShort}</p>}
+    {layer.keep && !layer.mask && <p className="about">{COPY.ownColours}</p>}
     {axes.map((axis) => <ColourPick key={axis} doc={doc} character={doc.character} axis={axis} title={axisName(doc, axis)} actions={actions} canAdd after={opacity(axis)}
       edit={() => open(listFor(doc, axis).id, colourOf(doc, doc.character, axis).id)} />)}
     {opacity(undefined)}

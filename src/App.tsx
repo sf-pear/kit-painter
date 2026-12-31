@@ -23,7 +23,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { carriedFrom, carryOf, edgesOf, type Carry } from "./paint/snap";
 import { read, remove, write } from "./store";
 import { dropDeleted, dropKept, keep, noteDeleted, readKept } from "./kept";
-import { DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withNewMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
+import { layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withNewMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
@@ -48,6 +48,7 @@ import { RampStrip, marksOf } from "./RampStrip";
 import { readSampleKit } from "./sample";
 import { exportForGodot } from "./export";
 import { LayerBlend } from "./LayerBlend";
+import type { PaletteActs } from "./PaletteDropdown";
 import { AddLayer, CanvasPanel, LayersPanel, type ListProps } from "./LayerLists";
 import { exportPicrew, make, planPngs, planRenpy } from "./export-images";
 import { exportPsd } from "./export-psd";
@@ -464,7 +465,7 @@ export function App() {
             ...x,
             ...(x.clip && uncut.has(x.clip) ? { clip: undefined } : {}),
             ...(ground < 0 || i < ground ? { blend: "normal" as const } : {}),
-            ...(cutting && x.clip === cutting && (l.mask || x.id === drawnKey) ? { rest: 0.25 } : {}),
+            ...(cutting && x.clip === cutting && (l.mask || (x.id === drawnKey && layerCalled(d, l.clip)?.layer.mask)) ? { rest: 0.25 } : {}),
             ...(drawingView && (now.current.greyView || (now.current.preview === "focus" && !activeLayers.has(x.id.split(":")[1]!))) ? { ramp: greyRamp(d, x.id) } : {}),
             ...(now.current.flash && now.current.sideTab !== "build" && x.id !== drawnKey ? { opacity: (x.opacity ?? 1) * 0.2 } : {}),
           })), ...maskOverlay, ...faint],
@@ -1668,15 +1669,21 @@ export function App() {
   /** More pictures changed at once than undo has room for: it starts again from here, as going back half way would be worse. */
   const noStepsLeft = () => { painting.clear(); noted(); };
   /** A layer that keeps its pictures' colours, or one that is grey: turning it grey takes the colours out of its pictures. One undo step, where there is room for it. */
-  const keepLayer = async (l: Layer, keep: boolean) => {
+  const keepLayer = async (l: Layer, keep: boolean): Promise<boolean> => {
     const owner = doc.parts.find((p) => p.layers.some((x) => x.id === l.id)) ?? part;
     const keys = owner.options.map((o) => pictureKey(o, l)).filter(filled), coloured = keys.filter((k) => painting.layer(k).hasColour);
-    if (!keep && coloured.length && !(await ask.confirm(COPY.askGrey(l.name), COPY.greyscale))) return;
-    const label = COPY.stepIn(l.name, COPY.keepColours), room = keep || coloured.length <= MAX_STEPS;
+    if (!keep && coloured.length && !(await ask.confirm(COPY.askGrey(l.name), COPY.greyscale))) return false;
+    const label = COPY.stepIn(l.name, COPY.ownColours), room = keep || coloured.length <= MAX_STEPS;
     change((d) => withKeep(d, { [l.id]: keep }), label);
     if (!keep) for (const k of coloured) { if (room) painting.remember(k, true, label); painting.layer(k).turnGrey(); changed(k); }
     if (!room) noStepsLeft();
     if (keep && keys.length && !coloured.length) await ask.tell(COPY.stillGrey);
+    return true;
+  };
+  /** Gives a layer a palette. One that kept its colours turns grey first, if that is wanted. */
+  const paletteOn = async (p: Part, l: Layer, id: string) => {
+    if (l.keep && !(await keepLayer(l, false))) return;
+    change((d) => { const now = d.parts.find((x) => x.id === p.id), its = now?.layers.find((x) => x.id === l.id); return now && its ? withPaletteOn(d, now, its, id) : d; }, COPY.stepIn(p.layers.length > 1 ? l.name : p.name, COPY.palette));
   };
   /** The images into their places: one undo step for the drawings they take the place of, where there is room for it. */
   const importImages = async ({ doc: next, files }: Import) => {
@@ -1749,13 +1756,13 @@ export function App() {
     for (let n = 2; doc.palettes.some((x) => materialName(x) === name); n++) name = `${plain} ${n}`;
     change((d) => withOwnPalette(d, l, id, name), COPY.stepNew(name));
   };
-  const createPalette = async (p?: Part, fixed?: Layer) => {
-    const name = (await ask.name(fixed ? COPY.fixedName : COPY.nameMaterial, fixed?.name ?? p?.name ?? ""))?.trim();
+  const paletteActs: PaletteActs = { keep: (l) => void keepLayer(l, true), assign: (l, id) => void paletteOn(part, l, id), own: (l) => ownPalette(part, l) };
+  const createPalette = async (p?: Part) => {
+    const name = (await ask.name(COPY.nameMaterial, p?.name ?? ""))?.trim();
     if (!name) return;
     const palette = newPalette(crypto.randomUUID(), name, COPY.newColour(1));
     change((d) => {
       const next = { ...d, palettes: [...d.palettes, palette] };
-      if (fixed) return withLayerPalette(next, fixed, palette.id);
       return p ? withFeaturePalette(next, p.id, palette.id) : next;
     }, COPY.stepNew(name));
     openMaterials(palette.id, palette.colours?.[0]?.id, { part: (p ?? part).id, option: option?.id });
@@ -1816,7 +1823,7 @@ export function App() {
   const panels: Record<PanelId, PanelBody> = {
     shade: { about: keeps ? ink : shadeName, body: keeps ? <div className="group">
             <ColourBar label={COPY.inkColour} value={ink} onChange={(hex) => { setInk(hex); setTool((t) => ({ ...t, use: toPaint(t.use) })); }} />
-            <p className="about">{COPY.keptAbout}</p>
+            <p className="about">{COPY.ownColours}</p>
             <LayerBlend layer={layer} change={change} />
           </div> : <div className="group">
             <div className="shaderow"><div className="shades" role="group" aria-label={COPY.shades}>
@@ -1831,7 +1838,7 @@ export function App() {
             {slider(COPY.soft, Math.round(tool.soft * 100), 0, 100, (v) => setTool({ ...tool, soft: v / 100 }), `${Math.round(tool.soft * 100)}%`)}
             {slider(COPY.strength, Math.round(strength * 100), 5, 100, (v) => setTool({ ...tool, [strengthOf(tool.use)]: v / 100 }), `${Math.round(strength * 100)}%`)}
           </div> },
-    preview: { about: layer.name, body: <div className="group nowdrawing">
+    preview: { body: <div className="group nowdrawing">
                 <canvas ref={grey} className="grey" onContextMenu={(e) => openCtx(e, { kind: "layer", id: layer.id })} width={CELL * 2} height={tall(CELL * 2)} />
                 {(layer.mask || layer.fades) && part.layers.length > 1 && (
                   <button className="small withicon" disabled={!target} onClick={guessMask}><MaskIcon /><span>{COPY.autofill}</span></button>
@@ -1841,10 +1848,10 @@ export function App() {
                   <button className="small withicon" disabled={!target} title={keeps ? COPY.exportKeptAbout : COPY.exportAbout} onClick={() => void saveGrey()}><ExportIcon /><span>{COPY.exportIt}</span></button>
                 </div>
               </div> },
-    layers: { about: option?.name ?? "", add: <AddLayer option={option} act={lists.act} />, body: <LayersPanel {...lists} /> },
+    layers: { add: <AddLayer option={option} act={lists.act} />, body: <LayersPanel {...lists} /> },
     canvas: { body: <CanvasPanel {...lists} /> },
     palette: { body: palettePanel },
-    levels: { about: option?.name ?? "", body: keeps || !target ? <p className="about">{keeps ? COPY.keptShort : COPY.nothingToDraw}</p>
+    levels: { body: keeps || !target ? <p className="about">{keeps ? COPY.ownColours : COPY.nothingToDraw}</p>
       : <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={setLevels(target)} /> },
     compare: { body: <ComparePanel doc={doc} part={part} option={option} layer={layer} by={compareBy} setBy={setCompareBy} small={small} go={go} pick={(axis, id) => { setGreyView(false); colourActions.pick(axis, id); }} /> },
     people: { body: <People
@@ -2102,9 +2109,9 @@ export function App() {
         /> : <KitFeature
           key={part.id} doc={doc} part={part} option={option} isDrawn={isDrawn} small={small} ask={ask}
           act={{
-            pick: (o) => go(part, o), draw: (o) => { selectArtwork(part, o); goPlace("draw"); }, plan: planOption, menu: openCtx, remove: () => void deleteSlot(part), newLayer: newFeatureLayer, keep: (l, keep) => void keepLayer(l, keep), drawLayer: (o, l) => { goPlace("draw"); selectArtwork(part, o, l); }, change,
+            pick: (o) => go(part, o), draw: (o) => { selectArtwork(part, o); goPlace("draw"); }, plan: planOption, menu: openCtx, remove: () => void deleteSlot(part), newLayer: newFeatureLayer, drawLayer: (o, l) => { goPlace("draw"); selectArtwork(part, o, l); }, change,
             openPalette: (id) => openMaterials(id, undefined, { part: part.id }),
-            assign: (l, id) => change((d) => withPaletteOn(d, part, l, id), COPY.stepIn(part.layers.length > 1 ? l.name : part.name, COPY.palette)),
+            palette: paletteActs,
           }}
         />}
         <KitPalettes doc={doc} act={{ createPalette: () => void createPalette(), removeUnused: () => change(withoutUnused, COPY.stepUnused), openPalette: (id) => openMaterials(id) }} />
@@ -2146,7 +2153,7 @@ export function App() {
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
       {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={change} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={change} close={() => setDeleting(undefined)} />}
-      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} change={change} keepLayer={(l, keep) => void keepLayer(l, keep)} remove={deleteLayer} openMaterials={openMaterials} ownPalette={ownPalette} fixed={(l) => void createPalette(part, l)} close={() => setSettings(false)} />}
+      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} change={change} palette={paletteActs} openMaterials={openMaterials} close={() => setSettings(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}
     </div>

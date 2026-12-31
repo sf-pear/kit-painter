@@ -233,7 +233,7 @@ export function Materials({ doc, change, colourActs, only, setOnly, undo, redo, 
           const active = linked.includes(c.id);
           const compatible = peers.includes(c);
           return <div key={c.id} className="ramppeer">
-            <button className="square" disabled={!compatible} aria-label={COPY.linkColour(nameOf(c))} title={active && compatible ? COPY.unlinkColour(nameOf(c)) : COPY.linkColour(nameOf(c))} aria-pressed={active && compatible}
+            <button className="square" disabled={!compatible} aria-label={COPY.linkColour(nameOf(c))} title={active && compatible ? COPY.tips.unlink : COPY.tips.link} aria-pressed={active && compatible}
               onClick={() => setLinked(active ? linked.filter(id => id !== c.id) : [...linked,c.id])}>{active && compatible ? <LinkIcon /> : <LinkBreakIcon />}</button>
             <button className="small" onClick={() => {setOnly(c.id); setLinked([]);}}>{nameOf(c)}<i style={{background:rampGradient(rampIn(c))}}/></button>
           </div>;

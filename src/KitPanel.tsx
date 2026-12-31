@@ -1,16 +1,16 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { hasLayer, pictureKey, CATEGORY, buildGroups, categoryAt, categoryEnd, featureAt, folderOf, inFolder, kitRows, oneOf, optionDrawn, withFading, withLayerInBuild, wornOf, type Doc, type Layer, type Option, type Part, type Saved } from "./kit";
+import { hasLayer, pictureKey, CATEGORY, buildGroups, categoryAt, categoryEnd, featureAt, folderOf, inFolder, kitRows, optionDrawn, withFading, withLayerInBuild, wornOf, type Doc, type Layer, type Option, type Part, type Saved } from "./kit";
 import type { Ask } from "./Ask";
 import type { MenuOn } from "./menus";
 import { Check } from "./Check";
 import { COPY, materialName } from "./copy";
+import { Dots, PaletteDropdown, type PaletteActs } from "./PaletteDropdown";
 import { FolderPick } from "./FolderPick";
 import { CloseButton } from "./CloseButton";
 import { AddButton } from "./AddButton";
 import { NameEdit } from "./NameEdit";
 import { ChevronDownIcon, ChevronRightIcon, GripIcon, MaskIcon, MoreIcon, PencilIcon, TrashIcon } from "./icons";
-import { mainLayer, unusedPalettes } from "./lists";
-import { usersOf } from "./people";
+import { unusedPalettes } from "./lists";
 import type { ChangeKit } from "./stepping";
 import { useReorder } from "./reorder";
 import "./kit-build.css";
@@ -20,26 +20,7 @@ export type KitOn = { saved?: string };
 type Small = (key: string) => (el: HTMLCanvasElement | null) => void;
 type Drawn = (key: string) => boolean;
 
-function Dots({ doc, id }: { doc: Doc; id?: string | undefined }) {
-  const m = doc.palettes.find((x) => x.id === id);
-  return <span className="kitdots">{m?.colours?.slice(0, 8).map((c) => <i key={c.id} title={c.name} style={{ background: c.colour }} />)}</span>;
-}
 const paletteOf = (p: Part) => p.palette || p.layers.find((l) => !l.keep && !l.mask)?.palette || undefined;
-
-/** Which palette a feature, or one of its layers, takes its colours from. */
-function PalettePicker({ doc, id, none, assign }: { doc: Doc; id: string | undefined; none: string; assign: (id?: string) => void }) {
-  const [query, search] = useState("");
-  const m = doc.palettes.find((x) => x.id === id);
-  return <details className="palettepick">
-    <summary><span>{m ? materialName(m) : none}</span><Dots doc={doc} id={id} /><ChevronDownIcon /></summary>
-    <input type="search" aria-label={COPY.findPalette} placeholder={COPY.findPalette} value={query} onChange={(e) => search(e.target.value)} />
-    <div onClick={(e) => { if ((e.target as HTMLElement).closest("button")) { e.currentTarget.closest("details")!.open = false; search(""); } }}>
-      {m && <button className="small" onClick={() => assign()}>{none}</button>}
-      {doc.palettes.filter((x) => materialName(x).toLowerCase().includes(query.trim().toLowerCase())).map((x) =>
-        <button key={x.id} className="small withicon" aria-pressed={x === m} onClick={() => { if (x !== m) assign(x.id); }}><span>{materialName(x)}</span><Dots doc={doc} id={x.id} /></button>)}
-    </div>
-  </details>;
-}
 
 /** What the character builder has: the features by category, in Build's order. */
 export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
@@ -132,16 +113,15 @@ export function KitCharacters({ doc, on, small, size, act }: {
   );
 }
 
-/** The kit's palettes, and what each colours. */
+/** The kit's palettes. */
 export function KitPalettes({ doc, act }: {
   doc: Doc;
   act: { createPalette: () => void; /** Takes out every palette nothing is coloured by. */ removeUnused: () => void; openPalette: (id: string) => void };
 }) {
   const unused = unusedPalettes(doc).map((m) => m.id);
   const row = (m: Doc["palettes"][number]) => {
-    const users = usersOf(doc, m.id).map((p) => p.name).join(", ");
     return <button key={m.id} className="paletteitem" onClick={() => act.openPalette(m.id)}>
-      <span className="names"><span>{materialName(m)}</span>{users && <span className="worn">{users}</span>}</span><Dots doc={doc} id={m.id} /><PencilIcon />
+      <span className="names"><span>{materialName(m)}</span></span><Dots doc={doc} id={m.id} /><PencilIcon />
     </button>;
   };
   return (
@@ -179,8 +159,8 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
     /** Adds an option with nothing drawn; says its id. */
     plan: () => string;
     menu: (e: MouseEvent, on: MenuOn) => void;
-    /** Which palette a layer has; none: its feature's. */
-    assign: (l: Layer, id?: string) => void;
+    /** What a layer is coloured by. */
+    palette: PaletteActs;
     openPalette: (id: string) => void;
     /** Asks, then deletes the feature. */
     remove: () => void;
@@ -188,8 +168,6 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
     drawLayer: (o: Option, l: Layer) => void;
     /** Adds a layer, or a mask, to every option; gives its id. */
     newLayer: (mask: boolean) => string;
-    /** Makes a layer keep the colours of its pictures, or turns them grey. */
-    keep: (l: Layer, keep: boolean) => void;
     change: ChangeKit;
   };
 }) {
@@ -201,13 +179,13 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
   const worn = wornOf(doc.character, part);
   /** Its layers, front first. What is set for one is so for every option; only its pictures are the option's own. */
   const front = [...doc.stack].reverse(), layers = [...part.layers].sort((a, b) => front.indexOf(a.id) - front.indexOf(b.id));
-  const shown = layers.filter((l) => !l.mask), main = mainLayer(part);
+  const shown = layers.filter((l) => !l.mask);
   return (
     <main className="side kitside detail feature" aria-label={part.name}>
       <header className="featuretop">
         <FolderPick plain doc={doc} value={folderOf(part)} ask={ask} pick={(to) => act.change((d) => inFolder(d, part.id, to), COPY.stepMoved(part.name))} />
         <h2><NameEdit value={part.name} set={(name) => edit({ name }, COPY.stepRenamed(name))} /></h2>
-        <button className="bare" disabled={doc.parts.length < 2} title={COPY.deleteThisPart(part.name)} aria-label={COPY.deleteThisPart(part.name)} onClick={act.remove}><TrashIcon /></button>
+        <button className="bare" disabled={doc.parts.length < 2} title={COPY.tips.remove} aria-label={COPY.deleteThisPart(part.name)} onClick={act.remove}><TrashIcon /></button>
       </header>
       <div className="setline">
         <Check label={COPY.canBeEmpty} checked={!!part.many || !!part.canBeEmpty} disabled={!!part.many} set={(yes) => edit({ canBeEmpty: yes || undefined }, setting(COPY.canBeEmpty))} />
@@ -221,7 +199,7 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
         ]} /></div>
         <div className="layerrows">
           {layers.map((l) => {
-            const uses = l.palette || part.palette, own = l !== main && !!l.palette;
+            const uses = l.palette || part.palette;
             return (
               <div className="layerrow" role="group" aria-label={l.name} key={l.id}>
                 <div className="names">
@@ -229,10 +207,9 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
                   {l.only && <small>{part.options.filter((o) => hasLayer(l, o)).map((o) => o.name).join(", ")}</small>}
                 </div>
                 {l.mask ? <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>
-                  : l.keep ? <Check label={COPY.keepColours} checked set={(yes) => act.keep(l, yes)} />
                   : <div className="layercolour">
-                    <PalettePicker doc={doc} id={uses} none={own && part.palette ? COPY.featureColour : COPY.noPalette} assign={(to) => act.assign(l, to)} />
-                    {uses && <button className="bare" title={COPY.tips.edit} aria-label={COPY.editPalette} onClick={() => act.openPalette(uses)}><PencilIcon /></button>}
+                    <PaletteDropdown doc={doc} part={part} layer={l} act={act.palette} />
+                    {uses && !l.keep && <button className="bare" title={COPY.tips.edit} aria-label={COPY.editPalette} onClick={() => act.openPalette(uses)}><PencilIcon /></button>}
                   </div>}
                 {!l.mask && shown.length > 1 && <div className="layerbuild">
                   <Check label={COPY.canBeEmpty} checked={!!l.optional || !!l.fades} set={(yes) => act.change((d) => withLayerInBuild(d, l.id, yes ? "none" : undefined), COPY.stepIn(l.name, COPY.canBeEmpty))} />
@@ -245,7 +222,7 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
         </div>
       </div>
       <div className="group">
-        <div className="heading"><span>{COPY.options}</span><AddButton label={COPY.newOne(oneOf(part))} add={() => setFresh(act.plan())} /></div>
+        <div className="heading"><span>{COPY.options}</span><AddButton label={COPY.newOption} add={() => setFresh(act.plan())} /></div>
         <div className="optioncards">
           {part.options.map((o) => {
             const ready = optionDrawn(part, o, isDrawn), its = layers.filter((l) => hasLayer(l, o));
@@ -261,7 +238,7 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
                 {its.length > 1 && <div className="boxes" role="group" aria-label={COPY.layers}>
                   {its.map((l) => {
                     const done = isDrawn(pictureKey(o, l)), named = COPY.drawOn(COPY.stepIn(o.name, l.name));
-                    return <button key={l.id} title={done ? named : COPY.toDrawOne} aria-label={done ? named : `${named}. ${COPY.toDrawOne}`} onClick={() => act.drawLayer(o, l)}>
+                    return <button key={l.id} title={done ? COPY.tips.draw : COPY.toDrawOne} aria-label={done ? named : `${named}. ${COPY.toDrawOne}`} onClick={() => act.drawLayer(o, l)}>
                       {done ? <canvas width={88} height={88} ref={small(`card:${o.id}:${l.id}`)} /> : <span className="empty"><PencilIcon /></span>}<span>{l.name}</span>
                     </button>;
                   })}

@@ -332,3 +332,10 @@ test("a layer can be left off, or that with an opacity, apart from its feature",
   const mouth = (d) => d.parts.find((p) => p.name === "Mouth"), whole = { ...off, parts: off.parts.map((p) => (p === mouth(off) ? { ...p, fades: true } : p)) };
   assert.ok(!mouth(kit.withLayerInBuild(whole, lipstick(doc).id, "opacity")).fades, "the opacity is the lipstick's, not the whole mouth's");
 });
+
+test("a body tattoo shows only on the body", () => {
+  const made = usualKit(kit, 512, 512, ["Body", "Body tattoos"]);
+  assert.equal(layerOf(made, "Body tattoos", "Ink").clip, layerOf(made, "Body", "Skin").id);
+  const { doc } = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8"));
+  assert.equal(layerOf(doc, "Body tattoos", "Ink").clip, layerOf(doc, "Body", "Skin").id);
+});

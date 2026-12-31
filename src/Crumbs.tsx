@@ -2,7 +2,7 @@ import { useState } from "react";
 import { COPY } from "./copy";
 import { AddButton } from "./AddButton";
 import { HeaderMenu } from "./HeaderMenu";
-import { buildGroups, folderOf, oneOf, type Doc, type Option, type Part } from "./kit";
+import { buildGroups, folderOf, type Doc, type Option, type Part } from "./kit";
 
 const plain = (s: string) => s.trim().toLowerCase();
 
@@ -44,7 +44,7 @@ export function Crumbs({ doc, part, option, open, setOpen, small, go, newOption,
       </HeaderMenu>
       <i aria-hidden="true">/</i>
       <HeaderMenu label={option?.name ?? COPY.none} title={COPY.options} open={open === "option"} setOpen={toggle("option")}>
-        <div className="heading"><span>{COPY.options}</span><AddButton label={COPY.newOne(oneOf(part))} add={() => { close(); newOption(part); }} /></div>
+        <div className="heading"><span>{COPY.options}</span><AddButton label={COPY.newOption} add={() => { close(); newOption(part); }} /></div>
         <div className="tiles crumblist">
           {part.options.map((o) => (
             <button key={o.id} className="option" aria-pressed={o.id === option?.id} onClick={() => { close(); go(part, o); }}>

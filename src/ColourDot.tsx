@@ -80,7 +80,7 @@ export function ColourPanel({ value, onChange, label, by, close, before, after }
   return (
     <div className="veil clear" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div ref={panel} className="window colourpanel" role="dialog" aria-label={label} style={at}>
-        <div className="heading"><span>{label}</span><CloseButton onClick={close} /></div>
+        <div className="heading"><span>{COPY.inkColour}</span><CloseButton onClick={close} /></div>
         {before}
         <div
           className="colourfield" role="slider" tabIndex={0} aria-label={COPY.colourField} aria-valuetext={text}

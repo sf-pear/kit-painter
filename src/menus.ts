@@ -1,4 +1,4 @@
-import { buildOrderOf, canDeleteLayer, folderOf, keepsShowing, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { buildOrderOf, canDeleteLayer, folderOf, keepsShowing, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { listFor } from "./lists";
 import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
@@ -93,7 +93,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
         "-" as const,
         ]),
         // In Kit the feature's own page has these.
-        ...(on.kit ? [] : [{ name: COPY.newOne(oneOf(p)), pick: () => act.newOption(p) }]),
+        ...(on.kit ? [] : [{ name: COPY.newOption, pick: () => act.newOption(p) }]),
         { name: COPY.renameOpen, pick: () => act.renameSlot(p) },
         { name: COPY.moveToFolder, rows: [
           ...doc.folders.map((f) => place(f.name, f.name)), place(COPY.noFolder, undefined),
@@ -137,6 +137,8 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
         "-",
         ...(l.mask ? [] : [{ name: COPY.canBeEmpty, on: !!l.optional || !!l.fades, pick: () => act.switchLayer(l) }]),
         { name: COPY.layerSettings, pick: () => act.settings(p, l) },
+        "-",
+        { name: COPY.remove, danger: true, disabled: !canDeleteLayer(p, l), pick: () => act.deleteLayer(p, l) },
       ];
     }
     case "option": {

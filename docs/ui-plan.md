@@ -36,18 +36,14 @@ Where this file says otherwise about tabs and panels, this decides.
 - **Build** (`src/BuildGame.tsx`): a start (default, random, a kept character), then one category at a time, all its features on one page; Finish keeps the character in Kit. It has a character of its own: nothing in Build shows in Draw.
 - **Lashes** are drawn on the character's own eyes; a stroke is carried back to the eye shape they were painted on (`carriedFrom` in `src/paint/snap.ts`).
 - Panels in Draw go left, right or at the bottom, and each can be hidden.
-- **Layers and masks** (Sabrina, 2026-12-31): an option is made of layers; a mask is a layer that doesn't show, others use its shape. Three things, each in one place:
-  - Added to the feature, in Kit, with the + of Options (option, layer or mask). Every option then has it, new ones too (`withBlankOption`), and its card lists it, "To draw" until painted. Draw's + in Layers adds to that option only.
-  - Painted per option.
-  - Used by another layer from its row in Draw (`src/MaskButton.tsx`): Intersect or Subtract, Figma's words, with any mask or layer of the kit. Follow (lashes) is in the layer's settings: it moves paint, it isn't a mask.
-  - A layer with a palette of its own (lipstick) has its Allow none and Opacity under that palette in Kit. In Build there is only about the whole feature.
-
-Next, not built: the Export window, a command palette.
-
-## The goal (Sabrina, 2026-12-30)
-
-Make the app good enough to draw in that Sabrina can repaint the sample kit herself, in the app. She then exports it, and that file becomes the default kit. This decides what is built next, ahead of the phase numbers below.
-
+- **A feature's page in Kit** (Sabrina, 2026-12-31), as Picrew's maker does it: what is the same for every option is set once, at the top.
+  - Under the name: Allow none, Allow multiple, and Opacity where it has one layer.
+  - **Layers**: one row each, with its palette dropdown, Allow none and Opacity. The "…" has Layer settings and Delete. The + adds a layer or a mask to every option, new ones too (`withBlankOption`). Draw's + adds to that option only.
+  - **Options**: a card each, with a small box per layer; a dashed one is still to draw. A tap paints it.
+- **The palette dropdown** (`src/PaletteDropdown.tsx`): Own colours (shown as painted), then the palettes, then New palette. Layers of a feature on one palette share its colour (`withPaletteOn`).
+- **Masks**: a mask is a layer that doesn't show, others use its shape. Another layer uses it from its row in Draw (`src/MaskButton.tsx`): Intersect or Subtract, Figma's words, with any mask or layer. Body tattoos intersect the body. Follow (lashes) is in the layer's settings: it moves paint, it isn't a mask.
+- **Fixed names**: a window or a menu row says what it is (Layer settings, New option), never with the name of the thing in it. "Delete …?" questions do say the name.
+- The Palettes list has names and colours only, not the features that use them.
 - The sample kit's art is hers to fix, not ours.
 - Before she starts repainting, everything that changes the kit format is finished: steps 3 to 6 of phase 3, above all shades and layers inside an item. She is told when it is safe to start.
 - No converting of older kits (Sabrina, 2026-12-30: "I do not need that at all right now"). What changes the format is built before she paints anything she wants to keep.

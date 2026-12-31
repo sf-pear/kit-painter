@@ -283,7 +283,7 @@ if (hasFile("tattoo_swallows")) {
 }
 const bodyTattoosPart = {
   id: "bodytattoos", name: "Body tattoos", group: "Tattoos & Marks", many: true,
-  layers: [{ id: "bodytattoos-ink", name: "Ink", palette: "ink", keep: true, opacity: 0.8, warpsWithBuild: true }],
+  layers: [{ id: "bodytattoos-ink", name: "Ink", palette: "ink", keep: true, opacity: 0.8, warpsWithBuild: true, clip: "body-skin" }],
   options: bodyTattooOptions.map(({ id, name, file }) => {
     put(id, "bodytattoos-ink", encodeCanvas(loadCanvasRgba(file), { keep: true }));
     return { id, name };

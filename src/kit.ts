@@ -116,7 +116,7 @@ type UsualLayer = { name: string; palette: string; back?: true; mask?: true; cli
 export type UsualPart = { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] };
 export const USUAL_PARTS: readonly UsualPart[] = [
   { name: "Body", one: "body", group: "Base", layers: [{ name: "Skin", palette: "skin", warpsWithBuild: true }] },
-  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink", keep: true, opacity: 0.8, warpsWithBuild: true }] },
+  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink", keep: true, opacity: 0.8, warpsWithBuild: true, inside: "Body" }] },
   { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
   { name: "Bottoms", one: "bottom", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
   { name: "Tops", one: "top", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own", warpsWithBuild: true }] },
@@ -144,8 +144,6 @@ export const USUAL_PARTS: readonly UsualPart[] = [
   { name: "Hair", one: "hairstyle", group: "Hair", canBeEmpty: true, layers: [{ name: "Back", palette: "hair", back: true, warpsWithBuild: true }, { name: "Front", palette: "hair", warpsWithBuild: true }] },
   { name: "Headwear", one: "headwear", group: "Hair", canBeEmpty: true, layers: [{ name: "Colour", palette: "headwear" }] },
 ];
-/** What one option of a part is called: "face shape", "tattoo"; a part of your own, its name. */
-export const oneOf = (part: Part): string => part.optionName ?? part.name.trim().toLowerCase();
 
 /** A part of your own: its name and the three things asked about it. */
 export type OwnPart = { name: string; palette: string; many: boolean; canBeEmpty: boolean; group?: string };

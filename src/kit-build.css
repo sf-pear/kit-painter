@@ -69,8 +69,9 @@ input.nameedit { flex: 1; color: var(--text) !important; min-width: 0; max-width
 .layerrow > .more { grid-area: more; }
 .layerrow .nameedit { max-width: 100%; margin-left: 0; }
 .layerrow small { padding: 0 6px; color: var(--text-soft); }
-.layerrow > .layercolour { display: flex; justify-self: stretch; align-items: flex-start; gap: 4px; min-width: 0; }
-.layercolour > .palettepick { flex: 1; min-width: 0; }
+.layercolour { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.layerrow > .layercolour { justify-self: stretch; }
+.layercolour > .dropdown { flex: 1; min-width: 0; }
 .layercolour > .bare, .layerrow > .more { width: var(--control); height: var(--control); flex: none; }
 @container (min-width: 420px) { .layerrow { grid-template: "names . more" auto "set ticks ticks" auto / minmax(0, 1fr) auto auto; } }
 @container (min-width: 640px) { .layerrow { grid-template: "names set ticks more" auto / 130px minmax(0, 1fr) auto auto; } }

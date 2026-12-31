@@ -3,7 +3,6 @@ import { ArrowLeftIcon as ArrowLeft } from "@phosphor-icons/react/dist/csr/Arrow
 import { ArrowRightIcon as ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { ArrowUUpLeftIcon as ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
 import { ArrowUUpRightIcon as ArrowUUpRight } from "@phosphor-icons/react/dist/csr/ArrowUUpRight";
-import { ArrowsOutCardinalIcon as ArrowsOutCardinal } from "@phosphor-icons/react/dist/csr/ArrowsOutCardinal";
 import { CaretDoubleLeftIcon as CaretDoubleLeft } from "@phosphor-icons/react/dist/csr/CaretDoubleLeft";
 import { CaretDownIcon as CaretDown } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CaretRightIcon as CaretRight } from "@phosphor-icons/react/dist/csr/CaretRight";
@@ -26,11 +25,15 @@ import { GearSixIcon as GearSix } from "@phosphor-icons/react/dist/csr/GearSix";
 import { HandPointingIcon as HandPointing } from "@phosphor-icons/react/dist/csr/HandPointing";
 import { IntersectIcon as Intersect } from "@phosphor-icons/react/dist/csr/Intersect";
 import { LassoIcon as Lasso } from "@phosphor-icons/react/dist/csr/Lasso";
+import { SelectionIcon as Selection } from "@phosphor-icons/react/dist/csr/Selection";
+import { MagicWandIcon as MagicWand } from "@phosphor-icons/react/dist/csr/MagicWand";
+import { BoundingBoxIcon as BoundingBox } from "@phosphor-icons/react/dist/csr/BoundingBox";
 import { LinkIcon as Link } from "@phosphor-icons/react/dist/csr/Link";
 import { LinkBreakIcon as LinkBreak } from "@phosphor-icons/react/dist/csr/LinkBreak";
 import { LockIcon as Lock } from "@phosphor-icons/react/dist/csr/Lock";
 import { MagnifyingGlassPlusIcon as MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
-import { MoonIcon as Moon } from "@phosphor-icons/react/dist/csr/Moon";
+import { FireIcon as Fire } from "@phosphor-icons/react/dist/csr/Fire";
+import { HandIcon as Hand } from "@phosphor-icons/react/dist/csr/Hand";
 import { PaintBrushIcon as PaintBrush } from "@phosphor-icons/react/dist/csr/PaintBrush";
 import { PencilSimpleIcon as PencilSimple } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { MagnifyingGlassMinusIcon as MagnifyingGlassMinus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassMinus";
@@ -64,7 +67,7 @@ export const EraserIcon = duo(Eraser);
 /** Dodge: makes it lighter. */
 export const DodgeIcon = duo(Sun);
 /** Burn: makes it darker. */
-export const BurnIcon = duo(Moon);
+export const BurnIcon = duo(Fire);
 export const LiquifyIcon = duo(Waves);
 export const SmudgeIcon = duo(HandPointing);
 /** Back and forward are straight, undo and redo are bent: one moves you, the other changes the kit. */
@@ -75,7 +78,11 @@ export const RedoIcon = line(ArrowUUpRight);
 export const MirrorIcon = duo(FlipHorizontal);
 export const FitIcon = line(CornersOut);
 export const LassoIcon = duo(Lasso);
-export const MoveIcon = line(ArrowsOutCardinal);
+export const RectangleIcon = duo(Selection);
+export const WandIcon = duo(MagicWand);
+export const TransformIcon = duo(BoundingBox);
+/** Hand: moves the view. */
+export const HandIcon = duo(Hand);
 export const GridIcon = duo(SquaresFour);
 export const FoldOutIcon = line(CaretDoubleLeft);
 export const DiceIcon = duo(DiceFive);

@@ -1,6 +1,6 @@
 import { added, mirroredMask, type Box, type Mask, type Point, type Rgba } from "./mask";
 import { bentTo, isUntouched, meshOf, putBy, shapeOf, takenBack, twinOf, type Shape } from "./shape";
-import { SEEN } from "./snapping";
+import { SEEN, thingsIn } from "./snapping";
 
 /**
  * A piece of a picture that is lifted off it, to be moved, scaled, turned and bent. However often its shape changes,
@@ -32,17 +32,47 @@ function measured(px: Pixels, placing?: Placing, side?: { mid: number; left: boo
 }
 export const cuttingOf = (px: Pixels, placing?: Placing): Cutting | undefined => { const its = measured(px, placing); return its && { ...px, ...its }; };
 
+/** A mask as shown, for the picture as it is kept. */
+export function keptMask(mask: Mask, w: number, h: number, placing?: Placing): Mask {
+  if (!placing) return mask;
+  return mask.map((_, p) => {
+    const c = p % w, [x, y] = placing.to(c + 0.5, (p - c) / w + 0.5), sx = Math.floor(x), sy = Math.floor(y);
+    return sx < 0 || sy < 0 || sx >= w || sy >= h ? 0 : mask[sy * w + sx]!;
+  });
+}
+/** A picture as it is shown. */
+export function shownOf(px: Pixels, placing?: Placing): Rgba {
+  if (!placing) return px.data;
+  const { width: w, height: h } = px, out = new Uint8ClampedArray(px.data.length);
+  for (let p = 0; p < w * h; p++) {
+    const c = p % w, [x, y] = placing.from(c + 0.5, (p - c) / w + 0.5);
+    soft(px, x, y);
+    if (got[3]! > 0) { out[p * 4] = got[0]!; out[p * 4 + 1] = got[1]!; out[p * 4 + 2] = got[2]!; out[p * 4 + 3] = got[3]! * 255; }
+  }
+  return out;
+}
+
+/** What was done to a picture, only where it is picked: the rest stays as it was before. The mask is for the picture as it is kept. */
+export function within(before: Rgba, after: Rgba, mask: Mask): Rgba {
+  const out = new Uint8ClampedArray(after), a = new Uint32Array(before.buffer, before.byteOffset, mask.length), b = new Uint32Array(after.buffer, after.byteOffset, mask.length), to = new Uint32Array(out.buffer);
+  for (let p = 0; p < mask.length; p++) {
+    const m = mask[p]! / 255;
+    if (m === 1 || a[p] === b[p]) continue;
+    if (!m) { to[p] = a[p]!; continue; }
+    const i = p * 4, was = before[i + 3]! * (1 - m), is = after[i + 3]! * m, all = was + is;
+    for (let c = 0; c < 3; c++) out[i + c] = all ? (before[i + c]! * was + after[i + c]! * is) / all : 0;
+    out[i + 3] = all;
+  }
+  return out;
+}
+
 /** A picture in two: what a mask picks, and the rest. The mask is as shown; none picks everything. */
 export function split(px: Pixels, mask: Mask | undefined, placing?: Placing): { piece: Pixels; rest: Rgba } {
-  const { width: w, height: h, data: d } = px, piece = new Uint8ClampedArray(d.length), rest = new Uint8ClampedArray(d.length);
+  const { width: w, height: h, data: d } = px, piece = new Uint8ClampedArray(d.length), rest = new Uint8ClampedArray(d.length), kept = mask && keptMask(mask, w, h, placing);
   for (let i = 0, p = 0; i < d.length; i += 4, p++) {
     const a = d[i + 3]!;
     if (!a) continue;
-    let m = 255;
-    if (mask) {
-      if (placing) { const c = p % w, [x, y] = placing.to(c + 0.5, (p - c) / w + 0.5), sx = Math.floor(x), sy = Math.floor(y); m = sx < 0 || sy < 0 || sx >= w || sy >= h ? 0 : mask[sy * w + sx]!; } else m = mask[p]!;
-    }
-    const its = Math.round((a * m) / 255);
+    const its = Math.round((a * (kept ? kept[p]! : 255)) / 255);
     for (const [to, k] of [[piece, its], [rest, a - its]] as const) if (k) { to[i] = d[i]!; to[i + 1] = d[i + 1]!; to[i + 2] = d[i + 2]!; to[i + 3] = k; }
   }
   return { piece: { width: w, height: h, data: piece }, rest };
@@ -52,6 +82,7 @@ export function split(px: Pixels, mask: Mask | undefined, placing?: Placing): { 
 const CELLS = 24;
 /** How much room round the piece is worked out too, for its soft edge. */
 const EDGE = 1.5;
+export type Moment = { shape: Shape; under: Rgba; stamped: boolean; mid: number | undefined };
 type Area = { x0: number; y0: number; x1: number; y1: number };
 
 export class Piece {
@@ -65,19 +96,26 @@ export class Piece {
    * `under`: the picture without the piece. `mid`: what is done is done on the other side of that upright line too.
    * `placing`: of the picture it goes on, which can be another than it came from.
    */
-  constructor(readonly on: Pixels, private under: Rgba, readonly cut: Cutting, readonly placing?: Placing, readonly mid?: number, /** It was lifted from here, so without a change it all stays as it was. */ private readonly here = true) {
+  constructor(readonly on: Pixels, private under: Rgba, readonly cut: Cutting, readonly placing?: Placing, public mid?: number, /** It was lifted from here, so without a change it all stays as it was. */ private readonly here = true) {
     this.shape = shapeOf(cut.box);
     this.out = new Uint8ClampedArray(under);
   }
 
-  /** What is there now stays there, and the piece goes on as a copy. */
-  stamp() { this.render(); this.under = new Uint8ClampedArray(this.out); this.stamped = true; this.drawn = undefined; }
+  /** What is there now stays there, and the piece goes on as a copy, by itself. */
+  stamp() { this.render(); this.under = new Uint8ClampedArray(this.out); this.stamped = true; this.mid = undefined; this.drawn = undefined; }
   private stamped = false;
+  /** How it is, to go back to (`back`). */
+  get now(): Moment { return { shape: this.shape, under: this.under, stamped: this.stamped, mid: this.mid }; }
+  back({ shape, under, stamped, mid }: Moment) { if (under !== this.under) this.drawn = undefined; this.shape = shape; this.under = under; this.stamped = stamped; this.mid = mid; }
+  /** Nothing is different with it. */
+  get same() { return this.here && !this.stamped && isUntouched(this.shape); }
+  /** What it can line up with: where it was, and every other thing there. */
+  things(): Box[] { return [this.cut.box, ...thingsIn(this.under, this.on.width, this.on.height, this.placing?.to)]; }
 
   /** Brings `out` up to date, and says which part of it changed. `draft`: quicker and a little softer, while it is dragged. */
   render(draft = false): Box | undefined {
     const was = this.drawn;
-    if (this.here && !this.stamped && isUntouched(this.shape)) {
+    if (this.same) {
       this.out.set(this.on.data);
       this.drawn = { x0: 0, y0: 0, x1: this.on.width, y1: this.on.height };
       return { x: 0, y: 0, w: this.on.width, h: this.on.height };

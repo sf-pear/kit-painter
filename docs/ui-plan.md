@@ -72,6 +72,18 @@ Where this file says otherwise about tabs and panels, this decides.
 
 Fixed after the merge (4cf90f3): test characters, and palettes that follow another, keep their colours when a palette's settings change or it is deleted.
 
+## Select, Transform and the tools (Sabrina, 2026-12-31: "Yes, start"). Built, on a branch, not yet checked in the app
+
+- **The tools, in groups:** Pick, Select, Transform | Brush, Eraser, Smudge, Liquify | Dodge, Burn | Eyedropper. All in view: none is hidden under another. Hand moves the view and is in the zoom bar.
+- **Tool options** (it was Brush) shows the options of the tool in hand, under the tool's name. Size, Soft edge and Flow are only for the tools with a brush.
+- **Symmetry** (it was Mirror) is a guide, with the face guide and the trace. It is off at first, then stays as it was left, in the browser. Nothing turns it on by itself.
+- **Select:** Lasso, Rectangle, Magic wand; New, Add, Remove; Invert, Deselect; Copy, Paste, Flip, Copy to other side, Move to…, Clear. A drag from inside what is selected moves it.
+- **Transform:** Box (corners keep the proportions, sides stretch, the handle above turns) and Warp (4 by 4 points). Without a selection it takes the whole layer. The drawing changes only at Done, in one step; another tool or layer is Done too. Undo meanwhile goes back through what was done to the piece. Cancel leaves everything as it was.
+- **Snapping** is on, with a tick to turn it off: a piece catches on the edges and middle of other paint on its layer, on where it was, and at the same distance from the middle line as what is opposite.
+- With Symmetry on, what is done to one side is done to the other. What crosses the line is one thing.
+- **Painting stays inside what is selected**; outside it is striped.
+- **The code:** `src/edit/` has the sums and imports nothing of the app (`test/edit.test.mjs` checks it), so it can become a package of its own, shared with Pixel Forge. `src/paint/placing.ts` says where a layer is that isn't shown where it is kept (lashes, layers widened with the build). `src/useSelecting.tsx` is the tools, `src/ToolOptions.tsx` their panel.
+
 ## The workflow comes first (Sabrina, 2026-12-30, after an outside review)
 
 Proposed, not agreed yet. Nothing here is built. This goes ahead of every phase below.

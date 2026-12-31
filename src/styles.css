@@ -346,9 +346,21 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .toolrow { flex-wrap: wrap; }
 .pickover { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.4; pointer-events: none; }
 .pickbox { position: absolute; outline: 2px solid #ffd633; border-radius: 2px; pointer-events: none; }
-.lassoloop { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
-.lassoloop polygon { fill: rgb(255 255 255 / 0.08); stroke: #fff; stroke-width: 1.5; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
-.lassoloop polygon.under { fill: none; stroke: #000; stroke-dasharray: none; }
+.picked { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.picked path { fill: none; stroke: #fff; stroke-width: calc(1.5px * var(--px)); }
+.picked path.under { stroke: #000; stroke-width: calc(2.5px * var(--px)); opacity: 0.7; }
+.picked path.ants { stroke-dasharray: calc(5px * var(--px)) calc(4px * var(--px)); animation: ants 0.6s linear infinite; }
+.picked path.under.ants { stroke-dasharray: none; animation: none; }
+.picked path.faint { opacity: 0.5; }
+.picked path.lined { stroke: #f472b6; }
+.picked path.outside { stroke: none; }
+.picked pattern rect { fill: rgb(150 150 160 / 0.35); }
+@keyframes ants { to { stroke-dashoffset: calc(-9px * var(--px)); } }
+@media (prefers-reduced-motion: reduce) { .picked path.ants { animation: none; } }
+.handle { position: absolute; width: 11px; height: 11px; margin: -5.5px; border: 1.5px solid #1f1f24; border-radius: 3px; background: #fff; transform: scale(calc(1 / var(--z))); pointer-events: none; }
+.handle.side, .handle.point, .handle.turn { border-radius: 50%; }
+.handle.turn { background: var(--chosen); }
+@media (pointer: coarse) { .handle { width: 16px; height: 16px; margin: -8px; } }
 .hint.live select { height: 28px; }
 /* The right-click menu: where the pointer is, over everything. */
 .ctxmenu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 1px; min-width: 200px; padding: 5px; border: 1px solid #3d3d45; border-radius: 9px; background: #1f1f24; box-shadow: 0 12px 32px #0009; }
@@ -719,6 +731,7 @@ input[type="search"] { height: var(--control); width: 100%; padding: 0 8px; bord
 
 .toolbar { grid-area: tools; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; min-height: 0; overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); }
 .toolbar .square { flex: none; border-color: transparent; background: none; }
+.toolbar hr { flex: none; width: 60%; margin: 4px 0; border: 0; border-top: 1px solid var(--line); }
 .toolbar .square[aria-pressed="true"] { background: var(--on); border-color: var(--chosen); }
 .painting.picking { cursor: pointer; }
 

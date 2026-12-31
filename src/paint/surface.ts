@@ -71,14 +71,6 @@ function toGrey(data: ImageData): ImageData {
   for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = Math.round(0.299 * d[i]! + 0.587 * d[i + 1]! + 0.114 * d[i + 2]!);
   return data;
 }
-/** A grey copy of a picture. */
-export function greyed(picture: HTMLCanvasElement): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = picture.width;
-  c.height = picture.height;
-  c.getContext("2d")!.putImageData(toGrey(picture.getContext("2d")!.getImageData(0, 0, c.width, c.height)), 0, 0);
-  return c;
-}
 export const pngOf = (canvas: HTMLCanvasElement): Promise<Blob> => new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
 
 export class Surface {
@@ -261,30 +253,6 @@ export class Surface {
   }
 
   clear() { this.settle(); this.ctx.clearRect(0, 0, this.w, this.h); }
-
-  private trace(loop: readonly (readonly [number, number])[]) {
-    this.ctx.beginPath();
-    loop.forEach(([x, y], i) => (i ? this.ctx.lineTo(x, y) : this.ctx.moveTo(x, y)));
-    this.ctx.closePath();
-  }
-  /** Adds what another layer has inside a loop (a lasso), where it is. */
-  takeInside(loop: readonly (readonly [number, number])[], from: CanvasImageSource) {
-    this.settle();
-    this.ctx.save();
-    this.trace(loop);
-    this.ctx.clip();
-    this.ctx.drawImage(from, 0, 0);
-    this.ctx.restore();
-  }
-  /** Takes away what is inside a loop. */
-  cutInside(loop: readonly (readonly [number, number])[]) {
-    this.settle();
-    this.ctx.save();
-    this.ctx.globalCompositeOperation = "destination-out";
-    this.trace(loop);
-    this.ctx.fill();
-    this.ctx.restore();
-  }
 
   /** Puts a picture in (a saved one, or one brought in), stretched to the layer's size. */
   load(picture: CanvasImageSource) {

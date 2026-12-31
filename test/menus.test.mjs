@@ -25,7 +25,7 @@ test("each menu has its rows, in order", () => {
   assert.deepEqual(names(rows(d, { kind: "option", id: slot("Hair").options[0].id })), ["Use as guide", "Compare", "Rename…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "colour", axis: "hair", id: lists.listFor(d, "hair").colours[0].id })), ["Change…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "person", i: 0 })), ["Don't change", "New person", "Save as preset…"]);
-  assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Character", "Item", "Colour", "Grey", "Mirror", "Face guide", "Fit", "Compare"]);
+  assert.deepEqual(names(rows(d, { kind: "canvas" })), ["Undo", "Redo", "Character", "Item", "Colour", "Grey", "Symmetry", "Face guide", "Fit", "Compare"]);
 });
 test("a menu leaves out what has a button on the same line", () => {
   const menusIn = [{ kind: "slot", id: slot("Nose").id }, { kind: "folder", name: "Eyes" }, { kind: "layer", id: slot("Hair").layers[0].id }];

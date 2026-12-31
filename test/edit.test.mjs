@@ -190,3 +190,23 @@ test("carried and widened, a place on the screen and in the picture lead to each
   const now = middle(it.out), a = at.to(was[0], was[1]), b = at.to(now[0], now[1]);
   near([b[0] - a[0], b[1] - a[1]], [3, 10], 1);
 });
+test("painting stays inside what is picked, and its soft edge mixes the two", () => {
+  const before = new Uint8ClampedArray([10, 10, 10, 255, 10, 10, 10, 255, 0, 0, 0, 0, 50, 50, 50, 255]), after = new Uint8ClampedArray([200, 200, 200, 255, 200, 200, 200, 255, 200, 200, 200, 200, 90, 90, 90, 255]);
+  const out = piece.within(before, after, new Uint8Array([255, 0, 51, 51]));
+  assert.deepEqual([...out], [200, 200, 200, 255, 10, 10, 10, 255, 200, 200, 200, 40, 58, 58, 58, 255]);
+});
+test("a copy is stamped where it is, and can be taken back", () => {
+  const p = picture(disc(20, 40, 8)), it = piece.lift(p), first = it.now;
+  it.stamp();
+  it.shape = shape.across(it.shape, W / 2); it.render();
+  assert.ok(it.out[(40 * W + 20) * 4 + 3] === 255 && it.out[(40 * W + W - 21) * 4 + 3] === 255);
+  it.back(first); it.render();
+  assert.deepEqual(it.out, p.data);
+});
+test("pasted on another picture, it lies over what is there, exactly", () => {
+  const cut = piece.cuttingOf(picture(disc(30, 30, 8, 90))), on = picture(disc(60, 50, 8)), it = piece.pasted(on, cut);
+  it.render();
+  assert.equal(it.out[(30 * W + 30) * 4], 90);
+  assert.equal(it.out[(50 * W + 60) * 4], 200);
+  assert.equal(piece.cuttingOf(picture(() => [0, 0])), undefined);
+});

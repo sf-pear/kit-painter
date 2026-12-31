@@ -67,7 +67,11 @@ import { nameOnHold } from "./holdname";
 import { MoreButton, type OpenMenu } from "./MoreButton";
 import { keepPageStill, keepPencilDragging } from "./pencil";
 import { Touches } from "./touches";
-import { CheckerIcon, EyeIcon, EyeOffIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon, BackIcon, ForwardIcon } from "./icons";
+import { FinishButtons, SelectOptions, TransformOptions } from "./ToolOptions";
+import { SelectOverlay, useSelecting } from "./useSelecting";
+import { keptMask, within } from "./edit/piece";
+import { placingOf } from "./paint/placing";
+import { CheckerIcon, EyeIcon, EyeOffIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, TransformIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, HandIcon, RedoIcon, UndoIcon, BackIcon, ForwardIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -97,7 +101,7 @@ const baseShade = (doc: Doc, l: Layer) => Math.round(baseAt(drawingMaterial(doc,
 /** The grey the brush starts with on a layer. Lines along the eye (eyelashes, liner) start on the darkest: the material's own colour can be as pale as the face. */
 const startShade = (doc: Doc, l: Layer) => (l.snap ? Math.round(drawingMaterial(doc, l).shades[0]!.at * 255) : baseShade(doc, l));
 /** What a drag on the canvas does. */
-type Use = Brush["kind"] | "lasso" | "move" | "dropper" | "pick";
+type Use = Brush["kind"] | "select" | "transform" | "move" | "dropper" | "pick";
 /** What the Palettes window shows a palette on. */
 type TuneOn = { part: string; option?: string | undefined; layer?: string | undefined };
 /** `retouch`: the strength of dodge and burn, which want far less than the brush. `push`: liquify's. */
@@ -105,8 +109,10 @@ type TuneOn = { part: string; option?: string | undefined; layer?: string | unde
 type Tool = { use: Use; tip: TipId; size: number; soft: number; strength: number; retouch: number; push: number; shade: number };
 /** Which of its strengths a tool uses. */
 const strengthOf = (use: Use) => (use === "dodge" || use === "burn" ? "retouch" : use === "push" ? "push" : "strength");
-/** A shade was picked: back to the brush from the tools that don't paint with one. The lasso and Move stay. */
-const toPaint = (use: Use): Use => (use === "lasso" || use === "move" ? use : "paint");
+/** A shade was picked: back to the brush from the tools that don't paint with one. Select, Transform and Hand stay. */
+const toPaint = (use: Use): Use => (use === "select" || use === "transform" || use === "move" ? use : "paint");
+/** The tools that work with a brush: they have a size, a soft edge and a flow. */
+const hasBrush = (use: Use): use is Brush["kind"] => use === "paint" || use === "erase" || use === "smudge" || use === "push" || use === "dodge" || use === "burn";
 /** The smallest circle shown round the pointer, in screen pixels. */
 const SMALLEST_RING = 5;
 /** How near Close up goes: something tiny keeps a little of the face round it. */
@@ -384,6 +390,11 @@ export function App() {
   const lifted = useRef<() => void>(() => undefined);
   /** Pictures that changed since the graphics card last got them. */
   const stale = useRef(new Set<string>());
+  // bounded: the one drawing being moved or painted inside a selection, removed when that is done
+  /** What is shown in a drawing's place for now. */
+  const standIns = useRef(new Map<string, HTMLCanvasElement>());
+  /** A stroke that stays inside what is selected: the drawing before it, and the mask for it. */
+  const fenced = useRef<{ id: string; before: ImageData; mask: Uint8Array; canvas: HTMLCanvasElement } | undefined>(undefined);
   // bounded: one per picture of the kit, removed when its picture changes or goes
   const boxes = useRef(new Map<string, { x: number; y: number; w: number; h: number } | undefined>());
   /** The square piece of the picture that holds an option, so a small nose still fills its thumbnail. */
@@ -446,12 +457,14 @@ export function App() {
       if (job) {
         const more = painting.has(job.id) && painting.layer(job.id).work(WORK_MS);
         stale.current.add(job.id);
+        const f = fenced.current;
+        if (f?.id === job.id && painting.has(job.id)) { f.canvas.getContext("2d")!.putImageData(new ImageData(within(f.before.data, painting.layer(job.id).canvas.getContext("2d")!.getImageData(0, 0, painting.w, painting.h).data, f.mask) as Uint8ClampedArray<ArrayBuffer>, painting.w), 0, 0); standIns.current.set(job.id, f.canvas); }
         if (more) show(); else if (job.lifted) lifted.current();
       }
       // While a stroke is under way the canvas is shown every frame, and the small pictures a few times a second.
       const time = performance.now(), smallToo = !working.current || time - smallsAt.current >= SMALLS_MS;
       if (smallToo) smallsAt.current = time;
-      for (const id of stale.current) if (painting.has(id)) mapper.setLayer(id, painting.layer(id).canvas);
+      for (const id of stale.current) if (painting.has(id)) mapper.setLayer(id, standIns.current.get(id) ?? painting.layer(id).canvas);
       stale.current.clear();
       const d = now.current.doc;
       const p = d.parts.find((x) => x.id === d.partId) ?? d.parts[0]!;
@@ -752,6 +765,7 @@ export function App() {
 
   /** Opens another of the kits kept here. */
   const switchKit = async (id: string) => {
+    selectingNow.current.putDown();
     setReady(false);
     await flush();
     const from = kitId.current;
@@ -760,6 +774,7 @@ export function App() {
   };
   /** A new, empty kit, beside the others. */
   const createKit = async (d: Doc) => {
+    selectingNow.current.putDown();
     await flush();
     // Together, after the wait: the welcome's stand-in kit is never kept as one.
     setCreating(undefined);
@@ -844,6 +859,7 @@ export function App() {
   };
   /** The canvas at another size, every drawing kept where `keep` says. */
   const resizeCanvas = (width: number, height: number, keep: Keep) => {
+    selectingNow.current.putDown();
     const ow = painting.w, oh = painting.h;
     const its = new Set(pictureKeys(now.current.doc)), old = painting.ids().filter((id) => its.has(id)).map((id) => [id, painting.layer(id).canvas] as const);
     painting.resize(width, height);
@@ -865,6 +881,8 @@ export function App() {
 
   /** A picture changed. */
   const changed = useCallback((id: string) => {
+    // Changed by something else while a piece of it is in hand: the piece is let go of, never the change.
+    if (selectingNow.current.holds() === id) selectingNow.current.letGo();
     setSteps({});
     boxes.current.delete(id); prints.current.delete(id);
     stale.current.add(id);
@@ -874,10 +892,11 @@ export function App() {
   }, [show, saveSoon]);
   const stepped = (ids: string[]) => { noted(); for (const id of ids) changed(id); };
   /** Undo, redo, and a tap in History, in all three places: steps back or on, then shows what that changed. */
-  const goSteps = (go: (steps: Steps) => string[]) => {
+  const goSteps = (go: (steps: Steps) => string[], way?: "undo" | "redo") => {
     if (sideTab === "build") { go(tries); noted(); return; }
     // Not in the middle of a stroke; one that is still catching up is let go of first.
     if (drawing.current) return;
+    if (!tuning) { if (way && inDraw && selectingNow.current.step(way)) return; selectingNow.current.letGo(); }
     if (working.current?.lifted) { painting.layer(working.current.id).forget(); lifted.current(); }
     stepEnds.current = undefined;
     const ids = go(painting);
@@ -901,13 +920,12 @@ export function App() {
   };
   const goStepsNow = useRef(goSteps);
   goStepsNow.current = goSteps;
-  const undo = useCallback(() => goStepsNow.current((s) => s.undo()), []), redo = useCallback(() => goStepsNow.current((s) => s.redo()), []);
+  const undo = useCallback(() => goStepsNow.current((s) => s.undo(), "undo"), []), redo = useCallback(() => goStepsNow.current((s) => s.redo(), "redo"), []);
   const jump = (n: number) => goSteps((s) => s.jumpTo(n));
   /** The steps of the place one is in. */
   const past = sideTab === "build" ? tries : painting;
   /** What was done since the Palettes window opened: it offers to undo only that. */
   const done = tuning ? painting.entries().filter((x) => x.made > tuneFrom) : [];
-  const canUndo = tuning ? done.some((x) => !x.undone) : past.canUndo, canRedo = tuning ? done.some((x) => x.undone) : past.canRedo;
 
   // ----- the view: the canvas zoomed and moved on screen; the picture and where strokes land are untouched -----
   const [zoom, setZoom] = useState(NO_ZOOM);
@@ -957,8 +975,8 @@ export function App() {
   const space = useRef(false);
   /** The Move tool: a drag moves the view and paints nothing. */
   const moving = tool.use === "move";
-  /** The Lasso tool: a drag draws a loop round part of the layer, to move it to another layer. */
-  const lasso = tool.use === "lasso", picking = tool.use === "pick";
+  /** Select and Transform: presses go to `selecting`. */
+  const selects = tool.use === "select" || tool.use === "transform", picking = tool.use === "pick";
   const choose = useCallback((use: Use) => setTool((t) => ({ ...t, use })), []);
   /** The brushes' engine, there a moment after the app opens, and the size each brush was last used at. */
   const engine = useRef<MyPaint | null>(null);
@@ -968,8 +986,6 @@ export function App() {
     tipSizes.current[tool.tip] = tool.size;
     setTool({ ...tool, tip, size: tipSizes.current[tip] ?? TIPS[tip].size, soft: softOfTip(tip) });
   };
-  const [loop, setLoop] = useState<(readonly [number, number])[] | null>(null);
-  const looping = useRef<{ pointer: number; points: (readonly [number, number])[] } | null>(null);
   const movingNow = useRef(moving);
   movingNow.current = moving;
   /** The pen on the canvas, while it is down: every touch is a resting hand then. */
@@ -987,6 +1003,10 @@ export function App() {
     working.current = null;
     if (!job) return;
     painting.layer(job.id).end();
+    const f = fenced.current;
+    fenced.current = undefined;
+    standIns.current.delete(job.id);
+    if (f?.id === job.id) painting.layer(job.id).restore(new ImageData(within(f.before.data, painting.layer(job.id).snapshot().data, f.mask) as Uint8ClampedArray<ArrayBuffer>, painting.w));
     changed(job.id);
   };
   lifted.current = finishStroke;
@@ -994,10 +1014,10 @@ export function App() {
   const dropStroke = () => {
     const d = drawing.current;
     drawing.current = null;
-    if (d) working.current = null;
+    if (d) { working.current = null; fenced.current = undefined; standIns.current.delete(d.id); }
     if (d && !d.begin) painting.layer(d.id).forget();
     if (d && !d.begin) { painting.layer(d.id).end(); stepped(painting.takeBack()); }
-    if (looping.current) { looping.current = null; setLoop(null); }
+    selecting.forget();
   };
   /** What the fingers were doing was a hand coming to rest: taken back, and forgotten until they lift. */
   const dropTouches = () => {
@@ -1062,10 +1082,13 @@ export function App() {
   // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
   const drawing = useRef<{ pointer: number; id: string; /** How hard a mouse presses with this brush. */ mouse?: number | undefined; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined; /** Where a finger came down: it paints once it has moved, as a second one may follow. */ finger?: { x: number; y: number } | undefined } | null>(null);
   const penSeen = useRef(false);
-  const at = (e: { clientX: number; clientY: number }) => {
+  /** Where a press is on the canvas, as it is shown. */
+  const shownAt = (e: { clientX: number; clientY: number }) => {
     const box = main.current!.getBoundingClientRect();
-    let x = ((e.clientX - box.left) / box.width) * painting.w;
-    const y = ((e.clientY - box.top) / box.height) * painting.h;
+    return [((e.clientX - box.left) / box.width) * painting.w, ((e.clientY - box.top) / box.height) * painting.h] as const;
+  };
+  const at = (e: { clientX: number; clientY: number }) => {
+    let [x, y] = shownAt(e);
     // Invert the horizontal Build warp when painting/erasing on a Build-warped layer so strokes land exactly under the cursor.
     const d = now.current.doc;
     const curPart = d.parts.find((p) => p.id === d.partId);
@@ -1092,8 +1115,11 @@ export function App() {
   const pressure = (e: { pointerType: string; pressure: number }, mouse = 1) => (e.pointerType === "pen" ? e.pressure : mouse);
   const penMore = (e: { timeStamp: number; tiltX: number; tiltY: number }) => ({ time: e.timeStamp, tiltX: (e.tiltX || 0) / 90, tiltY: (e.tiltY || 0) / 90 });
 
-  /** Mirror: what is drawn on one side of the middle line is drawn on the other too. The line is the face guide's middle when a guide is on, else the canvas's. */
-  const [mirror, setMirror] = useState(false);
+  /** Symmetry: what is drawn on one side of the middle line is drawn on the other too. The line is the face guide's middle when a guide is on, else the canvas's. */
+  const [mirror, setMirrorNow] = useState(false);
+  // It stays as it was left, in this browser.
+  useEffect(() => { void read<boolean>("symmetry").then((kept) => { if (kept) setMirrorNow(true); }); }, []);
+  const setMirror = (on: boolean) => { setMirrorNow(on); void write("symmetry", on); };
   const mirrorAt = doc.guide?.on ? placeGuide(doc.guide, doc.width, doc.height).cx : 0.5;
 
   // ----- the brush's outline: a circle where the pointer is, as big as what it paints (and its mirror image) -----
@@ -1101,7 +1127,7 @@ export function App() {
   /** Where the pointer is on the screen, and how hard a pen presses there; nothing when it is off the canvas. */
   const ringAt = useRef<{ clientX: number; clientY: number; p?: number | undefined; pen: boolean } | null>(null);
   const showRing = () => {
-    const spot = ringAt.current, el = main.current, st = stage.current, on = !!spot && !!el && !!st && inDraw && !!target && !lasso && !moving && !picking && tool.use !== "dropper";
+    const spot = ringAt.current, el = main.current, st = stage.current, on = !!spot && !!el && !!st && inDraw && !!target && hasBrush(tool.use);
     let across = 0;
     if (on) {
       const box = el.getBoundingClientRect(), sbox = st.getBoundingClientRect();
@@ -1189,17 +1215,13 @@ export function App() {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
     // In Kit and Build, and with the pick tool in Draw, a tap goes to what is under it.
+    if (inDraw && selects) return;
     if ((!inDraw || picking) && !e.button && !space.current && !moving && touches.count < 2) { tapped(...at(e)); return; }
     if (!inDraw || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.count > 1) return;
     // The stroke before is still catching up: it is finished first.
     if (working.current) finishStroke();
     // Capture can be refused (the pointer already gone); the stroke still works while it stays over the canvas.
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* no capture */ }
-    if (lasso) {
-      looping.current = { pointer: e.pointerId, points: [at(e)] };
-      setLoop(null);
-      return;
-    }
     fitTo();
     // The shade picked is the one shown: with levels on, the grey under it is another.
     const { use: chosen, tip, size, soft, shade } = now.current.tool;
@@ -1219,7 +1241,7 @@ export function App() {
     }
     // Alt held: dodge burns and burn dodges.
     const use = !e.altKey ? chosen : chosen === "dodge" ? "burn" : chosen === "burn" ? "dodge" : chosen;
-    if (use === "lasso" || use === "move" || use === "pick" || (keeps && use !== "erase" && use !== "smudge" && use !== "paint")) return;
+    if (!hasBrush(use) || (keeps && use !== "erase" && use !== "smudge" && use !== "paint")) return;
     const made = use === "paint" ? brushFor(tip, size, soft) : undefined;
     const brush: Brush = { kind: use, size: made?.size ?? size, soft, strength: now.current.tool[strengthOf(use)], shade: unlevelled(levels, shade), mirror: mirror ? mirrorAt * painting.w : undefined, ...(keeps && use === "paint" ? { colour: hexRgb(now.current.ink) } : {}) };
     if (made) {
@@ -1229,7 +1251,13 @@ export function App() {
     const [x, y] = fitted(at(e)), p = pressure(e, brush.myPaint && TIPS[tip].mouse), more = penMore(e);
     const toolName = use === "paint" ? COPY.brushKinds[tip] : use === "erase" ? COPY.eraser : use === "dodge" ? COPY.dodge : use === "burn" ? COPY.burn : use === "smudge" ? COPY.smudge : COPY.liquify;
     const stepLabel = `${toolName} · ${part.name}`;
-    const begin = () => { painting.remember(target, false, stepLabel); noteShape(); painting.layer(target).begin(brush, x, y, p, more); };
+    const begin = () => { painting.remember(target, false, stepLabel); noteShape(); fence(); painting.layer(target).begin(brush, x, y, p, more); };
+    const fence = () => {
+      if (!selecting.mask) return;
+      const canvas = document.createElement("canvas");
+      canvas.width = painting.w; canvas.height = painting.h;
+      fenced.current = { id: target, before: painting.layer(target).snapshot(), mask: keptMask(selecting.mask, painting.w, painting.h, placingFor(target)), canvas };
+    };
     // The first stroke of a layer that snaps: it is drawn on the eye shape worn now. Undone with the stroke.
     const noteShape = () => {
       const on = option && drawnOnOf(doc, layer, option), wears = on && pickOf(character, on.part)?.id;
@@ -1247,12 +1275,6 @@ export function App() {
     show();
   };
   const move = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const lp = looping.current;
-    if (lp?.pointer === e.pointerId) {
-      const [x, y] = at(e), [px, py] = lp.points.at(-1)!;
-      if (Math.hypot(x - px, y - py) >= 2) { lp.points.push([x, y]); setLoop([...lp.points]); }
-      return;
-    }
     const d = drawing.current;
     if (d?.pointer !== e.pointerId) return;
     if (d.begin && d.finger && Math.hypot(e.clientX - d.finger.x, e.clientY - d.finger.y) < FINGER_SLACK) return;
@@ -1263,12 +1285,6 @@ export function App() {
     show();
   };
   const up = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const lp = looping.current;
-    if (lp?.pointer === e.pointerId) {
-      looping.current = null;
-      setLoop(lp.points.length >= 3 ? lp.points : null);
-      return;
-    }
     const d = drawing.current;
     if (d?.pointer !== e.pointerId) return;
     if (e.type === "pointercancel") { dropStroke(); return; }
@@ -1280,20 +1296,65 @@ export function App() {
     if (working.current && painting.layer(d.id).busy) { working.current.lifted = true; show(); } else finishStroke();
   };
 
-  // A loop belongs to the layer it was drawn on.
-  useEffect(() => setLoop(null), [target, lasso]);
-  /** Where a loop's content can go: every layer of what the character has on, but the one being drawn on. */
+  /** Where what is selected can go: every layer of what the character has on, but the one being drawn on. */
   const elsewhere = doc.parts.flatMap((p) => wornOf(character, p).flatMap((o) => p.layers.map((l) => ({ key: pictureKey(o, l), name: [p.name, o.name, ...(p.layers.length > 1 ? [l.name] : [])].join(" · ") })))).filter((d) => d.key !== target);
-  const moveLoop = (to: string) => {
-    if (!loop || !target || !to) return;
-    // It keeps its look: from this drawing's levels to the other's.
-    const toKept = doc.parts.some((p) => p.layers.some((l) => l.keep && !l.mask && to.endsWith(`:${l.id}`))), there = toKept ? undefined : doc.levels?.[to];
-    const greys = levels || there ? Uint8Array.from({ length: 256 }, (_, g) => unlevelled(there, levels ? levelsTable(levels)[g]! : g)) : undefined;
-    fitTo();
-    painting.moveInside(loop.map(fitted), target, to, greys, keeps && !toKept, COPY.stepIn(COPY.lasso, part.name));
-    setLoop(null);
-    stepped([target, to]);
+  /** The layer and feature a drawing is of. */
+  const ownerOf = (key: string) => { for (const p of now.current.doc.parts) for (const o of p.options) for (const l of p.layers) if (pictureKey(o, l) === key) return { p, o, l }; return undefined; };
+  /** Where a drawing is shown, if not where it is kept: lashes follow the eyes, clothes the build. */
+  const placingFor = (key: string) => {
+    const d = now.current.doc, its = ownerOf(key);
+    if (!its) return undefined;
+    const { o, l } = its, by = painting.has(key) && painting.layer(key).bounds() ? snapOf(d, d.character, l, o) : undefined;
+    const carry = by && painting.has(by.drawn) && painting.has(by.worn) ? carryOf(edgesOf(painting.layer(by.drawn).snapshot()), edgesOf(painting.layer(by.worn).snapshot()), painting.w) : undefined;
+    const build = l.warpsWithBuild && d.character.build ? clampBuild(d.character.build) / 100 : 0;
+    return placingOf(painting.w, painting.h, carry, build ? { by: build, band: d.buildBand ?? DEFAULT_BUILD_BAND } : undefined);
   };
+  /** The tool before Transform, to go back to. */
+  const beforeTransform = useRef<Use>("select");
+  useEffect(() => { if (tool.use !== "transform") beforeTransform.current = tool.use; }, [tool.use]);
+  const selecting = useSelecting({
+    width: doc.width, height: doc.height, target: inDraw && ready ? target : undefined,
+    use: tool.use === "select" || tool.use === "transform" ? tool.use : "other",
+    choose: (use) => choose(use === "back" ? beforeTransform.current : use),
+    mid: mirrorAt * doc.width, both: mirror,
+    at: shownAt,
+    perPixel: () => painting.w / main.current!.getBoundingClientRect().width,
+    read: (id) => painting.layer(id).snapshot(), has: (id) => painting.has(id), placing: placingFor,
+    stand: (id, canvas) => { if (canvas) standIns.current.set(id, canvas); else standIns.current.delete(id); stale.current.add(id); show(); },
+    commit: (changes, what) => {
+      const its = ownerOf(changes[0]!.id), label = `${what === "transform" ? COPY.transform : what === "clear" ? COPY.clearShort : COPY.moveInto.replace("…", "")} · ${its?.p.name ?? ""}`;
+      changes.forEach(({ id, data }, i) => { painting.remember(id, i > 0, label); painting.layer(id).restore(data); });
+      stepped(changes.map((c) => c.id));
+    },
+    // It keeps its look: from one drawing's levels to the other's, and grey where the other isn't in colours of its own.
+    suited: (cut, from, to) => {
+      const d = now.current.doc, own = (key: string) => { const l = ownerOf(key)?.l; return !!l?.keep && !l.mask; }, toOwn = own(to), was = d.levels?.[from], there = toOwn ? undefined : d.levels?.[to];
+      const grey = own(from) && !toOwn, table = was ? levelsTable(was) : undefined;
+      if (from === to || (!grey && !was && !there)) return cut;
+      const data = new Uint8ClampedArray(cut.data);
+      for (let i = 0; i < data.length; i += 4) {
+        if (!data[i + 3]) continue;
+        const g = grey ? Math.round(0.299 * data[i]! + 0.587 * data[i + 1]! + 0.114 * data[i + 2]!) : data[i]!;
+        data[i] = data[i + 1] = data[i + 2] = unlevelled(there, table ? table[g]! : g);
+      }
+      return { ...cut, data, grey: true };
+    },
+  });
+  const selectingNow = useRef(selecting);
+  selectingNow.current = selecting;
+  /** With a piece in hand, undo and redo go through what was done to it. */
+  const inHand = inDraw && !tuning && !!selecting.piece;
+  const canUndo = inHand || (tuning ? done.some((x) => !x.undone) : past.canUndo), canRedo = inHand ? selecting.canRedo : tuning ? done.some((x) => x.undone) : past.canRedo;
+  /** Select and Transform hear a press anywhere on the stage: a handle can be off the canvas. */
+  const selectDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!inDraw || !selects || !target || comparing || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || touches.count > 1) return;
+    const on = e.target as Element;
+    if (on !== e.currentTarget && on !== main.current && on !== sheet.current) return;
+    if (e.pointerType === "pen") penSeen.current = true;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* no capture */ }
+    selecting.down(e);
+  };
+  const selectUp = (e: ReactPointerEvent<HTMLDivElement>) => { if (e.type === "pointercancel") selecting.forget(); else selecting.up(e); };
 
   // ----- right-click menus: what can be done to the thing under the pointer -----
   const [ctx, setCtx] = useState<{ x: number; y: number; on: MenuOn; by: DOMRect } | null>(null);
@@ -1349,7 +1410,7 @@ export function App() {
 
   // Escape closes whichever window is open.
   useEffect(() => listenForEscape(() => {
-    setLoop(null);
+    if (!windowOpenNow.current) selectingNow.current.escape();
     setAdding(false); setSettings(false); setComparing(false); setCreating(undefined); setSizing(false); setMenu(undefined);  setGuideOpen(false); setGuideMove(false); setTraceMove(false); setTuning(undefined); setIncoming(undefined); setEditing(undefined); setDeleting(undefined);
   }), []);
   const windowOpen = settings || adding || sizing || !!creating || !!menu || !!tuning || !!incoming || !!editing || !!deleting || !!askWindow;
@@ -1363,7 +1424,7 @@ export function App() {
   const keyActs: Record<KeyId, () => void> = {
     undo: () => { if (canUndo) undo(); }, redo: () => { if (canRedo) redo(); }, back: () => step("back"), forward: () => step("forward"),
     pick: () => choose("pick"), paint: () => choose("paint"), erase: () => choose("erase"), dodge: () => choose("dodge"), burn: () => choose("burn"), push: () => choose("push"),
-    smudge: () => choose("smudge"), dropper: () => choose("dropper"), move: () => choose("move"), lasso: () => choose("lasso"), mirror: () => setMirror((m) => !m),
+    smudge: () => choose("smudge"), dropper: () => choose("dropper"), move: () => choose("move"), select: () => choose("select"), transform: () => choose("transform"), mirror: () => setMirror(!mirror),
     smaller: () => setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) })), larger: () => setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) })),
     fit: toFit, whole: () => choosePreview(preview === "character" ? "isolate" : "character"), pinned: togglePinned,
     grey: () => setGreyView((on) => !on), compare: toggleCompare, guide: toggleFaceGuide,
@@ -1424,7 +1485,7 @@ export function App() {
     setShowing(view.showing.alone && !stillThere(d, view.showing.alone.by, folderKey) ? { hidden: view.showing.hidden } : view.showing);
     viewAt(view.zoom);
   };
-  const leaveDraw = () => { setGuideOpen(false); setComparing(false); setLoop(null); };
+  const leaveDraw = () => { setGuideOpen(false); setComparing(false); selecting.putDown(); selecting.deselect(); };
   /** Build as it stands: who is being made, whether that has begun, the kept character it is, and the feature looked at. */
   type Trial = { who?: Character | undefined; started: boolean; changing?: string | undefined; at?: string | undefined };
   const trial = useRef<Trial>({ started: false });
@@ -1471,7 +1532,6 @@ export function App() {
       const tip: TipId = "airbrush";
       setTool((t) => ({ ...t, use: "paint", shade: baseShade(d, next), tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
       setGreyView(false);
-      if (next.snap) setMirror(true);
       if (inDraw) putOn(next, nextPart);
       return;
     }
@@ -1488,6 +1548,7 @@ export function App() {
 
   /** Fills a mask, or a layer that is turned on by itself, from the first other layer of its feature. */
   const guessMask = () => {
+    selecting.putDown();
     if (!option) return;
     const sibling = part.layers.find((x) => !x.mask && x.id !== layer.id);
     if (!sibling) return;
@@ -1596,6 +1657,7 @@ export function App() {
   /** The option of a slot that is drawn on, or would be. */
   const drawnOf = (p: Part) => (p.id === part.id ? option : pickOf(character, p));
   const clearLayer = async (p: Part = part, l: Layer = layer) => {
+    selecting.putDown();
     const o = drawnOf(p);
     if (!o || !(await ask.confirm(COPY.askClear(p.layers.length > 1 ? `${o.name}, ${l.name}` : o.name), COPY.clearShort))) return;
     const key = pictureKey(o, l);
@@ -1833,6 +1895,7 @@ export function App() {
   };
   /** What is pinned and can be hidden, and whether all of it is. */
   const pinned = doc.parts.filter((p) => keepsShowing(doc, p) && wornOf(character, p).length && canHide(doc, p)), pinnedGone = pinned.every((p) => unseen.has(p.id));
+  const toolName = { pick: COPY.pickTool, select: COPY.select, transform: COPY.transform, paint: COPY.brush, erase: COPY.eraser, smudge: COPY.smudge, push: COPY.liquify, dodge: COPY.dodge, burn: COPY.burn, dropper: COPY.dropper, move: COPY.move }[tool.use];
   /** Draw's panels, whichever side each is on. */
   const panels: Record<PanelId, PanelBody> = {
     shade: { about: keeps ? ink : shadeName, body: keeps ? <div className="group">
@@ -1845,7 +1908,10 @@ export function App() {
             </div><button className="bare" title={COPY.fineTuneShading} aria-label={COPY.fineTuneShading} onClick={() => { const axis = axisOf(doc, layer); if (material.id) openMaterials(material.id, axis ? colourOf(doc, character, axis).id : undefined, drawnOn); else void createPalette(part); }}><PencilIcon /></button></div>
             <RampStrip bare ramps={[ramp]} marks={marks} at={shadeless ? undefined : tool.shade / 255} label={COPY.shade} pick={(at) => setTool((t) => ({ ...t, shade: Math.round(at * 255), use: toPaint(t.use) }))} />
           </div> },
-    brush: { body: <div className="group">
+    brush: { name: toolName, body: tool.use === "select" ? <SelectOptions on={selecting} ready={!!target && painting.has(target)} elsewhere={elsewhere} slider={slider} />
+          : tool.use === "transform" ? <TransformOptions on={selecting} />
+          : !hasBrush(tool.use) ? <div className="group"><p className="about">{COPY.noOptions}</p></div>
+          : <div className="group">
             {tool.use === "paint" && <BrushPicker value={tool.tip} onChange={chooseTip} />}
             <BrushStroke tip={tool.use === "paint" ? tool.tip : undefined} size={tool.size} soft={tool.soft} strength={strength} colour={strokeColour} />
             {slider(COPY.size, sizeToSlider(tool.size), 0, 1000, (v) => setTool({ ...tool, size: sliderToSize(v) }), `${tool.size}px`, `${COPY.size} (${keyHint("smaller")} ${keyHint("larger")})`)}
@@ -1882,7 +1948,7 @@ export function App() {
 
   // ----- files -----
   const pictures = () => Object.fromEntries(pictureKeys(doc).filter((k) => painting.has(k)).map((k) => [k, painting.layer(k).canvas.toDataURL("image/png")]));
-  const saveKit = () => download(new Blob([JSON.stringify({ kit: FORMAT, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), `${fileName(doc.name || COPY.unnamedKit)}.kit.json`);
+  const saveKit = () => { selecting.putDown(); download(new Blob([JSON.stringify({ kit: FORMAT, doc, pictures: pictures() } satisfies KitFile)], { type: "application/json" }), `${fileName(doc.name || COPY.unnamedKit)}.kit.json`); };
   const openKitFile = async (file: File | undefined) => {
     if (!file) return;
     const kit = readKitFile(await file.text());
@@ -1910,6 +1976,7 @@ export function App() {
   const [exporting, setExporting] = useState(false);
   const exportTo = async (to: keyof typeof COPY.exports) => {
     if (exporting) return;
+    selectingNow.current.putDown();
     // PNGs in every colour can be a great many: how many, before any is made.
     const plan = to === "png" ? planPngs(doc, painting) : to === "renpy" ? planRenpy(doc, painting) : undefined;
     if (plan && !(await ask.agree(COPY.pictureCount(COPY.exports[to], plan.pictures.size), COPY.exportKit))) return;
@@ -1979,22 +2046,25 @@ export function App() {
 
       {inDraw && <>
         <nav className="toolbar" aria-label={COPY.tools}>
-            <button className="square" title={tip("pick")} aria-label={COPY.pickTool} aria-pressed={picking} onClick={() => choose("pick")}><PointerIcon /></button>
+            <button className="square" title={tip("pick")} aria-label={COPY.pickTool} aria-pressed={tool.use === "pick"} onClick={() => choose("pick")}><PointerIcon /></button>
+            <button className="square" title={tip("select")} aria-label={COPY.select} aria-pressed={tool.use === "select"} onClick={() => choose("select")}><LassoIcon /></button>
+            <button className="square" title={tip("transform")} aria-label={COPY.transform} aria-pressed={tool.use === "transform"} onClick={() => choose("transform")}><TransformIcon /></button>
+            <hr />
             <button className="square" title={tip("paint")} aria-label={COPY.brush} aria-pressed={tool.use === "paint"} onClick={() => choose("paint")}><BrushIcon /></button>
             <button className="square" title={tip("erase")} aria-label={COPY.eraser} aria-pressed={tool.use === "erase"} onClick={() => choose("erase")}><EraserIcon /></button>
+            <button className="square" title={tip("smudge")} aria-label={COPY.smudge} aria-pressed={tool.use === "smudge"} onClick={() => choose("smudge")}><SmudgeIcon /></button>
+            <button className="square" disabled={keeps} title={tip("push")} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
+            <hr />
             <button className="square" disabled={keeps} title={tip("dodge")} aria-label={COPY.dodge} aria-pressed={tool.use === "dodge"} onClick={() => choose("dodge")}><DodgeIcon /></button>
             <button className="square" disabled={keeps} title={tip("burn")} aria-label={COPY.burn} aria-pressed={tool.use === "burn"} onClick={() => choose("burn")}><BurnIcon /></button>
-            <button className="square" disabled={keeps} title={tip("push")} aria-label={COPY.liquify} aria-pressed={tool.use === "push"} onClick={() => choose("push")}><LiquifyIcon /></button>
-            <button className="square" title={tip("smudge")} aria-label={COPY.smudge} aria-pressed={tool.use === "smudge"} onClick={() => choose("smudge")}><SmudgeIcon /></button>
+            <hr />
             <button className="square" title={tip("dropper")} aria-label={COPY.dropper} aria-pressed={tool.use === "dropper"} onClick={() => choose("dropper")}><DropperIcon /></button>
-            <button className="square" title={tip("mirror")} aria-label={COPY.mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}><MirrorIcon /></button>
-            <button className="square" title={tip("lasso")} aria-label={COPY.lasso} aria-pressed={lasso} onClick={() => choose("lasso")}><LassoIcon /></button>
         </nav>
         {(["left", "right"] as const).map((x) => <Sidebar key={x} side={x} layout={layout} change={setLayout} drag={panelDrag} panels={panels} />)}
       </>}
 
       <main className="middle" hidden={!inDraw}>
-        <div className={`stage${comparing ? " away" : ""}`} ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
+        <div className={`stage${comparing ? " away" : ""}`} ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp} onPointerDown={selectDown} onPointerMove={selecting.move} onPointerUp={selectUp} onPointerCancel={selectUp}>
           <div className={`sheet${lightBack ? " light" : ""}`} ref={sheet} style={{ ...(inDraw && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
           {inDraw && trace?.visible && trace.placement === "behind" && <TraceStageImage trace={trace} width={W} height={H} />}
           <canvas
@@ -2012,12 +2082,7 @@ export function App() {
           />
           {inDraw && trace?.visible && trace.placement === "above" && <TraceStageImage trace={trace} width={W} height={H} />}
           {inDraw && trace?.visible && traceMove && <TraceMover trace={trace} width={W} change={patchTrace} />}
-          {inDraw && loop && (
-            <svg className="lassoloop" viewBox={`0 0 ${doc.width} ${doc.height}`} preserveAspectRatio="none" aria-hidden="true">
-              <polygon points={loop.map(([x, y]) => `${x},${y}`).join(" ")} className="under" />
-              <polygon points={loop.map(([x, y]) => `${x},${y}`).join(" ")} />
-            </svg>
-          )}
+          {inDraw && <SelectOverlay on={selecting} width={W} height={H} z={zoom.z} perPixel={W / ((main.current?.offsetWidth || W) * zoom.z)} painting={hasBrush(tool.use)} />}
           {inDraw && over && <canvas ref={overlay} className="pickover" width={W} height={H} aria-hidden="true" />}
           {inDraw && over && overBox && <div className="pickbox" aria-hidden="true" style={{ left: `${overBox.x * 100}%`, top: `${overBox.y * 100}%`, width: `${overBox.w * 100}%`, height: `${overBox.h * 100}%`, outlineWidth: 2 / zoom.z }} />}
           {inDraw && mirror && <div className="mirrorline" style={{ left: `${mirrorAt * 100}%` }} />}
@@ -2042,6 +2107,11 @@ export function App() {
                   </div>
                 </>
               )}
+              <div className="heading">
+                <span>{COPY.mirror}</span>
+                <button className="small" role="switch" title={tip("mirror")} aria-label={COPY.mirror} aria-checked={mirror} aria-pressed={mirror} onClick={() => setMirror(!mirror)}>{mirror ? COPY.on : COPY.off}</button>
+              </div>
+              <p className="about">{COPY.symmetryAbout}</p>
               <div className="heading">
                 <span>{COPY.trace}</span>
                 {trace && <button className="small" role="switch" aria-checked={trace.visible} aria-pressed={trace.visible} onClick={() => patchTrace({ visible: !trace.visible })}>{COPY.traceShow}</button>}
@@ -2069,7 +2139,7 @@ export function App() {
           )}
           {inDraw && <button className="square onstage" title={COPY.tips.random} aria-label={COPY.randomAround(part.name)} onClick={() => change((d) => ({ ...d, character: around(d, part) }), COPY.random)}><DiceIcon /></button>}
           <div className="zoombar onstage">
-            <button className="square" title={tip("move")} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
+            <button className="square" title={tip("move")} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><HandIcon /></button>
             <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}><MinusIcon /></button>
             <input type="range" aria-label={COPY.zoom} min={0} max={1000} value={zoomToSlider(zoom.z)} aria-valuetext={`${Math.round(zoom.z * 100)}%`} onChange={(e) => zoomTo(sliderToZoom(Number(e.target.value)))} />
             <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}><PlusIcon /></button>
@@ -2077,15 +2147,8 @@ export function App() {
             <button className="square" title={tip("fit")} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => toFit()}><FitIcon /></button>
           </div>
           {inDraw && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <CloseButton onClick={() => setTraceMove(false)} /></div>}
-          {inDraw && lasso && loop && !looping.current && (
-            <div className="hint live">
-              <select className="small" aria-label={COPY.lassoMoveTo} value="" onChange={(e) => moveLoop(e.target.value)}>
-                <option value="" disabled>{COPY.lassoMoveTo}</option>
-                {elsewhere.map((d) => <option key={d.key} value={d.key}>{d.name}</option>)}
-              </select>
-              <button className="small" onClick={() => setLoop(null)}>{COPY.cancel}</button>
-            </div>
-          )}
+          {inDraw && selecting.piece && <div className="hint live"><FinishButtons on={selecting} /></div>}
+          {inDraw && !selecting.piece && selecting.mask && <div className="hint live"><button className="small" onClick={selecting.deselect}>{COPY.deselect}</button></div>}
           {inDraw && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <CloseButton onClick={() => setGuideMove(false)} /></div>}
           {inDraw && !target && <div className="hint">{COPY.nothingToDraw}</div>}
         </div>

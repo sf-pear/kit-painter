@@ -122,7 +122,7 @@ The aim: draw a slot once, see it on many characters while you draw, and let a g
 - Sprite sheets, once there are animation frames.
 
 **Drawing tools**
-- Move, scale, rotate and flip the lasso selection; fill.
+- Fill.
 - Stabiliser, pressure to opacity, more undo steps.
 - Removing something from a drawing, like a button from a shirt. Two tools, neither needing AI: a clone stamp (paint with a copy of a nearby spot), and Heal on a lasso selection (the area is filled in from what is painted around it). An AI fill is possible in a browser but means a large download: only if these two fall short.
 

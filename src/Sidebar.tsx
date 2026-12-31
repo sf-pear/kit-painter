@@ -9,7 +9,7 @@ import { PANELS, READY, layoutNamed, panelAt, sideOf, withFold, withPanel, withS
 /** Where a dragged panel would land. */
 export type Landing = { id: PanelId; side: Side; to: number };
 /** What is in each panel. `name`: beside the panel's own, what it is about just now. */
-export type PanelBody = { about?: string; /** The plus of what is listed in it. */ add?: ReactNode; body: ReactNode };
+export type PanelBody = { /** What it is called just now, if not by its own name. */ name?: string; about?: string; /** The plus of what is listed in it. */ add?: ReactNode; body: ReactNode };
 
 /** Panels dragged by their grip to another place, on any side. They stay put until let go: only a line shows where. */
 export function usePanelDrag(change: (to: (l: Layout) => Layout) => void) {
@@ -65,7 +65,7 @@ export function Sidebar({ side, layout, change, drag, panels }: {
           <section className={`panel${landing?.id === p.id ? " held" : ""}${line === p.id ? " before" : ""}${p.folded ? " folded" : ""}`} data-panel={p.id} key={p.id} aria-label={COPY.panels[p.id]}>
             <header className="panelbar">
               <button className="barname" aria-expanded={!p.folded} onClick={() => change((l) => withFold(l, p.id, !p.folded))}>
-                {p.folded ? <ChevronRightIcon /> : <ChevronDownIcon />}<span>{COPY.panels[p.id]}</span>
+                {p.folded ? <ChevronRightIcon /> : <ChevronDownIcon />}<span>{panels[p.id].name ?? COPY.panels[p.id]}</span>
                 {panels[p.id].about && <span className="about">{panels[p.id].about}</span>}
               </button>
               {!p.folded && panels[p.id].add}

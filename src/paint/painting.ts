@@ -1,4 +1,4 @@
-import { Surface, greyed, mapped } from "./surface";
+import { Surface } from "./surface";
 import { Steps, isPicture, type Step } from "./steps";
 
 /**
@@ -52,14 +52,5 @@ export class Painting extends Steps {
     const layer = this.layer(step.id), now = { ...step, data: layer.snapshot() };
     layer.restore(step.data);
     return { step: now, id: step.id };
-  }
-
-  /** Moves what one layer has inside a loop to another layer, where it is: one undo step for the two. `greys`: what each grey becomes on the way; `grey`: its colours are left behind. */
-  moveInside(loop: readonly (readonly [number, number])[], from: string, to: string, greys?: Uint8Array, grey = false, label = "Move selection") {
-    this.remember(from, false, label);
-    this.remember(to, true, label);
-    const was = grey ? greyed(this.layer(from).canvas) : this.layer(from).canvas;
-    this.layer(to).takeInside(loop, greys ? mapped(was, greys) : was);
-    this.layer(from).cutInside(loop);
   }
 }

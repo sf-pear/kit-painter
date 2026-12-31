@@ -1323,7 +1323,7 @@ export function App() {
       change((d) => withMask(d, l.id, !l.mask), COPY.stepIn(l.name, COPY.useAsMask));
       if (l.id === layer.id) shadeFor({ ...l, mask: l.mask ? undefined : true, snap: undefined }, p);
     },
-    newOption: (p) => addOption(undefined, p),
+    newOption: (p, from) => addOption(from, p),
     renameSlot: (p) => void renameSlot(p),
     toFolder: (p, to) => change((d) => inFolder(d, p.id, to), COPY.stepMoved(p.name)),
     toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && change((d) => inFolder(withNewCategory(d, name), p.id, name), COPY.newFolder)),
@@ -1584,7 +1584,8 @@ export function App() {
     const next: Doc = from ? {
       ...doc, ...(levels ? { levels } : {}),
       parts: doc.parts.map((p) => p.id === to.id ? { ...p, options: [...p.options, created], layers: p.layers.map((l) => l.only?.includes(from.id) ? { ...l, only: [...l.only, id] } : l) } : p),
-      character: sideTab === "kit" ? character : to.many ? toggled(character, to, id) : withPick(character, to.id, id),
+      // In place of the one it was made from: worn together they would look like one.
+      character: sideTab === "kit" ? character : to.many ? toggled(wornOf(character, to).some((o) => o.id === from.id) ? toggled(character, to, from.id) : character, to, id) : withPick(character, to.id, id),
       partId: to.id, optionId: id, layerId: artworkLayer(doc, to, from)!.id,
     } : withBlankOption(doc, to.id, created);
     change(() => next, from ? COPY.stepCopied(from.name) : COPY.stepAdded(created.name));
@@ -1940,7 +1941,7 @@ export function App() {
         />
         {inDraw && <Crumbs
           doc={doc} part={part} option={option} open={menu === "feature" || menu === "option" ? menu : undefined} setOpen={setMenu} small={small} go={go}
-          newOption={(p) => addOption(undefined, p)} newFeature={(folder) => setAdding({ folder })}
+          newOption={(p, from) => addOption(from, p)} newFeature={(folder) => setAdding({ folder })}
         />}
         </div>
         {sideTabs}

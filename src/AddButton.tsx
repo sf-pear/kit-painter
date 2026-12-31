@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { createPortal } from "react-dom";
-import { ContextMenu } from "./ContextMenu";
+import { ContextMenu, type MenuRow } from "./ContextMenu";
 import { PlusIcon } from "./icons";
 
 /** The one way to add: a plus at the end of the heading of the list it adds to. With `choices` it asks which kind first. */
@@ -8,7 +8,7 @@ export function AddButton({ label, add, choices, disabled }: {
   /** What is added: "New palette". */
   label: string;
   add?: (by: DOMRect) => void;
-  choices?: { name: string; pick: () => void }[];
+  choices?: MenuRow[];
   disabled?: boolean;
 }) {
   const [at, setAt] = useState<DOMRect>(), close = useCallback(() => setAt(undefined), []);

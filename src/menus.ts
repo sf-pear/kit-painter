@@ -36,7 +36,8 @@ export type MenuActs = {
   switchLayer: (l: Layer) => void;
   /** A layer made a mask, or a layer again. */
   useAsMask: (p: Part, l: Layer) => void;
-  newOption: (p: Part) => void;
+  /** `from`: it starts as a copy of that one. */
+  newOption: (p: Part, from?: Option) => void;
   renameSlot: (p: Part) => void;
   /** Nothing: to no folder. */
   toFolder: (p: Part, to: string | undefined) => void;
@@ -75,6 +76,11 @@ export type MenuActs = {
   fit: () => void;
 };
 
+/** The ways to add an option to a feature: with nothing on it, or from one it has. */
+export const newOptionRows = (p: Part, add: MenuActs["newOption"]): MenuRow[] => [
+  { name: COPY.newOption, pick: () => add(p) },
+  { name: COPY.newOptionFrom, disabled: !p.options.length, rows: p.options.map((o) => ({ name: o.name, pick: () => add(p, o) })) },
+];
 /** The rows of the menu for the thing under the pointer. No React here. */
 export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): MenuRow[] {
   const drawn = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
@@ -95,7 +101,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
         "-" as const,
         ]),
         // In Kit the feature's own page has these.
-        ...(on.kit ? [] : [{ name: COPY.newOption, pick: () => act.newOption(p) }]),
+        ...(on.kit ? [] : newOptionRows(p, act.newOption)),
         { name: COPY.renameOpen, pick: () => act.renameSlot(p) },
         { name: COPY.moveToFolder, rows: [
           ...doc.folders.map((f) => place(f.name, f.name)), place(COPY.noFolder, undefined),

@@ -197,6 +197,7 @@ export const COPY = {
   renameShade: "Rename shade",
   newShade: (n: number) => `Shade ${n}`,
   newOption: "New option",
+  newOptionFrom: "New option from",
   createPart: "Add feature",
   cancel: "Cancel",
   many: "Allow multiple",

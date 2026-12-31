@@ -5,10 +5,12 @@ import { COPY } from "./copy";
  * can't be written down here, and `test/touch.test.mjs` fails when no button on screen uses `tip` with its id.
  * `held`: what holding another key does meanwhile, and `as` the button for that.
  */
-type Key = { name: string; keys: readonly string[]; shift?: true; ctrl?: true; held?: { key: string; as: string } };
+type Key = { name: string; keys: readonly string[]; shift?: true; ctrl?: true; /** With Alt, as a browser has them. */ alt?: true; held?: { key: string; as: string } };
 export const KEYS = {
   undo: { name: COPY.undo, keys: ["z"], ctrl: true },
   redo: { name: COPY.redo, keys: ["y"], ctrl: true },
+  back: { name: COPY.goBack, keys: ["arrowleft"], alt: true },
+  forward: { name: COPY.goForward, keys: ["arrowright"], alt: true },
   pick: { name: COPY.pickTool, keys: ["v"] },
   paint: { name: COPY.brush, keys: ["b"] },
   erase: { name: COPY.eraser, keys: ["e"] },
@@ -31,8 +33,9 @@ export const KEYS = {
 } as const satisfies Record<string, Key>;
 export type KeyId = keyof typeof KEYS;
 
+const WRITTEN: Record<string, string> = { arrowleft: "←", arrowright: "→" };
 /** The key as it is written beside a menu row: "Ctrl Z". */
-export const keyHint = (id: KeyId): string => { const k: Key = KEYS[id]; return [k.ctrl && "Ctrl", k.shift && "Shift", k.keys[0]!.toUpperCase()].filter(Boolean).join(" "); };
+export const keyHint = (id: KeyId): string => { const k: Key = KEYS[id]; return [k.ctrl && "Ctrl", k.alt && "Alt", k.shift && "Shift", WRITTEN[k.keys[0]!] ?? k.keys[0]!.toUpperCase()].filter(Boolean).join(" "); };
 /** The tooltip of a button that has a key: its name, and the key. `name`: where the button is called something else just now. */
 export const tip = (id: KeyId, name?: string): string => {
   const k: Key = KEYS[id], held = k.held && (k.held.as === k.name ? `, ${k.held.key}` : `, ${COPY.heldFor(k.held.key, k.held.as)}`);
@@ -42,7 +45,7 @@ export const tip = (id: KeyId, name?: string): string => {
 export const keyOf = (e: Pick<KeyboardEvent, "key" | "shiftKey" | "ctrlKey" | "metaKey" | "altKey">): KeyId | undefined => {
   const steps = undoKey(e);
   if (steps || ((e.ctrlKey || e.metaKey) && !e.altKey)) return steps;
-  const its = (Object.entries(KEYS) as [KeyId, Key][]).filter(([, k]) => !k.ctrl && k.keys.includes(e.key.toLowerCase()));
+  const its = (Object.entries(KEYS) as [KeyId, Key][]).filter(([, k]) => !k.ctrl && (!k.alt || e.altKey) && k.keys.includes(e.key.toLowerCase()));
   return (its.find(([, k]) => !!k.shift === e.shiftKey) ?? its.find(([, k]) => !k.shift))?.[0];
 };
 
@@ -55,6 +58,12 @@ export function listenForKeys(act: () => Record<KeyId, () => void>, may: { steps
       if (!may.steps()) return;
       e.preventDefault();
       act()[id]();
+      return;
+    }
+    if (id === "back" || id === "forward") {
+      // Or the browser leaves the app.
+      e.preventDefault();
+      if (may.rest()) act()[id]();
       return;
     }
     if (!may.rest() || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;

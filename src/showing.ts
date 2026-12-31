@@ -28,13 +28,11 @@ export const WHOLE_CHARACTER: Showing = { hidden: new Set() };
 export const folderKey = (name: string) => `folder:${name}`;
 /** The slots kept showing that are hidden: they stay so while going from slot to slot, until they are shown or the whole character is. */
 const keptHidden = (_doc: Doc, s?: Showing): ReadonlySet<string> => s?.hidden ?? new Set();
-/** The slots a slot is shown with, of those the kit still has. */
-const withOf = (doc: Doc | undefined, id: string): string[] => (doc?.parts.find((p) => p.id === id)?.with ?? []).filter((x) => doc!.parts.some((p) => p.id === x));
-/** Only a slot shows, with the slots it is shown with. `doc` and `was`, what shows now: what is kept showing but hidden there stays hidden. */
-export const justThis = (id: string, doc?: Doc, was?: Showing): Showing => ({ hidden: doc ? keptHidden(doc, was) : new Set(), alone: { by: id, ids: new Set([id, ...withOf(doc, id)]) } });
+/** Only a slot shows. `doc` and `was`, what shows now: what is pinned but hidden there stays hidden. */
+export const justThis = (id: string, doc?: Doc, was?: Showing): Showing => ({ hidden: doc ? keptHidden(doc, was) : new Set(), alone: { by: id, ids: new Set([id]) } });
 /** Whether nothing is hidden, or only the slot being drawn shows: which half of the switch is on. */
 export const isWhole = (s: Showing) => !s.alone && !s.hidden.size;
-export const isJustThis = (s: Showing, drawnId: string, doc?: Doc) => !!s.alone && s.alone.ids.has(drawnId) && s.alone.ids.size === 1 + withOf(doc, drawnId).length;
+export const isJustThis = (s: Showing, drawnId: string) => !!s.alone && s.alone.ids.has(drawnId) && s.alone.ids.size === 1;
 
 const drawnOf = (doc: Doc) => (doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!);
 /** The slots and layers that don't show, by id. */

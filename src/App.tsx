@@ -23,7 +23,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { carriedFrom, carryOf, edgesOf, type Carry } from "./paint/snap";
 import { read, remove, write } from "./store";
 import { dropDeleted, dropKept, keep, noteDeleted, readKept } from "./kept";
-import { keepsShowing, layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
+import { keepsShowing, layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
@@ -56,7 +56,8 @@ import { LayerWindow } from "./PartSettings";
 import { NewPart } from "./NewPart";
 import { axisName, ColourEditor, DeleteColour, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
-import { canHide, previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
+import { NO_TRAIL, leftFrom, samePlace, stepFrom, type Place, type Trail, type Way } from "./places";
+import { canHide, previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
 import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withPaletteOn, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, withColourAt, withColours, withCopy, withLayerPalette, withPicked, type ColourList } from "./lists";
 import { download } from "./download";
 import { Materials } from "./Materials";
@@ -66,7 +67,7 @@ import { nameOnHold } from "./holdname";
 import { MoreButton, type OpenMenu } from "./MoreButton";
 import { keepPageStill, keepPencilDragging } from "./pencil";
 import { Touches } from "./touches";
-import { CheckerIcon, EyeIcon, EyeOffIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { CheckerIcon, EyeIcon, EyeOffIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon, BackIcon, ForwardIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -926,8 +927,9 @@ export function App() {
     if (sheet.current) sheet.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
   };
   const land = () => { const v = gliding.current; gliding.current = null; if (v) setZoom(v); };
-  /** The whole picture, as big as fits. Put on the sheet here too: where fingers left it, React may not know it moved. */
-  const toFit = () => { gliding.current = null; if (sheet.current) sheet.current.style.transform = "translate(0px, 0px) scale(1)"; setZoom(NO_ZOOM); };
+  /** The whole picture, as big as fits; or a view there was before. Put on the sheet here too: where fingers left it, React may not know it moved. */
+  const toFit = () => viewAt(NO_ZOOM);
+  const viewAt = (v: typeof NO_ZOOM) => { gliding.current = null; if (sheet.current) sheet.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`; setZoom(v); };
   useEffect(() => keepPencilDragging(), []);
   useEffect(() => keepPageStill(), []);
   useEffect(() => nameOnHold(), []);
@@ -1297,19 +1299,18 @@ export function App() {
   const [ctx, setCtx] = useState<{ x: number; y: number; on: MenuOn; by: DOMRect } | null>(null);
   const closeCtx = useCallback(() => setCtx(null), []);
   const openCtx: OpenMenu = (at, on) => setCtx({ ...at, on });
-  /** What has Keep showing on, hidden or shown again. */
+  /** What is pinned, hidden or shown again. */
   const togglePinned = () => setShowing((s) => withKeptEyes(doc, s));
   const toggleFaceGuide = () => put((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
   /** Goes to a layer, unless it is the one being drawn. */
   const goTo = (p: Part, l: Layer) => { if (p.id !== part.id || l.id !== layer.id) choosePart(p, l); };
-  const keepFolder = (name: string) => change((d) => withKeptFolder(d, name), COPY.stepIn(name, COPY.keepShowing));
+  const keepFolder = (name: string) => change((d) => withKeptFolder(d, name), COPY.stepIn(name, COPY.pin));
   const keepPerson = (i: number) => change((d) => withKept(d, i), COPY.keepShort);
   const ctxRows = (): MenuRow[] => ctx ? menuRows(doc, ctx.on, {
-    showing, unseen, guide: reference?.optionId, comparing, undo: canUndo, redo: canRedo, grey: greyView, mirror,
+    showing, guide: reference?.optionId, comparing, undo: canUndo, redo: canRedo, grey: greyView, mirror,
     kept: castOf(doc).people.map((p) => !!p.kept),
   }, {
-    only, hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)),
-    switchLayer: (l) => change((d) => withLayerInBuild(d, l.id, l.optional || l.fades ? undefined : "none"), COPY.stepIn(l.name, COPY.canBeEmpty)),
+    only,
     useAsMask: (p, l) => {
       change((d) => withMask(d, l.id, !l.mask), COPY.stepIn(l.name, COPY.useAsMask));
       if (l.id === layer.id) shadeFor({ ...l, mask: l.mask ? undefined : true, snap: undefined }, p);
@@ -1326,9 +1327,8 @@ export function App() {
       change((d) => renamedFolder(d, name, next), COPY.stepRenamed(next));
       setShowing((s) => (s.alone?.by === folderKey(name) ? { ...s, alone: { ...s.alone, by: folderKey(next) } } : s));
     }),
-    keepSlot: (p) => change((d) => withKeptPart(d, p.id), COPY.stepIn(p.name, COPY.keepShowing)),
-    showWith: (p, other) => { const next = withShownWith(doc, p.id, other.id); change(() => next, COPY.stepIn(p.name, COPY.alsoShow)); if (p.id === part.id && isJustThis(showing, part.id, doc)) setShowing((s) => justThis(part.id, next, s)); },
-    keepFolder, moveFolder: (name, by, kit) => change((d) => (kit ? movedInBuild : movedFolder)(d, name, by), COPY.stepMoved(name)),
+    pinSlot: (p) => change((d) => withKeptPart(d, p.id), COPY.stepIn(p.name, COPY.pin)),
+    moveFolder: (name, by, kit) => change((d) => (kit ? movedInBuild : movedFolder)(d, name, by), COPY.stepMoved(name)),
     addSlot: (folder) => setAdding({ folder }),
     ungroup: (name) => { change((d) => ungrouped(d, name), COPY.stepIn(name, COPY.ungroup)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
     clear: (p, l) => void clearLayer(p, l), deleteLayer: (p, l) => void deleteLayer(l, p),
@@ -1361,7 +1361,7 @@ export function App() {
 
   /** What each key does: what its button does. */
   const keyActs: Record<KeyId, () => void> = {
-    undo: () => { if (canUndo) undo(); }, redo: () => { if (canRedo) redo(); },
+    undo: () => { if (canUndo) undo(); }, redo: () => { if (canRedo) redo(); }, back: () => step("back"), forward: () => step("forward"),
     pick: () => choose("pick"), paint: () => choose("paint"), erase: () => choose("erase"), dodge: () => choose("dodge"), burn: () => choose("burn"), push: () => choose("push"),
     smudge: () => choose("smudge"), dropper: () => choose("dropper"), move: () => choose("move"), lasso: () => choose("lasso"), mirror: () => setMirror((m) => !m),
     smaller: () => setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) })), larger: () => setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) })),
@@ -1383,6 +1383,46 @@ export function App() {
     }
     if (to !== "draw") leaveDraw();
     setSideTab(to);
+  };
+
+  // ----- back and forward: where one has been (`src/places.ts`) -----
+  /** What Draw gets back when one returns to it. */
+  type DrawView = { tool: Tool; ink: string; mirror: boolean; greyView: boolean; zoom: typeof NO_ZOOM; showing: Showing; preview: Preview };
+  const here: Place<DrawView> = { tab: sideTab, part: part.id, option: option?.id, layer: layer.id, saved: sideTab === "kit" ? kitOn.saved : undefined, view: { tool, ink, mirror, greyView, zoom, showing, preview } };
+  const [trail, setTrail] = useState<Trail<DrawView>>(NO_TRAIL);
+  /** Where one was when the screen was last drawn, and in which kit. */
+  const wasAt = useRef<{ kit: string; place: Place<DrawView> }>(undefined);
+  // Seen from where one is, not told by whatever went there: so no way to go somewhere can be forgotten.
+  useEffect(() => {
+    if (!ready || creating === "first") { wasAt.current = undefined; return; }
+    const was = wasAt.current, kit = kitId.current;
+    wasAt.current = { kit, place: here };
+    if (was && was.kit === kit && !samePlace(was.place, here)) setTrail((t) => leftFrom(t, was.place));
+  });
+  // Another kit has other places.
+  useEffect(() => setTrail(NO_TRAIL), [kitId.current]);
+  const canStep = { back: !!stepFrom(trail, here, "back", doc), forward: !!stepFrom(trail, here, "forward", doc) };
+  const step = (way: Way) => {
+    const next = ready && !drawing.current && stepFrom(trail, here, way, doc);
+    if (!next) return;
+    const { to } = next, { view } = to;
+    setTrail(next.trail);
+    // Already there, for the effect above: this is no new place.
+    wasAt.current = { kit: kitId.current, place: to };
+    setMenu(undefined);
+    if (to.tab !== "draw") leaveDraw();
+    setSideTab(to.tab);
+    if (to.tab === "build") return;
+    setKitOn(to.saved ? { saved: to.saved } : {});
+    look(to);
+    if (to.tab === "kit") return;
+    const d = now.current.doc, p = d.parts.find((x) => x.id === to.part)!, o = p.options.find((x) => x.id === to.option);
+    if (o && !wornOf(d.character, p).includes(o)) setCharacter((c) => (p.many ? toggled(c, p, o.id) : withPick(c, p.id, o.id)));
+    const l = p.layers.find((x) => x.id === d.layerId);
+    if (l) putOn(l, p);
+    setTool(view.tool); setInk(view.ink); setMirror(view.mirror); setGreyView(view.greyView); setPreview(view.preview);
+    setShowing(view.showing.alone && !stillThere(d, view.showing.alone.by, folderKey) ? { hidden: view.showing.hidden } : view.showing);
+    viewAt(view.zoom);
   };
   const leaveDraw = () => { setGuideOpen(false); setComparing(false); setLoop(null); };
   /** Build as it stands: who is being made, whether that has begun, the kept character it is, and the feature looked at. */
@@ -1791,7 +1831,7 @@ export function App() {
       }, COPY.stepMoved(nameOf(fromId)), `draw:${drag}`),
     },
   };
-  /** What has Keep showing on and can be hidden, and whether all of it is. */
+  /** What is pinned and can be hidden, and whether all of it is. */
   const pinned = doc.parts.filter((p) => keepsShowing(doc, p) && wornOf(character, p).length && canHide(doc, p)), pinnedGone = pinned.every((p) => unseen.has(p.id));
   /** Draw's panels, whichever side each is on. */
   const panels: Record<PanelId, PanelBody> = {
@@ -1891,6 +1931,8 @@ export function App() {
     <div className={`app ${sideTab}${inDraw ? layout.away.map((x) => ` no${x}`).join("") : ""}`} style={{ "--ar": `${W} / ${H}`, "--arn": W / H } as CSSProperties}>
       <header className="top">
         <div className="where">
+        <button className="square" title={tip("back")} aria-label={COPY.goBack} disabled={!canStep.back} onClick={() => step("back")}><BackIcon /></button>
+        <button className="square" title={tip("forward")} aria-label={COPY.goForward} disabled={!canStep.forward} onClick={() => step("forward")}><ForwardIcon /></button>
         <KitMenu
           space={room} pictures={kitPictures} kits={kits} currentId={kitId.current} name={doc.name} open={menu === "kits"} setOpen={(open) => setMenu(open ? "kits" : undefined)}
           openKit={(id) => void switchKit(id)} renameKit={(k) => void renameKit(k)} duplicateKit={(k) => void duplicateKit(k)} downloadKit={(k) => void downloadKit(k)} deleteKit={(k) => void deleteKit(k)}

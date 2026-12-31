@@ -63,6 +63,10 @@ test("keys are told apart by Shift, and Ctrl is left to the browser", () => {
   assert.equal(press("c", { ctrlKey: true }), undefined);
   assert.equal(press("z", { ctrlKey: true }), "undo");
   assert.equal(press("z"), undefined);
+  assert.equal(press("ArrowLeft", { altKey: true }), "back");
+  assert.equal(press("ArrowRight", { altKey: true }), "forward");
+  assert.equal(press("ArrowLeft"), undefined);
+  assert.equal(keys.keyHint("back"), "Alt ←");
   // [ on a Swedish keyboard in Windows.
   assert.equal(press("[", { ctrlKey: true, altKey: true }), "smaller");
 });

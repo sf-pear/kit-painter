@@ -1,6 +1,6 @@
 import { buildOrderOf, canBeMask, canDeleteLayer, folderOf, keepsShowing, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { listFor } from "./lists";
-import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
+import { isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
 import { COPY } from "./copy";
 import { keyHint } from "./keys";
@@ -18,7 +18,6 @@ export type MenuOn =
 /** What the menus read of the app beside the kit. */
 export type MenuState = {
   showing: Showing;
-  unseen: ReadonlySet<string>;
   /** The option used as a guide. */
   guide: string | undefined;
   comparing: boolean;
@@ -31,10 +30,6 @@ export type MenuState = {
 };
 export type MenuActs = {
   only: (what: Part | string) => void;
-  hide: (ids: string[]) => void;
-  hideLayer: (id: string) => void;
-  /** A layer the player can leave off, or no longer. */
-  switchLayer: (l: Layer) => void;
   /** A layer made a mask, or a layer again. */
   useAsMask: (p: Part, l: Layer) => void;
   /** `from`: it starts as a copy of that one. */
@@ -47,10 +42,7 @@ export type MenuActs = {
   settings: (p: Part, l?: Layer) => void;
   deleteSlot: (p: Part) => void;
   renameFolder: (name: string) => void;
-  keepFolder: (name: string) => void;
-  keepSlot: (p: Part) => void;
-  /** Another slot is shown with a slot when only it shows, or no longer. */
-  showWith: (p: Part, other: Part) => void;
+  pinSlot: (p: Part) => void;
   moveFolder: (name: string, by: -1 | 1, kit?: true) => void;
   addSlot: (folder: string) => void;
   ungroup: (name: string) => void;
@@ -82,50 +74,50 @@ export const newOptionRows = (p: Part, add: MenuActs["newOption"]): MenuRow[] =>
   { name: COPY.newOption, pick: () => add(p) },
   { name: COPY.newOptionFrom, disabled: !p.options.length, rows: p.options.map((o) => ({ name: o.name, pick: () => add(p, o) })) },
 ];
-/** The rows of the menu for the thing under the pointer. No React here. */
+/**
+ * The rows of the menu for the thing under the pointer. No React here. In Draw: what shows, what can be added, the thing
+ * itself, then Delete. What has a button on the same line (the eye, the target, a category's pin) is not in the menu too.
+ */
 export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): MenuRow[] {
   const drawn = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
-  const eye = (off: boolean, disabled: boolean, pick: () => void): MenuRow => ({ name: off ? COPY.show : COPY.hide, disabled, pick });
   switch (on.kind) {
     case "slot": {
       const p = doc.parts.find((x) => x.id === on.id);
       if (!p) return [];
       const none = !wornOf(doc.character, p).length, now = folderOf(p);
       const place = (name: string, to: string | undefined): MenuRow => ({ name, on: now === to, pick: () => act.toFolder(p, to) });
-      return [
-        ...(on.kit ? [] : [
-        { name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) },
-        eye(s.unseen.has(p.id), none || !canHide(doc, p), () => act.hide([p.id])),
-        { name: COPY.keepShowing, on: keepsShowing(doc, p), disabled: !p.keep && keepsShowing(doc, p), pick: () => act.keepSlot(p) },
-        // What is kept showing shows anyway.
-        { name: COPY.alsoShow, rows: doc.parts.filter((x) => x.id !== p.id && !keepsShowing(doc, x)).map((x) => ({ name: x.name, on: !!p.with?.includes(x.id), pick: () => act.showWith(p, x) })) },
-        "-" as const,
-        ]),
-        // In Kit the feature's own page has these.
-        ...(on.kit ? [] : newOptionRows(p, act.newOption)),
-        { name: COPY.renameOpen, pick: () => act.renameSlot(p) },
+      const rename: MenuRow = { name: COPY.renameOpen, pick: () => act.renameSlot(p) };
+      const last: MenuRow[] = ["-", { name: COPY.remove, danger: true, disabled: doc.parts.length < 2, pick: () => act.deleteSlot(p) }];
+      // The feature's page has the rest.
+      if (on.kit) return [
+        rename,
         { name: COPY.moveToFolder, rows: [
           ...doc.folders.map((f) => place(f.name, f.name)), place(COPY.noFolder, undefined),
           "-", { name: COPY.newFolderOpen, pick: () => act.toNewFolder(p) },
         ] },
-        ...(on.kit ? [] : [{ name: COPY.slotSettings, pick: () => act.settings(p) }]),
+        ...last,
+      ];
+      return [
+        { name: COPY.showOnly, on: s.showing.alone?.by === p.id, disabled: none, pick: () => act.only(p) },
+        // In a pinned category it is pinned with the rest.
+        { name: COPY.pin, on: keepsShowing(doc, p), disabled: !p.keep && keepsShowing(doc, p), pick: () => act.pinSlot(p) },
         "-",
-        { name: COPY.remove, danger: true, disabled: doc.parts.length < 2, pick: () => act.deleteSlot(p) },
+        ...newOptionRows(p, act.newOption),
+        "-",
+        rename,
+        { name: COPY.slotSettings, pick: () => act.settings(p) },
+        ...last,
       ];
     }
     case "folder": {
-      const its = doc.parts.filter((p) => folderOf(p) === on.name), at = doc.folders.findIndex((f) => f.name === on.name), order = on.kit ? buildOrderOf(doc) : doc.folders.map((f) => f.name), place = order.indexOf(on.name), worn = its.filter((p) => wornOf(doc.character, p).length), can = worn.filter((p) => canHide(doc, p));
+      const order = on.kit ? buildOrderOf(doc) : doc.folders.map((f) => f.name), place = order.indexOf(on.name);
       return [
-        ...(on.kit ? [] : [
-        { name: COPY.showOnly, on: s.showing.alone?.by === folderKey(on.name), disabled: !worn.length, pick: () => act.only(on.name) },
-        eye(can.length > 0 && can.every((p) => s.unseen.has(p.id)), !can.length, () => act.hide(can.map((p) => p.id))),
-        { name: COPY.keepShowing, on: !!doc.folders[at]?.keep, pick: () => act.keepFolder(on.name) },
-        "-" as const,
-        ]),
-        { name: COPY.renameOpen, pick: () => act.renameFolder(on.name) },
         { name: COPY.addPart, pick: () => act.addSlot(on.name) },
+        "-",
+        { name: COPY.renameOpen, pick: () => act.renameFolder(on.name) },
         { name: COPY.moveUp, disabled: place < 1, pick: () => act.moveFolder(on.name, -1, on.kit) },
         { name: COPY.moveDown, disabled: place === order.length - 1, pick: () => act.moveFolder(on.name, 1, on.kit) },
+        "-",
         { name: COPY.ungroup, pick: () => act.ungroup(on.name) },
       ];
     }
@@ -140,12 +132,8 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
         { name: COPY.remove, danger: true, disabled: !canDeleteLayer(p, l), pick: () => act.deleteLayer(p, l) },
       ];
       return [
-        // A mask never shows; what is being drawn always does.
-        eye(s.unseen.has(l.id), none || !!l.mask || (p.id === drawn.id && l.id === doc.layerId), () => act.hideLayer(l.id)),
-        "-",
         { name: COPY.clearShort, disabled: none, pick: () => act.clear(p, l) },
         "-",
-        ...(l.mask ? [] : [{ name: COPY.canBeEmpty, on: !!l.optional || !!l.fades, pick: () => act.switchLayer(l) }]),
         { name: COPY.layerSettings, pick: () => act.settings(p, l) },
         "-",
         { name: COPY.remove, danger: true, disabled: !canDeleteLayer(p, l), pick: () => act.deleteLayer(p, l) },
@@ -187,7 +175,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       { name: COPY.redo, hint: keyHint("redo"), disabled: !s.redo, pick: act.redo },
       "-",
       { name: COPY.wholeCharacter, hint: keyHint("whole"), on: isWhole(s.showing), pick: act.whole },
-      { name: COPY.justThis, hint: keyHint("whole"), on: isJustThis(s.showing, drawn.id, doc), pick: act.justThis },
+      { name: COPY.justThis, hint: keyHint("whole"), on: isJustThis(s.showing, drawn.id), pick: act.justThis },
       "-",
       { name: COPY.inColour, hint: keyHint("grey"), on: !s.grey, pick: () => act.grey(false) },
       { name: COPY.inGrey, hint: keyHint("grey"), on: s.grey, pick: () => act.grey(true) },

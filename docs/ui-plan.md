@@ -21,6 +21,16 @@ Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the a
 - A deleted drawing stays until undo can't bring it back.
 - Not undone: another canvas size, more than 40 drawings replaced at once (both start undo again), and what is not in the kit: whole kits, layouts, your own guides, the traced picture.
 
+**Back and forward** (`src/places.ts`; agreed by the owner, 2026-12-31): straight arrows at the start of the top bar, plain like the rest of it, and Alt with ← or →. Undo changes the kit; back only changes what is looked at.
+- A place is an option in Draw, a feature's page or a kept character in Kit, and Build as a whole (it has its own steps). Another layer, or a window, is no new place.
+- Draw comes back as it was left: layer, zoom, tool, colour, mirror, grey or colour, and what shows. In Kit the feature or character is back.
+- As in a browser, going somewhere new leaves nothing to go forward to. What was deleted is passed over. Another kit, or a reload, starts again; the last 100 are kept.
+- The app sees that the place changed (one effect in `src/App.tsx`), so a new way to go somewhere needs nothing added.
+
+**Menus in "On the canvas"** (`src/menus.ts`; agreed by the owner, 2026-12-31): what shows, what can be added, the thing itself, Delete. What has a button on the same line (eye, target, a category's pin) is not in the menu. What sets the kit up is in Kit: Move to category, a layer's Allow none.
+- **Pin** (was "Keep showing"): stays when something else is shown with Show only. On a category it is the pin on its line.
+- "Also show" is gone, with the `with` field: after Show only, the eyes bring back whatever is wanted.
+
 **Fingers on the canvas** (`src/touches.ts`): two move and zoom, a tap with two is undo and with three is redo. A finger paints only once it has moved a little or lifted, as a second one may follow. 100% is the whole picture, fitted. Behind the drawing are checkers, dark or light, kept in the browser.
 
 **Icons** are Phosphor's, duotone, all in `src/icons.tsx`. One made only of lines is bold, as it has nothing to fill.
@@ -121,7 +131,7 @@ Folders are made, renamed and ordered here. So are palettes: the palette menu at
    - The picker's three sliders have their names beside them.
    - Version and date in the kit menu, with "Check for updates" and "Save and update" (`src/version.ts`, `version.json` written at build). It never reloads by itself.
    - Test characters have a lock ("Don't change"), not a pin. The pin now only means "keep showing".
-   - A slot can be kept showing by itself, and can say which other slots show with it when only it shows ("Also show", in the slot's menu). `keep` and `with` on a slot, in `docs/kit-format.md`.
+   - A slot can be kept showing by itself: `keep` on a slot, in `docs/kit-format.md`. ("Also show", which came with it, is gone.)
    - Docs: the prototype migration plan is deleted, `docs/plan.md` is trimmed to what is not built, research is in `docs/research/`, and there is a `CLAUDE.md`.
    **The colour picker is done, on `main` (2026-12-30):** the classic kind (her word, after trying a field with only a hue bar): one field to tap or drag in, then hue, saturation and brightness as three sliders that move with it, the colour before beside the new one (tap to go back), and the code (`src/ColourDot.tsx`). It works with a finger and the Pencil, and is also what picks the colour painted with on a layer that keeps its colours. Brush feel and the iPad wait for what Sabrina finds on the real iPad.
 

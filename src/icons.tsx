@@ -1,4 +1,6 @@
 import type { Icon } from "@phosphor-icons/react";
+import { ArrowLeftIcon as ArrowLeft } from "@phosphor-icons/react/dist/csr/ArrowLeft";
+import { ArrowRightIcon as ArrowRight } from "@phosphor-icons/react/dist/csr/ArrowRight";
 import { ArrowUUpLeftIcon as ArrowUUpLeft } from "@phosphor-icons/react/dist/csr/ArrowUUpLeft";
 import { ArrowUUpRightIcon as ArrowUUpRight } from "@phosphor-icons/react/dist/csr/ArrowUUpRight";
 import { ArrowsOutCardinalIcon as ArrowsOutCardinal } from "@phosphor-icons/react/dist/csr/ArrowsOutCardinal";
@@ -65,6 +67,9 @@ export const DodgeIcon = duo(Sun);
 export const BurnIcon = duo(Moon);
 export const LiquifyIcon = duo(Waves);
 export const SmudgeIcon = duo(HandPointing);
+/** Back and forward are straight, undo and redo are bent: one moves you, the other changes the kit. */
+export const BackIcon = line(ArrowLeft);
+export const ForwardIcon = line(ArrowRight);
 export const UndoIcon = line(ArrowUUpLeft);
 export const RedoIcon = line(ArrowUUpRight);
 export const MirrorIcon = duo(FlipHorizontal);

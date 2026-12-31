@@ -172,7 +172,7 @@ export function CanvasPanel({ doc, part, option, folded, foldGroup, unseen, alon
                   {eye(name, gone, !can.length, () => act.hide(can.map((p) => p.id)))}
                   {onlyButton(name, name, !wearing.length)}
                   <button className="linename" aria-expanded={shown} onClick={() => foldGroup(name)}>{shown ? <ChevronDownIcon /> : <ChevronRightIcon />}<span className="names"><span>{name}</span></span></button>
-                  <button className="bare pin" aria-pressed={!!g.keep} title={COPY.tips.keep} aria-label={COPY.keepShowingIt(name)} onClick={() => act.keepFolder(name)}><PinIcon on={!!g.keep} /></button>
+                  <button className="bare pin" aria-pressed={!!g.keep} title={COPY.tips.keep} aria-label={COPY.pinIt(name)} onClick={() => act.keepFolder(name)}><PinIcon on={!!g.keep} /></button>
                   {more(name, menu)}
                 </div>
                 {shown && wearing.map(slot)}

@@ -3,6 +3,7 @@ import { listFor } from "./lists";
 import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
 import { COPY } from "./copy";
+import { keyHint } from "./keys";
 
 /** What a menu is opened on. Everything by id, so it is still right when the kit changes under it. */
 export type MenuOn =
@@ -180,20 +181,21 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       { name: COPY.newPerson, pick: () => act.newPerson(on.i) },
       { name: COPY.savePreset, pick: () => act.savePerson(on.i) },
     ];
+    // Every row has a key, so it has a button too (`src/keys.ts`): there is no "…" for the canvas.
     case "canvas": return [
-      { name: COPY.undo, hint: "Ctrl Z", disabled: !s.undo, pick: act.undo },
-      { name: COPY.redo, hint: "Ctrl Y", disabled: !s.redo, pick: act.redo },
+      { name: COPY.undo, hint: keyHint("undo"), disabled: !s.undo, pick: act.undo },
+      { name: COPY.redo, hint: keyHint("redo"), disabled: !s.redo, pick: act.redo },
       "-",
-      { name: COPY.wholeCharacter, hint: "S", on: isWhole(s.showing), pick: act.whole },
-      { name: COPY.justThis, hint: "S", on: isJustThis(s.showing, drawn.id, doc), pick: act.justThis },
+      { name: COPY.wholeCharacter, hint: keyHint("whole"), on: isWhole(s.showing), pick: act.whole },
+      { name: COPY.justThis, hint: keyHint("whole"), on: isJustThis(s.showing, drawn.id, doc), pick: act.justThis },
       "-",
-      { name: COPY.inColour, hint: "C", on: !s.grey, pick: () => act.grey(false) },
-      { name: COPY.inGrey, hint: "C", on: s.grey, pick: () => act.grey(true) },
+      { name: COPY.inColour, hint: keyHint("grey"), on: !s.grey, pick: () => act.grey(false) },
+      { name: COPY.inGrey, hint: keyHint("grey"), on: s.grey, pick: () => act.grey(true) },
       "-",
-      { name: COPY.mirror, hint: "M", on: s.mirror, pick: act.mirror },
-      { name: COPY.faceGuide2, hint: "G", on: !!doc.guide?.on, pick: act.faceGuide },
-      { name: COPY.fitShort, hint: "0", pick: act.fit },
-      { name: COPY.compare, hint: "P", on: s.comparing, pick: () => act.compare() },
+      { name: COPY.mirror, hint: keyHint("mirror"), on: s.mirror, pick: act.mirror },
+      { name: COPY.faceGuide2, hint: keyHint("guide"), on: !!doc.guide?.on, pick: act.faceGuide },
+      { name: COPY.fitShort, hint: keyHint("fit"), pick: act.fit },
+      { name: COPY.compare, hint: keyHint("compare"), on: s.comparing, pick: () => act.compare() },
     ];
   }
 }

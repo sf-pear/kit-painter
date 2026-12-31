@@ -1,7 +1,7 @@
-import { useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { hasLayer, pictureKey, CATEGORY, buildGroups, categoryAt, categoryEnd, featureAt, folderOf, inFolder, kitRows, optionDrawn, withFading, withLayerInBuild, wornOf, type Doc, type Layer, type Option, type Part, type Saved } from "./kit";
 import type { Ask } from "./Ask";
-import type { MenuOn } from "./menus";
+import { MoreButton, type OpenMenu } from "./MoreButton";
 import { Check } from "./Check";
 import { COPY, materialName } from "./copy";
 import { Dots, PaletteDropdown, type PaletteActs } from "./PaletteDropdown";
@@ -10,7 +10,7 @@ import { FolderPick } from "./FolderPick";
 import { CloseButton } from "./CloseButton";
 import { AddButton } from "./AddButton";
 import { NameEdit } from "./NameEdit";
-import { ChevronDownIcon, ChevronRightIcon, GripIcon, MaskIcon, MoreIcon, PencilIcon, TrashIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon, GripIcon, MaskIcon, PencilIcon, TrashIcon } from "./icons";
 import { mainLayer, unusedPalettes } from "./lists";
 import type { ChangeKit } from "./stepping";
 import { useReorder } from "./reorder";
@@ -36,7 +36,7 @@ export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
   fold: (name: string) => void;
   act: {
     pick: (p: Part) => void;
-    menu: (e: MouseEvent, on: MenuOn) => void;
+    menu: OpenMenu;
     newFeature: (category?: string) => void;
     newCategory: () => void;
     /** A feature or category moved; `drag` is the same during one drag. */
@@ -67,12 +67,12 @@ export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
   const row = (p: Part) => {
     const undrawn = todoOf(p);
     return (
-      <div className={`featurerow${p === part ? " on" : ""}${features.dragging === p.id ? " dragging" : ""}`} key={p.id} data-move={p.id}>
-        <button className="rowface" aria-pressed={p === part} onClick={() => act.pick(p)} onContextMenu={(e) => act.menu(e, { kind: "slot", id: p.id, kit: true })}>
+      <div className={`featurerow${p === part ? " on" : ""}${features.dragging === p.id ? " dragging" : ""}`} key={p.id} data-move={p.id} data-thing>
+        <button className="rowface" aria-pressed={p === part} onClick={() => act.pick(p)}>
           {undrawn < p.options.length ? <canvas width={96} height={96} ref={small(`slot:${p.id}`)} /> : <span className="notyet" />}
-          <span className="names"><b>{p.name}</b><span><small>{COPY.optionCount(p.options.length)}</small>{undrawn > 0 && <span className="todraw">{COPY.toDraw(undrawn)}</span>}</span></span>
-          <Dots doc={doc} id={paletteOf(p)} />
+          <span className="names"><b>{p.name}</b><span><small>{COPY.optionCount(p.options.length)}</small>{undrawn > 0 && <span className="todraw">{COPY.toDraw(undrawn)}</span>}<Dots doc={doc} id={paletteOf(p)} /></span></span>
         </button>
+        <MoreButton name={p.name} on={{ kind: "slot", id: p.id, kit: true }} open={act.menu} />
         <button className="grip" title={COPY.tips.move} aria-label={COPY.dragFeature(p.name)} {...features.handle(p.id)}><GripIcon /></button>
       </div>
     );
@@ -83,9 +83,9 @@ export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
       {todo > 0 && <div className="pill"><button className="small" aria-pressed={!left} onClick={() => setOnly(false)}>{COPY.all} {all}</button><button className="small" aria-pressed={left} onClick={() => setOnly(true)}>{COPY.toDrawOne} {todo}</button></div>}
       {groups.map((g) => ({ ...g, shown: g.parts.filter((p) => !left || todoOf(p)) })).filter((g) => !left || g.shown.length).map((g) => (
         <div className={`featuregroup${categories.dragging === CATEGORY + g.name ? " dragging" : ""}`} role="group" aria-label={g.name ?? COPY.noFolder} key={g.name ?? ""} {...(g.name ? { "data-category": "" } : {})}>
-          {g.name && <div className="groupline" data-move={CATEGORY + g.name}>
-            <button className="foldername" aria-expanded={!folded.has(g.name)} onClick={() => fold(g.name!)} onContextMenu={(e) => act.menu(e, { kind: "folder", name: g.name!, kit: true })}>{folded.has(g.name) ? <ChevronRightIcon /> : <ChevronDownIcon />}<span>{g.name}</span></button>
-            <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(g.name)} onClick={(e) => act.menu(e, { kind: "folder", name: g.name!, kit: true })}><MoreIcon /></button>
+          {g.name && <div className="groupline" data-thing data-move={CATEGORY + g.name}>
+            <button className="foldername" aria-expanded={!folded.has(g.name)} onClick={() => fold(g.name!)}>{folded.has(g.name) ? <ChevronRightIcon /> : <ChevronDownIcon />}<span>{g.name}</span></button>
+            <MoreButton name={g.name} on={{ kind: "folder", name: g.name, kit: true }} open={act.menu} />
             <AddButton label={COPY.addPart} add={() => act.newFeature(g.name)} />
             <button className="grip" title={COPY.tips.move} aria-label={COPY.dragCategory(g.name)} {...categories.handle(CATEGORY + g.name)}><GripIcon /></button>
           </div>}
@@ -159,7 +159,7 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
     draw: (o: Option) => void;
     /** Adds an option with nothing drawn; says its id. */
     plan: () => string;
-    menu: (e: MouseEvent, on: MenuOn) => void;
+    menu: OpenMenu;
     /** What a layer is coloured by. */
     palette: PaletteActs;
     /** Asks, then deletes the feature. */
@@ -200,7 +200,7 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
         <div className="layerrows">
           {listed.map((l) => {
             return (
-              <div className={`layerrow${l.mask && shown.length ? " under" : ""}`} role="group" aria-label={l.name} key={l.id}>
+              <div className={`layerrow${l.mask && shown.length ? " under" : ""}`} role="group" aria-label={l.name} key={l.id} data-thing>
                 <div className="names">
                   {l.mask && <span className="maskmark" role="img" title={COPY.maskBadge} aria-label={COPY.maskBadge}><MaskIcon /></span>}
                   <NameEdit key={String(fresh === l.id)} value={l.name} set={(name) => edit((p) => ({ layers: p.layers.map((x) => (x.id === l.id ? { ...x, name } : x)) }), COPY.stepRenamed(name))} fresh={fresh === l.id} />
@@ -214,7 +214,7 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
                   <Check label={COPY.canBeEmpty} checked={!!l.optional || !!l.fades} set={(yes) => act.change((d) => withLayerInBuild(d, l.id, yes ? "none" : undefined), COPY.stepIn(l.name, COPY.canBeEmpty))} />
                   <Check label={COPY.fades} checked={!!l.fades} set={(yes) => act.change((d) => withLayerInBuild(d, l.id, yes ? "opacity" : "none"), COPY.stepIn(l.name, COPY.fades))} />
                 </div>}
-                <button className="bare more" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(l.name)} onClick={(e) => act.menu(e, { kind: "layer", id: l.id, kit: true })}><MoreIcon /></button>
+                <MoreButton name={l.name} on={{ kind: "layer", id: l.id, kit: true }} open={act.menu} />
               </div>
             );
           })}
@@ -226,12 +226,12 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
           {part.options.map((o) => {
             const ready = optionDrawn(part, o, isDrawn), its = layers.filter((l) => hasLayer(l, o));
             return (
-              <div className={`optioncard${o === option ? " on" : ""}`} key={o.id}>
-                <button className="optionface" aria-label={o.name} aria-pressed={o === option} onClick={() => act.pick(o)} onContextMenu={(e) => act.menu(e, { kind: "option", id: o.id, kit: true })}>{ready ? <canvas width={400} height={400} ref={small(`plan:${o.id}`)} /> : <span className="notyet"><span className="todraw">{COPY.toDrawOne}</span></span>}</button>
+              <div className={`optioncard${o === option ? " on" : ""}`} key={o.id} data-thing>
+                <button className="optionface" aria-label={o.name} aria-pressed={o === option} onClick={() => act.pick(o)}>{ready ? <canvas width={400} height={400} ref={small(`plan:${o.id}`)} /> : <span className="notyet"><span className="todraw">{COPY.toDrawOne}</span></span>}</button>
                 <div className="planline">
                   <NameEdit value={o.name} set={(name) => editOption(o.id, { name }, COPY.stepRenamed(name))} fresh={fresh === o.id} />
                   <button className="small withicon drawit" aria-label={COPY.drawOn(o.name)} title={COPY.tips.draw} onClick={() => act.draw(o)}><PencilIcon /><span>{COPY.tips.draw}</span></button>
-                  <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(o.name)} onClick={(e) => act.menu(e, { kind: "option", id: o.id, kit: true })}><MoreIcon /></button>
+                  <MoreButton name={o.name} on={{ kind: "option", id: o.id, kit: true }} open={act.menu} />
                 </div>
                 <textarea rows={1} aria-label={COPY.about} placeholder={COPY.about} value={o.about ?? ""} onChange={(e) => editOption(o.id, { about: e.target.value || undefined }, COPY.stepIn(o.name, COPY.about), `about:${o.id}`)} />
                 {its.length > 1 && <div className="boxes" role="group" aria-label={COPY.layers}>

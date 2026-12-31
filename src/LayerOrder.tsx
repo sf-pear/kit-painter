@@ -61,7 +61,7 @@ export function LayerOrder({ doc, change, small, hidden, toggle }: {
                     if (e.key === "ArrowDown") { e.preventDefault(); place(id, shown + 1); }
                   }}
                 ><GripIcon /></button>
-                <button className="bare" aria-label={"Show "+name} aria-pressed={!hidden.has(id)} onClick={() => toggle(id)}>{hidden.has(id) ? <EyeOffIcon/> : <EyeIcon/>}</button>
+                <button className="bare" title={hidden.has(id) ? COPY.show : COPY.hide} aria-label={"Show "+name} aria-pressed={!hidden.has(id)} onClick={() => toggle(id)}>{hidden.has(id) ? <EyeOffIcon/> : <EyeIcon/>}</button>
                 <canvas className="mini" width={80} height={80} ref={small("layer:"+id)} />
                 <span>{name}</span>
               </div>

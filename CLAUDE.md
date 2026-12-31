@@ -19,4 +19,5 @@ A drawing app for character kits: a part is painted once in grey and shown in an
 - The app runs at http://localhost:5199 (`npm run dev`). Use only that address, and check changes there.
 - `npx tsc --noEmit` and `npm test` before a commit. Tests are `test/*.mjs`, run with `node --test`; a `.ts` test file doesn't run.
 - The kit's rules are in `src/kit.ts`, `src/lists.ts` and `src/showing.ts`, with no React. Screens are files of their own in `src/`.
+- Every action has a button to tap; right-click, keys and gestures are only quicker ways to it. Menus open from `MoreButton`, keys are in `KEYS` (`src/keys.ts`), and `test/touch.test.mjs` checks both.
 - Touch and the Apple Pencil count as much as the mouse: what is dragged must be named in `DRAGGED` in `src/pencil.ts`.

@@ -8,6 +8,13 @@ Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the a
 - Edit: the pencil.
 - Everything else that can be done to a thing: its "…" menu.
 
+**Mouse, keys and touch.** Every action has a button to tap. Right-click, keys and gestures are only quicker ways to it, as Apple asks of context menus and gestures.
+- **Menus**: `MoreButton` (`src/MoreButton.tsx`) is the "…", and it alone hears the right-click on its thing. A right-click menu without a "…" can't be made. In a list where one is picked (colours), the "…" is for that one.
+- **Keys**: all in `KEYS` (`src/keys.ts`), each with the name of its button, which shows the key in its tooltip (`tip`). The canvas has a right-click menu and no "…": each of its rows has a key, so a button too.
+- **Names**: a button with only an icon has a `title`. A mouse rests on it to read it, a finger or a pen holds it (`src/holdname.ts`); letting go then doesn't press it.
+- **Dragging** is by pointer (`src/reorder.ts`), never the browser's own drag. Nothing shows only on hover, or needs a double-click, a wheel or a held key (the wheel zooms, as two fingers and the zoom bar do).
+- `test/touch.test.mjs` fails when one of these is broken.
+
 **Undo and redo** work the same everywhere. Every change to the kit goes through `change` in `src/App.tsx`, with a name for History (`src/stepping.ts`, `src/paint/steps.ts`); nothing else sets the kit but `put`, for what is no step: what is picked, the guide on or off, a kit opened.
 - One drag, or one visit to a text box, is one step.
 - Kit and Draw share one undo. It goes to the place the change was made and shows it. Build has its own, for the character being made; Finish is one step in the kit (decided by the owner, 2026-12-31).

@@ -1,5 +1,6 @@
 :root {
   --ground: #1b1b1f; --well: #1f1f24; --panel: #232328; --raised: #2c2c33; --hover: #303038; --on: #44444e; --canvas: #2f2a36;
+  --checker: repeating-conic-gradient(#5c5c64 0% 25%, #4c4c54 0% 50%); --checker-light: repeating-conic-gradient(#f4f4f6 0% 25%, #dcdce0 0% 50%);
   --line: #34343b; --edge: #3d3d45; --outline: #8f8f9c;
   --text: #e8e6e3; --text-soft: #a3a1a8; --chosen: #b9b6c0; --action: #d9d6e0; --here: #4a5672; --here-line: #8fa5dc; --attention: #e7a35c;
   --radius-picture: 4px; --radius-control: 6px; --radius-card: 8px;
@@ -310,7 +311,8 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .reftag { position: absolute; top: 8px; left: 8px; padding: 1px 5px; border-radius: 4px; background: #22d3eecc; color: #06282d; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
 .hint.live { display: flex; align-items: center; gap: 10px; pointer-events: auto; z-index: 2; }
 /* The trace image: under the drawing (the canvas's own background moves to the box) or over it. */
-.sheet { background: #2f2a36; border-radius: 4px; overflow: hidden; }
+.sheet { background: var(--checker) 50% / 16px 16px; border-radius: 4px; overflow: hidden; }
+.sheet.light { background: var(--checker-light) 50% / 16px 16px; }
 .sheet .painting { position: relative; background: none; }
 .trace { position: absolute; max-width: none; pointer-events: none; -webkit-user-drag: none; }
 .tracemove { position: absolute; inset: 0; cursor: move; touch-action: none; }
@@ -553,7 +555,7 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .shape { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 44px; padding: 4px 8px; text-align: left; }
 .shapename { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Lighter squares than elsewhere: the darkest shade shows on them too. */
-.brushpreview { display: block; width: 100%; height: 56px; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#5c5c64 0% 25%, #4c4c54 0% 50%) 50% / 12px 12px; border: 1px solid #34343b; }
+.brushpreview { display: block; width: 100%; height: 56px; object-fit: contain; border-radius: 6px; background: var(--checker) 50% / 12px 12px; border: 1px solid #34343b; }
 .brushbtn { display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 8px; }
 .brushbtn .brushname { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brushbtn svg:last-child { width: 14px; height: 14px; flex: none; opacity: 0.7; }
@@ -806,3 +808,8 @@ input[type="checkbox"]:checked::after { content: ""; width: 35%; height: 65%; ma
 
 /* The icons' second tone: Phosphor's own is too faint on a dark panel. */
 svg > [opacity="0.2"] { opacity: 0.38; }
+/* On a narrow canvas the buttons in its corner go under the zoom bar, which would cover them. */
+@container (max-width: 560px) {
+  .square.onstage { top: 60px; }
+  .guidepanel { top: 98px; }
+}

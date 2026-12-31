@@ -26,3 +26,10 @@ export function keepPencilDragging(): () => void {
   document.addEventListener("touchmove", move, { passive: false });
   return () => { document.removeEventListener("touchstart", start); document.removeEventListener("touchmove", move); };
 }
+
+/** Safari on an iPad zooms the whole page when two fingers land outside the canvas, whatever the page asks for. */
+export function keepPageStill(): () => void {
+  const stop = (e: Event) => e.preventDefault(), kinds = ["gesturestart", "gesturechange"];
+  for (const kind of kinds) document.addEventListener(kind, stop, { passive: false });
+  return () => { for (const kind of kinds) document.removeEventListener(kind, stop); };
+}

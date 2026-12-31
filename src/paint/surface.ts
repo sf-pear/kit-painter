@@ -95,7 +95,8 @@ export class Surface {
     this.canvas = document.createElement("canvas");
     this.canvas.width = w;
     this.canvas.height = h;
-    this.ctx = this.canvas.getContext("2d")!;
+    // Kept in memory, not on the graphics card: every stroke reads the whole layer back, which is slow from there.
+    this.ctx = this.canvas.getContext("2d", { willReadFrequently: true })!;
   }
 
   /** The layer as it is now, to go back to later (`restore`). */

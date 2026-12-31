@@ -37,6 +37,7 @@ import { MinusIcon as Minus } from "@phosphor-icons/react/dist/csr/Minus";
 import { TrashIcon as Trash } from "@phosphor-icons/react/dist/csr/Trash";
 import { PlusIcon as Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { PushPinIcon as PushPin } from "@phosphor-icons/react/dist/csr/PushPin";
+import { CheckerboardIcon as Checkerboard } from "@phosphor-icons/react/dist/csr/Checkerboard";
 import { RulerIcon as Ruler } from "@phosphor-icons/react/dist/csr/Ruler";
 import { SidebarSimpleIcon as SidebarSimple } from "@phosphor-icons/react/dist/csr/SidebarSimple";
 import { SubtractIcon as Subtract } from "@phosphor-icons/react/dist/csr/Subtract";
@@ -82,6 +83,7 @@ export const ChevronDownIcon = line(CaretDown);
 export const ChevronRightIcon = line(CaretRight);
 /** Three dots: what else can be done. */
 export const MoreIcon = line(DotsThree);
+export const CheckerIcon = duo(Checkerboard);
 export const RulerIcon = duo(Ruler);
 /** Into the app, and out of it. */
 export const ImportIcon = duo(DownloadSimple);

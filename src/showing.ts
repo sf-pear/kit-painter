@@ -1,4 +1,5 @@
-import { folderOf, keepsShowing, wornOf, type Doc, type Part } from "./kit";
+import { folderOf, hasLayer, isOff, keepsShowing, layerFade, wornOf, type Character, type Doc, type Part } from "./kit";
+import { axesOf, axisOf, colourOf, listFor } from "./lists";
 
 /**
  * What the canvas shows while drawing. Only a view: the character still wears what is hidden, and nothing here is
@@ -79,4 +80,15 @@ export function showOnly(doc: Doc, s: Showing, what: Part | string): Showing {
 export function drawnIn(doc: Doc, folder: string): Part | undefined {
   const its = doc.parts.filter((p) => folderOf(p) === folder).reverse();
   return its.find((p) => p.id === drawnOf(doc).id) ?? its.find((p) => wornOf(doc.character, p).length) ?? its[0];
+}
+
+/** Whether a character has something on that takes its colour from a choice. One that is only remembered (makeup, with none on) isn't seen. */
+const showsChoice = (doc: Doc, c: Character, axis: string) =>
+  doc.parts.some((p) => p.layers.some((l) => !l.mask && axisOf(doc, l) === axis && !isOff(c, l) && layerFade(c, p, l) > 0 && wornOf(c, p).some((o) => hasLayer(l, o))));
+/** How many characters show a colour: the presets, and the one on the canvas unless it is one of them. */
+export function wearersOf(doc: Doc, listId: string, id: string): number {
+  const axes = axesOf(doc).filter((a) => listFor(doc, a).id === listId);
+  const look = ({ picks, colours, fades }: Character) => JSON.stringify([picks, colours, fades]);
+  const all: Character[] = [...(doc.saved.some((s) => look(s) === look(doc.character)) ? [] : [doc.character]), ...doc.saved];
+  return all.filter((c) => axes.some((a) => colourOf(doc, c, a).id === id && showsChoice(doc, c, a))).length;
 }

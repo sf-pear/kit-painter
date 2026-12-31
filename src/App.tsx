@@ -62,8 +62,9 @@ import { download } from "./download";
 import { Materials } from "./Materials";
 import { PEOPLE, comparisons, lineupOf, type CompareBy, type Lineup } from "./comparing";
 import { History } from "./History";
-import { keepPencilDragging } from "./pencil";
-import { MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
+import { keepPageStill, keepPencilDragging } from "./pencil";
+import { Touches } from "./touches";
+import { CheckerIcon, MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
 import { WHOLE, clampView, cropOfView, type View } from "./view";
 import { Crowd } from "./Crowd";
 
@@ -79,6 +80,8 @@ const LOW_ROOM = 0.8;
  * The same limit, and the same rules while a pen is down, as Pixel Forge's canvas.
  */
 const PALM_PX = 100;
+/** How far (CSS px) a finger moves before it paints. */
+const FINGER_SLACK = 5;
 const NO_ZOOM = { z: 1, x: 0, y: 0 };
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 16;
@@ -107,7 +110,12 @@ const SMALLEST_RING = 5;
 const CLOSEST = 4;
 /** How long one frame may spend on a stroke (liquify with a big brush): the rest waits for the next. */
 const WORK_MS = 6;
+/** How often the small pictures follow a stroke. */
+const SMALLS_MS = 150;
 const START_TOOL: Tool = { use: "paint", tip: "ink", size: TIPS.ink.size, soft: softOfTip("ink"), strength: 1, retouch: 0.2, push: 1, shade: baseShade(START, START.parts[0]!.layers[0]!) };
+/** The zoom's slider: each part of it zooms by as many times, so half as big is as easy to reach as twice. */
+const zoomToSlider = (z: number) => Math.round((Math.log(z / MIN_ZOOM) / Math.log(MAX_ZOOM / MIN_ZOOM)) * 1000);
+const sliderToZoom = (v: number) => MIN_ZOOM * (MAX_ZOOM / MIN_ZOOM) ** (v / 1000);
 /** Logarithmic brush-size slider (0..1000 <-> 1..300px) so 1–30px gets smooth 1px precision across the first half. */
 const sizeToSlider = (size: number) => Math.round((Math.log(Math.max(1, Math.min(300, size))) / Math.log(300)) * 1000);
 const sliderToSize = (v: number) => Math.max(1, Math.min(300, Math.round(300 ** (v / 1000))));
@@ -139,6 +147,10 @@ export function App() {
   const layoutsRead = useRef(false), layout = layouts.now;
   useEffect(() => { void read<unknown>("layouts").then((kept) => { layoutsRead.current = true; if (kept) setLayouts(readLayouts(kept)); }); }, []);
   useEffect(() => { if (layoutsRead.current) void write("layouts", layouts); }, [layouts]);
+  /** The checkers behind the drawing: dark, or light for dark drawings. Kept in this browser. */
+  const [lightBack, setLightBack] = useState(false);
+  useEffect(() => { void read<boolean>("light-back").then((kept) => { if (kept) setLightBack(true); }); }, []);
+  const flipBack = () => { setLightBack(!lightBack); void write("light-back", !lightBack); };
   const setLayout = (to: (l: Layout) => Layout) => setLayouts((all) => ({ ...all, now: to(all.now) }));
   const panelDrag = usePanelDrag(setLayout);
   const [compareBy, setCompareBy] = useState<"colours" | "options">("colours");
@@ -363,7 +375,7 @@ export function App() {
   const shadeName = shadeOn ? shadeOn.name : shadeless ? "" : COPY.shadeAt(COPY.greyNumber(tool.shade / 255));
 
   // ----- showing: every view is a character's layers stacked, each through its material's ramp -----
-  const frame = useRef(0);
+  const frame = useRef(0), smallsAt = useRef(0);
   /** The layer a stroke is on, and whether the pen has lifted: a frame does a little of what the stroke still needs. */
   const working = useRef<{ id: string; lifted: boolean } | null>(null);
   const lifted = useRef<() => void>(() => undefined);
@@ -433,6 +445,9 @@ export function App() {
         stale.current.add(job.id);
         if (more) show(); else if (job.lifted) lifted.current();
       }
+      // While a stroke is under way the canvas is shown every frame, and the small pictures a few times a second.
+      const time = performance.now(), smallToo = !working.current || time - smallsAt.current >= SMALLS_MS;
+      if (smallToo) smallsAt.current = time;
       for (const id of stale.current) if (painting.has(id)) mapper.setLayer(id, painting.layer(id).canvas);
       stale.current.clear();
       const d = now.current.doc;
@@ -472,6 +487,7 @@ export function App() {
           main.current,
         );
       }
+      if (!smallToo) return;
       if (grey.current) {
         const isolated = drawn && !l.mask && !now.current.greyView
           ? stackOf(d, wearingOnly(c, p, drawn.id), skinOf(d, c), p).filter((x) => x.id === drawnKey).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }))
@@ -666,7 +682,7 @@ export function App() {
     // Measured while they were still coming in, some would count as empty.
     boxes.current.clear(); prints.current.clear();
     put(d);
-    setZoom(NO_ZOOM);
+    toFit();
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
     if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
     return true;
@@ -749,7 +765,7 @@ export function App() {
     startOver(d.width, d.height);
     put({ ...d, guide: defaultGuide(d.width, d.height) });
     setSideTab("kit"); setKitOn({});
-    setZoom(NO_ZOOM);
+    toFit();
     const l = d.parts[0]!.layers.at(-1)!;
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
   };
@@ -841,7 +857,7 @@ export function App() {
     noted();
     put((d) => ({ ...d, width, height }));
     setSizing(false);
-    setZoom(NO_ZOOM);
+    toFit();
   };
 
   /** A picture changed. */
@@ -908,7 +924,10 @@ export function App() {
     if (sheet.current) sheet.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.z})`;
   };
   const land = () => { const v = gliding.current; gliding.current = null; if (v) setZoom(v); };
+  /** The whole picture, as big as fits. Put on the sheet here too: where fingers left it, React may not know it moved. */
+  const toFit = () => { gliding.current = null; if (sheet.current) sheet.current.style.transform = "translate(0px, 0px) scale(1)"; setZoom(NO_ZOOM); };
   useEffect(() => keepPencilDragging(), []);
+  useEffect(() => keepPageStill(), []);
   /** Zooms by a factor, the point at (mx, my) on screen staying where it is. */
   const zoomAt = useCallback((mx: number, my: number, factor: number) => {
     const r = stage.current?.getBoundingClientRect();
@@ -928,9 +947,7 @@ export function App() {
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, [zoomAt]);
-  // bounded: the fingers on the screen
-  const touches = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<{ d: number; cx: number; cy: number } | null>(null);
+  const [touches] = useState(() => new Touches());
   const pan = useRef<{ pointer: number; x: number; y: number } | null>(null);
   const space = useRef(false);
   /** The Move tool: a drag moves the view and paints nothing. */
@@ -950,10 +967,6 @@ export function App() {
   const looping = useRef<{ pointer: number; points: (readonly [number, number])[] } | null>(null);
   const movingNow = useRef(moving);
   movingNow.current = moving;
-  const measure = () => {
-    const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
-    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 };
-  };
   /** The pen on the canvas, while it is down: every touch is a resting hand then. */
   const pen = useRef<number | null>(null);
   useEffect(() => {
@@ -983,27 +996,27 @@ export function App() {
   };
   /** What the fingers were doing was a hand coming to rest: taken back, and forgotten until they lift. */
   const dropTouches = () => {
-    if (!touches.current.size) return;
-    touches.current.clear();
-    pinch.current = pan.current = null;
+    if (!touches.count) return;
+    touches.clear();
+    pan.current = null;
     land();
     dropStroke();
   };
+  const fingerOf = (e: ReactPointerEvent) => ({ id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp });
   const stageDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest("button, input, .zoombar, .guidepanel")) return;
     if (e.pointerType === "pen") { dropTouches(); pen.current = e.pointerId; }
     if (e.pointerType === "touch") {
       if (pen.current !== null || isPalm(e)) { e.stopPropagation(); return; }
-      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (touches.current.size !== 2) {
+      touches.down(fingerOf(e), e.isPrimary);
+      if (touches.count !== 2) {
         // The Move tool: one finger moves the view.
-        if (movingNow.current && touches.current.size === 1) { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); pan.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY }; }
+        if (movingNow.current && touches.count === 1) { e.stopPropagation(); e.currentTarget.setPointerCapture(e.pointerId); pan.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY }; }
         return;
       }
       pan.current = null;
       // A second finger: the first one wasn't drawing after all.
       dropStroke();
-      pinch.current = measure();
     } else if (e.button === 1 || space.current || (movingNow.current && e.button === 0)) {
       e.stopPropagation();
       e.preventDefault();
@@ -1019,24 +1032,25 @@ export function App() {
       glide((v) => ({ ...v, x: v.x + dx, y: v.y + dy }));
       return;
     }
-    if (!touches.current.has(e.pointerId)) return;
-    if (isPalm(e)) { dropTouches(); e.stopPropagation(); return; }
-    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const g = pinch.current;
-    if (!g || touches.current.size < 2) return;
-    e.stopPropagation();
-    const m = measure();
-    const r = stage.current!.getBoundingClientRect(), mx = g.cx - r.left - r.width / 2, my = g.cy - r.top - r.height / 2;
+    if (!touches.has(e.pointerId)) return;
+    // A thumb lies flatter as two fingers close: once they are zooming, a wide touch is no palm.
+    if (!touches.pinching && isPalm(e)) { dropTouches(); e.stopPropagation(); return; }
+    const g = touches.move(fingerOf(e));
+    if (touches.count > 1) e.stopPropagation();
+    if (!g) return;
+    const r = stage.current!.getBoundingClientRect(), mx = g.from.x - r.left - r.width / 2, my = g.from.y - r.top - r.height / 2;
     // What was between the fingers stays between them.
-    glide((v) => { const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (v.z * m.d) / g.d)), k = z / v.z; return { z, x: v.x + (mx - v.x) * (1 - k) + m.cx - g.cx, y: v.y + (my - v.y) * (1 - k) + m.cy - g.cy }; });
-    pinch.current = m;
+    glide((v) => { const z = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.z * g.by)), k = z / v.z; return { z, x: v.x + (mx - v.x) * (1 - k) + g.to.x - g.from.x, y: v.y + (my - v.y) * (1 - k) + g.to.y - g.from.y }; });
   };
   const stageUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (pan.current?.pointer === e.pointerId) { pan.current = null; land(); }
+    if (!touches.has(e.pointerId)) return;
     // iPadOS cancels a touch it has worked out to be a palm.
-    if (e.type === "pointercancel" && touches.current.has(e.pointerId)) dropTouches();
-    touches.current.delete(e.pointerId);
-    if (touches.current.size < 2 && pinch.current) { pinch.current = null; land(); }
+    const lost = e.type === "pointercancel";
+    if (lost && !touches.pinching) { dropTouches(); return; }
+    const tapped = touches.up({ id: e.pointerId, time: e.timeStamp }, lost);
+    if (touches.count < 2) land();
+    if (tapped && inDraw && !noUndoNow.current) (tapped === 2 ? undo : redo)();
   };
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -1050,7 +1064,7 @@ export function App() {
   }, []);
 
   // ----- drawing: on the chosen layer of the option the character shows for the chosen part -----
-  const drawing = useRef<{ pointer: number; id: string; /** How hard a mouse presses with this brush. */ mouse?: number | undefined; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined } | null>(null);
+  const drawing = useRef<{ pointer: number; id: string; /** How hard a mouse presses with this brush. */ mouse?: number | undefined; /** What is still to be done when the drag starts. */ begin?: (() => void) | undefined; /** Where a finger came down: it paints once it has moved, as a second one may follow. */ finger?: { x: number; y: number } | undefined } | null>(null);
   const penSeen = useRef(false);
   const at = (e: { clientX: number; clientY: number }) => {
     const box = main.current!.getBoundingClientRect();
@@ -1179,8 +1193,8 @@ export function App() {
     if (e.pointerType === "pen") penSeen.current = true;
     // Once a pen has drawn, a touch is a resting hand, not a stroke.
     // In Kit and Build, and with the pick tool in Draw, a tap goes to what is under it.
-    if ((!inDraw || picking) && !e.button && !space.current && !moving && touches.current.size < 2) { tapped(...at(e)); return; }
-    if (!inDraw || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.current.size > 1) return;
+    if ((!inDraw || picking) && !e.button && !space.current && !moving && touches.count < 2) { tapped(...at(e)); return; }
+    if (!inDraw || !target || (e.pointerType === "touch" && penSeen.current) || e.button !== 0 || drawing.current || space.current || touches.count > 1) return;
     // The stroke before is still catching up: it is finished first.
     if (working.current) finishStroke();
     // Capture can be refused (the pointer already gone); the stroke still works while it stays over the canvas.
@@ -1229,9 +1243,10 @@ export function App() {
       set({ drawnOn: wears });
     };
     // A tap with liquify changes nothing, so it is no undo step: it begins with the first drag.
-    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && TIPS[tip].mouse, begin: use === "push" ? begin : undefined };
+    const finger = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY } : undefined;
+    drawing.current = { pointer: e.pointerId, id: target, mouse: brush.myPaint && TIPS[tip].mouse, begin: use === "push" || finger ? begin : undefined, finger };
     working.current = { id: target, lifted: false };
-    if (use === "push") return;
+    if (drawing.current.begin) return;
     begin();
     show();
   };
@@ -1244,6 +1259,7 @@ export function App() {
     }
     const d = drawing.current;
     if (d?.pointer !== e.pointerId) return;
+    if (d.begin && d.finger && Math.hypot(e.clientX - d.finger.x, e.clientY - d.finger.y) < FINGER_SLACK) return;
     if (d.begin) { d.begin(); d.begin = undefined; }
     const native = e.nativeEvent;
     const points = native.getCoalescedEvents?.() ?? [];
@@ -1261,6 +1277,8 @@ export function App() {
     if (d?.pointer !== e.pointerId) return;
     if (e.type === "pointercancel") { dropStroke(); return; }
     drawing.current = null;
+    // A finger that didn't move paints a dot. Liquify needs a drag.
+    if (d.begin && d.finger && now.current.tool.use !== "push") { d.begin(); d.begin = undefined; show(); }
     if (d.begin) { working.current = null; return; }
     // A liquify that is behind catches up over the next frames; anything else is done now.
     if (working.current && painting.layer(d.id).busy) { working.current.lifted = true; show(); } else finishStroke();
@@ -1326,10 +1344,10 @@ export function App() {
     guide: (p, o) => setReference(reference?.optionId === o.id ? undefined : { partId: p.id, optionId: o.id }),
     compare: (o) => { if (o) { chooseOption(o); if (!comparing) toggleCompare(); } else toggleCompare(); },
     renameOption: (p, o) => void renameOption(p, o), duplicateOption: (p, o) => addOption(o, p), deleteOption: (p, o) => void deleteOption(p, o),
-    changeColour: (listId, id) => colourActions.edit(listId, id, ctx.by), duplicateColour, deleteColour: (listId, colourId) => setDeleting({ listId, colourId }),
+    changeColour: (listId, id) => colourActions.edit(listId, id, ctx.by), duplicateColour: (axis, id) => duplicateColour(listFor(doc, axis).id, id, ctx.by, axis), deleteColour: (listId, colourId) => setDeleting({ listId, colourId }),
     keep: keepPerson, newPerson: (i) => change((d) => withNewPerson(d, i, part), COPY.newPerson), savePerson: (i) => void savePerson(i),
     undo, redo, whole: () => choosePreview("character"), justThis: () => choosePreview("isolate"), grey: setGreyView,
-    mirror: () => setMirror(!mirror), faceGuide: toggleFaceGuide, fit: () => setZoom(NO_ZOOM),
+    mirror: () => setMirror(!mirror), faceGuide: toggleFaceGuide, fit: () => toFit(),
   }) : [];
   /** An option chosen to act on: worn and drawn on, never taken off (as a second tap would). */
   const chooseOption = (o: Option) => {
@@ -1384,7 +1402,7 @@ export function App() {
       else if (k === "m") setMirror((m) => !m);
       else if (k === "[") setTool((t) => ({ ...t, size: Math.max(1, t.size - 4) }));
       else if (k === "]") setTool((t) => ({ ...t, size: Math.min(300, t.size + 4) }));
-      else if (k === "0") setZoom(NO_ZOOM);
+      else if (k === "0") toFit();
       else if (e.metaKey || e.ctrlKey) return;
       else if (k === "s" && e.shiftKey) setShowing((was) => withKeptEyes(now.current.doc, was));
       else if (k === "s") {
@@ -1745,13 +1763,14 @@ export function App() {
     setGreyView(false);
     setEditing({ listId: palette, colourId: id, by, visit: crypto.randomUUID() });
   };
-  /** A copy of a colour beside it, worn at once. */
-  const duplicateColour = (axis: string, from: string) => {
-    const list = listFor(doc, axis), was = list.colours.find((c) => c.id === from), id = crypto.randomUUID();
-    if (!was) return;
+  /** A copy of a colour beside it, worn at once and open to change. `axis`: the choice it was made from; none: one that has it, what is drawn first. */
+  const duplicateColour = (listId: string, from: string, by: DOMRect, axis = [...axesOf(doc, part), ...axesOf(doc)].find((a) => listFor(doc, a).id === listId)) => {
+    const list = listCalled(listId), was = list?.colours.find((c) => c.id === from), id = crypto.randomUUID();
+    if (!list || !was) return;
     let n = 2;
     while (list.colours.some((c) => c.name === `${was.name} ${n}`)) n++;
-    change((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withPicked(next, next.character, axis, id) }; }, COPY.stepCopied(was.name || COPY.unnamedColour));
+    change((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return axis ? { ...next, character: withPicked(next, next.character, axis, id) } : next; }, COPY.stepCopied(was.name || COPY.unnamedColour));
+    setEditing({ listId, colourId: id, by, visit: crypto.randomUUID() });
   };
   const paletteActs: PaletteActs = { keep: (l) => void keepLayer(l, true), assign: (l, id) => void paletteOn(part, l, id) };
   const createPalette = async (p?: Part) => {
@@ -1975,7 +1994,7 @@ export function App() {
 
       <main className="middle" hidden={!inDraw}>
         <div className={`stage${comparing ? " away" : ""}`} ref={stage} onPointerDownCapture={stageDown} onPointerMoveCapture={stageMove} onPointerUpCapture={stageUp} onPointerCancelCapture={stageUp}>
-          <div className="sheet" ref={sheet} style={{ ...(inDraw && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
+          <div className={`sheet${lightBack ? " light" : ""}`} ref={sheet} style={{ ...(inDraw && showing.alone && blendOf(material) !== "normal" && hiddenWorn === wornSlots - 1 ? { background: tone.colour } : {}), transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.z})` }}>
           {inDraw && trace?.visible && trace.placement === "behind" && <TraceStageImage trace={trace} width={W} height={H} />}
           <canvas
             ref={main}
@@ -2051,10 +2070,10 @@ export function App() {
           <div className="zoombar onstage">
             <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
             <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}><MinusIcon /></button>
-            <input type="range" aria-label={COPY.zoom} min={MIN_ZOOM * 100} max={MAX_ZOOM * 100} value={Math.round(zoom.z * 100)} onChange={(e) => zoomTo(Number(e.target.value) / 100)} />
+            <input type="range" aria-label={COPY.zoom} min={0} max={1000} value={zoomToSlider(zoom.z)} aria-valuetext={`${Math.round(zoom.z * 100)}%`} onChange={(e) => zoomTo(sliderToZoom(Number(e.target.value)))} />
             <button className="square" title={COPY.zoomIn} aria-label={COPY.zoomIn} disabled={zoom.z >= MAX_ZOOM} onClick={() => zoomTo(zoom.z * 1.5)}><PlusIcon /></button>
             <span className="num">{Math.round(zoom.z * 100)}%</span>
-            <button className="square" title={COPY.fitShort} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => setZoom(NO_ZOOM)}><FitIcon /></button>
+            <button className="square" title={COPY.fitShort} aria-label={COPY.fit(Math.round(zoom.z * 100))} disabled={zoom.z === 1 && !zoom.x && !zoom.y} onClick={() => toFit()}><FitIcon /></button>
           </div>
           {inDraw && traceMove && trace && !guideOpen && <div className="hint live">{COPY.traceMoving} <CloseButton onClick={() => setTraceMove(false)} /></div>}
           {inDraw && lasso && loop && !looping.current && (
@@ -2081,6 +2100,7 @@ export function App() {
               <button className="small" aria-pressed={!greyView} title={`${COPY.inColour} (C)`} onClick={() => setGreyView(false)}>{COPY.inColour}</button>
               <button className="small" aria-pressed={greyView} title={`${COPY.inGrey} (C)`} onClick={() => setGreyView(true)}>{COPY.inGrey}</button>
             </div>
+            <button className="square" title={COPY.lightBack} aria-label={COPY.lightBack} aria-pressed={lightBack} onClick={flipBack}><CheckerIcon /></button>
           </div>
         )}
         {inDraw && <Sidebar side="bottom" layout={layout} change={setLayout} drag={panelDrag} panels={panels} />}
@@ -2147,7 +2167,7 @@ export function App() {
         <History below button={historyButton} entries={past.entries()} start={COPY.historyStart} jump={jump} close={() => setHistoryOpen(false)} />
       )}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
-      {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={change} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
+      {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={change} duplicate={() => duplicateColour(editing.listId, editing.colourId, editing.by)} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={change} close={() => setDeleting(undefined)} />}
       {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} change={change} palette={paletteActs} close={() => setSettings(false)} />}
       {!ready && <div className="veil clear" />}

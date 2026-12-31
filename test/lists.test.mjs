@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
 
-let server, kit, lists, ramp, stepping;
+let server, kit, lists, showing, ramp, stepping;
 before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   kit = await server.ssrLoadModule("/src/kit.ts");
   lists = await server.ssrLoadModule("/src/lists.ts");
+  showing = await server.ssrLoadModule("/src/showing.ts");
   stepping = await server.ssrLoadModule("/src/stepping.ts");
   ramp = await server.ssrLoadModule("/src/paint/ramp.ts");
 });
@@ -47,10 +48,17 @@ test("changing a colour changes everyone who wears it", () => {
   assert.equal(hex(doc, doc.character, "hair"), "#ff0000");
   assert.equal(lists.axisOf(doc, doc.parts[0].layers.find((l) => l.id === "brows")), "hair", "the eyebrows are in the same choice");
 });
+test("a colour remembered for makeup nobody has on isn't worn", () => {
+  const doc = made(), blush = doc.parts.find((p) => p.id === "make"), axis = lists.axisOf(doc, blush.layers[0]), list = lists.listFor(doc, axis), id = lists.colourOf(doc, doc.character, axis).id;
+  assert.ok(showing.wearersOf(doc, list.id, id) > 0);
+  const bare = (c) => ({ ...c, picks: { ...c.picks, make: null } });
+  const none = { ...doc, parts: doc.parts.map((p) => (p === blush ? { ...p, canBeEmpty: true } : p)), character: bare(doc.character), saved: doc.saved.map(bare) };
+  assert.equal(showing.wearersOf(none, list.id, id), 0);
+});
 test("deleting a worn colour moves its wearers, and a palette's last colour stays", () => {
   const doc = made();
-  assert.equal(lists.wearersOf(doc, "fabric", "clothes-123456"), 1);
-  assert.equal(lists.wearersOf(doc, "own", "clothes-35507f"), 1, "the preset's trim");
+  assert.equal(showing.wearersOf(doc, "fabric", "clothes-123456"), 1);
+  assert.equal(showing.wearersOf(doc, "own", "clothes-35507f"), 1, "the preset's trim");
   const next = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
   assert.equal(next.character.colours.hair, "hair-c99b52");
   assert.equal(next.saved[0].colours.hair, doc.saved[0].colours.hair);

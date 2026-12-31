@@ -138,6 +138,7 @@ export const COPY = {
   moveDown: "Move down",
   nameFolder: "Name",
   showOnCanvas: "Show on canvas",
+  lightBack: "Light background",
   hidePart: (part: string) => `Hide ${part} while drawing`,
   showPart: (part: string) => `Show ${part}`,
   zoomIn: "Zoom in",

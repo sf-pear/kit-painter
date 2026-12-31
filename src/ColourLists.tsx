@@ -1,11 +1,12 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { ColourPanel } from "./ColourDot";
-import { colourOf, editColour, listFor, paletteFor, wearersOf, withoutColour, type ColourList } from "./lists";
+import { colourOf, editColour, listFor, paletteFor, withoutColour, type ColourList } from "./lists";
+import { wearersOf } from "./showing";
 import { nothingIn, type Character, type Doc } from "./kit";
 import type { ChangeKit } from "./stepping";
 import { COPY, materialName } from "./copy";
 import { AddButton } from "./AddButton";
-import { PencilIcon } from "./icons";
+import { MoreIcon, PencilIcon } from "./icons";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
 export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel. */ visit: string };
@@ -39,6 +40,7 @@ export function ColourPick({ doc, character, axis, title, actions, after, edit, 
   return <div className="colourpick" role="group" aria-label={title}>
     <div className="heading"><span>{title}</span><span className="colourname">{on?.name ?? COPY.none}</span>
       <button className="bare" title={COPY.tips.edit} aria-label={COPY.openPalette(title)} onClick={edit}><PencilIcon /></button>
+      {on && <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(on.name || COPY.unnamedColour)} onClick={(e) => actions.menu(e, axis, on.id)}><MoreIcon /></button>}
       {canAdd && <AddButton label={COPY.addColour} add={(by) => actions.add(axis, by)} />}
     </div>
     <div className="swatches">{list.colours.map(c =>
@@ -48,11 +50,12 @@ export function ColourPick({ doc, character, axis, title, actions, after, edit, 
   </div>;
 }
 
-/** A colour of a list, opened: its name, the picker, and Delete. */
-export function ColourEditor({ list, editing, change, remove, close }: {
+/** A colour of a list, opened: its name, the picker, Duplicate and Delete. */
+export function ColourEditor({ list, editing, change, duplicate, remove, close }: {
   list: ColourList;
   editing: Editing;
   change: ChangeKit;
+  duplicate: () => void;
   remove: () => void;
   close: () => void;
 }) {
@@ -69,7 +72,10 @@ export function ColourEditor({ list, editing, change, remove, close }: {
           <input type="text" value={name} onChange={(e) => { setName(e.target.value); if (e.target.value.trim()) edit({ name: e.target.value.trim() }); }} />
         </label>
       )}
-      after={<button type="button" className="small danger" disabled={list.colours.length < 2} onClick={remove}>{COPY.remove}</button>}
+      after={<div className="pair">
+        <button type="button" className="small" onClick={duplicate}>{COPY.duplicate}</button>
+        <button type="button" className="small danger" disabled={list.colours.length < 2} onClick={remove}>{COPY.remove}</button>
+      </div>}
     />
   );
 }

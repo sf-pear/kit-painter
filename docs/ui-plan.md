@@ -14,6 +14,8 @@ Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the a
 - A deleted drawing stays until undo can't bring it back.
 - Not undone: another canvas size, more than 40 drawings replaced at once (both start undo again), and what is not in the kit: whole kits, layouts, your own guides, the traced picture.
 
+**Fingers on the canvas** (`src/touches.ts`): two move and zoom, a tap with two is undo and with three is redo. A finger paints only once it has moved a little or lifted, as a second one may follow. 100% is the whole picture, fitted. Behind the drawing are checkers, dark or light, kept in the browser.
+
 **Icons** are Phosphor's, duotone, all in `src/icons.tsx`. One made only of lines is bold, as it has nothing to fill.
 
 ## The layout (Sabrina, 2026-12-31: "go ahead with this layout"). Built, not committed

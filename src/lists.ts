@@ -188,13 +188,6 @@ export function withColourAt(doc: Doc, listId: string, id: string, to: number): 
   const next = withColours(doc, listId, () => rest), axes = choicesFrom(doc, listId);
   return rest[0] === all[0] ? next : everyCharacter(next, (c) => axes.reduce((x, a) => { const was = colourOf(doc, c, a).id; return colourOf(next, x, a).id === was ? x : withColour(x, a, was); }, c));
 }
-/** How many characters show a colour: the presets, and the one on the canvas unless it is one of them. */
-export function wearersOf(doc: Doc, listId: string, id: string): number {
-  const axes = axesOf(doc).filter((a) => listFor(doc, a).id === listId);
-  const look = ({ picks, colours, fades }: Character) => JSON.stringify([picks, colours, fades]);
-  const all: Character[] = [...(doc.saved.some((s) => look(s) === look(doc.character)) ? [] : [doc.character]), ...doc.saved];
-  return all.filter((c) => axes.some((a) => colourOf(doc, c, a).id === id)).length;
-}
 /** The kit without a colour, and what was tuned on it; who wore it wears `to`. A palette's last colour stays. */
 export function withoutColour(doc: Doc, listId: string, id: string, to: string): Doc {
   if ((doc.palettes.find((m) => m.id === listId)?.colours ?? []).length < 2) return doc;

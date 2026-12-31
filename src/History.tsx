@@ -1,7 +1,7 @@
 import { CloseButton } from "./CloseButton";
 import type { RefObject } from "react";
 import { Beside } from "./Beside";
-import type { HistoryEntry } from "./paint/painting";
+import type { HistoryEntry } from "./paint/steps";
 import { COPY } from "./copy";
 
 /** The list of steps, the same in Draw and in a window: tap one to go back or on to it. */

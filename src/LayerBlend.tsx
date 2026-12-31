@@ -1,43 +1,13 @@
-import { withNewBlend, withoutBlend, type Doc, type Layer } from "./kit";
+import type { Doc, Layer } from "./kit";
 import { BlendFields } from "./BlendFields";
+import type { ChangeKit } from "./stepping";
 import { COPY } from "./copy";
 
-const NEW = "new:";
-
-/**
- * How a layer that keeps its colours sits on what is under it: one of the kit's named blends, or none.
- * The blend picked is tuned here too (its name, type and opacity), for every layer that uses it.
- */
-export function LayerBlend({ doc, layer, change }: { doc: Doc; layer: Layer; change: (edit: (d: Doc) => Doc) => void }) {
-  const on = doc.blends.find((b) => b.id === layer.blendId);
-  const setLayer = (blendId: string | undefined) => (d: Doc): Doc => ({ ...d, parts: d.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, blendId } : l)) })) });
-  const edit = (patch: Partial<NonNullable<typeof on>>) => on && change((d) => ({ ...d, blends: d.blends.map((b) => (b.id === on.id ? { ...b, ...patch } : b)) }));
-  const pick = (value: string) => {
-    if (value !== NEW) { change(setLayer(value || undefined)); return; }
-    // A new one starts as a copy of the one picked, to tune from there.
-    const id = crypto.randomUUID();
-    change((d) => setLayer(id)(withNewBlend(d, id, on)));
-  };
-  return (
-    <>
-      <label className="row two">
-        <span>{COPY.blend}</span>
-        <select value={on?.id ?? ""} onChange={(e) => pick(e.target.value)}>
-          <option value="">{COPY.blendNone}</option>
-          {doc.blends.map((b) => <option key={b.id} value={b.id}>{b.name || COPY.blend}</option>)}
-          <option value={NEW}>{COPY.newBlend}</option>
-        </select>
-      </label>
-      {on && (
-        <>
-          <label className="row two">
-            <span>{COPY.name}</span>
-            <input type="text" value={on.name} onChange={(e) => edit({ name: e.target.value })} />
-          </label>
-          <BlendFields blend={on.blend} opacity={on.opacity} set={edit} />
-          <button className="small" onClick={() => change((d) => withoutBlend(d, on.id))}>{COPY.deleteBlend}</button>
-        </>
-      )}
-    </>
-  );
+/** How a layer that keeps its colours sits on what is under it. */
+export function LayerBlend({ layer, change }: { layer: Layer; change: ChangeKit }) {
+  const edit = (to: Pick<Layer, "blend" | "opacity">) => (d: Doc): Doc => ({ ...d, parts: d.parts.map((p) => (p.layers.some((l) => l.id === layer.id) ? { ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, ...to } : l)) } : p)) });
+  return <BlendFields blend={layer.blend ?? "normal"} opacity={layer.opacity ?? 1} set={(to) => {
+    if ("opacity" in to) change(edit({ opacity: to.opacity < 1 ? to.opacity : undefined }), COPY.stepIn(layer.name, COPY.opacity), `blend:${layer.id}:opacity`);
+    else change(edit({ blend: to.blend === "normal" ? undefined : to.blend }), COPY.stepIn(layer.name, COPY.stepBlend(COPY.blends[to.blend])));
+  }} />;
 }

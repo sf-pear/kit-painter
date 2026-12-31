@@ -1,4 +1,4 @@
-import { buildOrderOf, folderOf, keepsShowing, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { buildOrderOf, canDeleteLayer, folderOf, keepsShowing, oneOf, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { listFor } from "./lists";
 import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
@@ -8,7 +8,7 @@ import { COPY } from "./copy";
 export type MenuOn =
   | { kind: "slot"; id: string; /** From Kit: nothing about the canvas. */ kit?: true }
   | { kind: "folder"; name: string; /** From Kit: moves are in the order Kit and Build share. */ kit?: true }
-  | { kind: "layer"; id: string }
+  | { kind: "layer"; id: string; /** From Kit: nothing about the canvas. */ kit?: true }
   | { kind: "option"; id: string; kit?: true }
   | { kind: "colour"; axis: string; id: string }
   | { kind: "person"; i: number }
@@ -32,8 +32,8 @@ export type MenuActs = {
   only: (what: Part | string) => void;
   hide: (ids: string[]) => void;
   hideLayer: (id: string) => void;
-  /** A layer the player can turn off in the game, or no longer. */
-  switchLayer: (p: Part, l: Layer) => void;
+  /** A layer the player can leave off, or no longer. */
+  switchLayer: (l: Layer) => void;
   newOption: (p: Part) => void;
   renameSlot: (p: Part) => void;
   /** Nothing: to no folder. */
@@ -51,6 +51,7 @@ export type MenuActs = {
   addSlot: (folder: string) => void;
   ungroup: (name: string) => void;
   clear: (p: Part, l: Layer) => void;
+  deleteLayer: (p: Part, l: Layer) => void;
   guide: (p: Part, o: Option) => void;
   compare: (o?: Option) => void;
   renameOption: (p: Part, o: Option) => void;
@@ -123,13 +124,18 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       const p = doc.parts.find((x) => x.layers.some((l) => l.id === on.id)), l = p?.layers.find((x) => x.id === on.id);
       if (!p || !l) return [];
       const none = !wornOf(doc.character, p).length && p.id !== drawn.id;
+      if (on.kit) return [
+        { name: COPY.layerSettings, pick: () => act.settings(p, l) },
+        "-",
+        { name: COPY.remove, danger: true, disabled: !canDeleteLayer(p, l), pick: () => act.deleteLayer(p, l) },
+      ];
       return [
         // A mask never shows; what is being drawn always does.
         eye(s.unseen.has(l.id), none || !!l.mask || (p.id === drawn.id && l.id === doc.layerId), () => act.hideLayer(l.id)),
         "-",
         { name: COPY.clearShort, disabled: none, pick: () => act.clear(p, l) },
         "-",
-        ...(l.mask ? [] : [{ name: COPY.switchLayer, on: !!l.optional, pick: () => act.switchLayer(p, l) }]),
+        ...(l.mask ? [] : [{ name: COPY.canBeEmpty, on: !!l.optional || !!l.fades, pick: () => act.switchLayer(l) }]),
         { name: COPY.layerSettings, pick: () => act.settings(p, l) },
       ];
     }

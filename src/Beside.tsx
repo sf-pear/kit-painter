@@ -9,7 +9,9 @@ export function Beside({ button, below = false, label, children }: { button: Ref
       if (!el || !at) return;
       if (below) {
         el.style.left = `${Math.max(8, Math.min(at.right - el.offsetWidth, window.innerWidth - el.offsetWidth - 8))}px`;
-        el.style.top = `${Math.max(8, Math.min(at.bottom + 6, window.innerHeight - el.offsetHeight - 8))}px`;
+        // No room under it: over it.
+        const under = at.bottom + 6, over = at.top - el.offsetHeight - 6;
+        el.style.top = `${Math.max(8, under + el.offsetHeight + 8 > window.innerHeight && over >= 8 ? over : Math.min(under, window.innerHeight - el.offsetHeight - 8))}px`;
         return;
       }
       // Clear of the button's own column; on a narrow screen, where the column is the whole width, over it.

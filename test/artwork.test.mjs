@@ -42,6 +42,8 @@ test("Orchard shares the selected ramp per character, including when a feature i
   pear.ramp.shades.sort((x, y) => x.at - y.at);
   doc = { ...doc, palettes: [{ ...orchard, colours: [plum, pear] }] };
   for (const p of [a, b, c]) doc = lists.withFeaturePalette(doc, p.id, orchard.id);
+  // Sharing a palette is sharing its colour; here each starts with its own.
+  for (const p of [a, b, c]) doc = { ...doc, character: lists.unlinkColour(doc.character, p.id) };
   doc = {...doc, parts:doc.parts.map(p => p.id===a.id ? {...p,canBeEmpty:true} : p)};
   const A = kit.withPick(doc.character, a.id, null);
   const B = lists.withPicked(doc, lists.linkColour(doc,A,b.id,a.id), a.id, pear.id);

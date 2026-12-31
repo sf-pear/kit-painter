@@ -64,13 +64,12 @@ function made() {
   const mouth = part("mouth", ["lips"]);
   mouth.layers.push({ id: "lipstick", name: "Lipstick", palette: "lipstick", fades: true });
   const parts = [
-    part("body", ["base"], { warpsWithBuild: true }), part("ink", ["rose"], { keep: true, blendId: "tattoo", warpsWithBuild: true }), mouth,
-    part("shadow", ["smoky"], { keep: true, blendId: "makeup", exclude: "opening" }), eyes, part("lashes", ["long", "short"], { snap: "opening" }), part("stray", ["hairs"], { optional: true }),
+    part("body", ["base"], { warpsWithBuild: true }), part("ink", ["rose"], { keep: true, blend: "multiply", opacity: 0.8, warpsWithBuild: true }), mouth,
+    part("shadow", ["smoky"], { keep: true, opacity: 0.5, exclude: "opening" }), eyes, part("lashes", ["long", "short"], { snap: "opening" }), part("stray", ["hairs"], { optional: true }),
   ];
   const base = usualKit(kit, W, H, ["Body"]);
   const doc = {
     ...base, parts, stack: ["body-l", "ink-l", "mouth-l", "lipstick", "shadow-l", "eyes-l", "lashes-l", "stray-l"], buildBand: { start: 0.2, end: 0.6 },
-    blends: [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }, { id: "makeup", name: "Makeup", blend: "skin-makeup", opacity: 0.7 }],
     character: { picks: { eyes: "high", lashes: "long" }, colours: {}, fades: { lipstick: 0 }, off: ["stray-l"], build: 15 },
   };
   const painting = layered({

@@ -1,10 +1,10 @@
 import { blendOf, DEFAULT_MATERIALS, GREY, hexRgb, isKept, readMaterials, type Palette } from "./paint/ramp";
-import { isBlend, skinLuminance, type Blend } from "./paint/blend";
+import { isBlend, type Blend } from "./paint/blend";
 import type { MappedLayer, Snap } from "./paint/tone-map";
 import { levelledRamp, readLevels, type Levels } from "./paint/levels";
 import { readGuide, type Guide } from "./guide";
 import type { Cast } from "./people";
-import { SKIN, axesOf, axisOf, colourOf, everyCharacter, featureAxis, layerRamp, linkColour, listFor, materialOf, paletteFor, withFeaturePalette } from "./lists";
+import { SKIN, axesOf, axisOf, colourOf, everyCharacter, featureAxis, layerRamp, linkColour, listFor, materialOf, paletteFor, unlinkColour, withFeaturePalette } from "./lists";
 
 export { hasOwnColour, materialOf } from "./lists";
 
@@ -27,8 +27,10 @@ export type Layer = {
   palette: string;
   /** Its pictures keep their own colours; absent: they are grey and coloured by the material. */
   keep?: true | undefined;
-  /** With `keep`: the id of one of the kit's blends, how it sits on what is under it; absent: it covers it. */
-  blendId?: string | undefined;
+  /** With `keep`: how it is mixed with what is under it; absent: normal. */
+  blend?: Blend | undefined;
+  /** With `keep`: how solid it is, 0–1; absent: 1. */
+  opacity?: number | undefined;
   /** A mask: never shown itself, others show inside or outside where it is painted. */
   mask?: true | undefined;
   /** The id of the layer it shows only inside: a mask, or any painted layer. */
@@ -68,14 +70,10 @@ export const clampBuild = (v: unknown): number => {
 export type KitEntry = { id: string; name: string; width: number; height: number };
 /** The number of what a kit stores (docs/kit-format.md). */
 export const FORMAT = 1;
-/** A named way for a layer that keeps its colours to sit on what is under it: tuned once, used by any layer. */
-export type BlendPreset = { id: string; name: string; blend: Blend; /** How solid, 0–1. */ opacity: number };
-/** What a kit starts with: ink that settles into the skin, pale or dark. */
-export const START_BLENDS: readonly BlendPreset[] = [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }];
 /** What is stored beside the fields this app knows: kept as it is, for the app that knows it. */
 const others = (v: object, known: readonly string[]): object => Object.fromEntries(Object.entries(v).filter(([k]) => !known.includes(k)));
 const CHARACTER_FIELDS = ["links", "picks", "fades", "build", "name", "colours", "off", "id"];
-const DOC_FIELDS = ["buildOrder", "format", "name", "width", "height", "palettes", "blends", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
+const DOC_FIELDS = ["buildOrder", "format", "name", "width", "height", "palettes", "parts", "folders", "stack", "partId", "layerId", "character", "levels", "imports", "guide", "buildBand", "saved", "cast"];
 /** `keep`: its slots stay showing while something else is shown alone. */
 export type Folder = { name: string; keep?: true | undefined };
 export type Doc = {
@@ -87,8 +85,6 @@ export type Doc = {
   height: number;
   /** How each kind of layer is coloured, and the colours it can have: data, so a kit carries its own look. */
   palettes: Palette[];
-  /** The named blends its layers that keep their colours can sit with. */
-  blends: BlendPreset[];
   parts: Part[];
   /** The folders its slots are listed in, in that order; a slot says which by name. One can be empty. */
   folders: Folder[];
@@ -115,12 +111,12 @@ export type Doc = {
   buildBand?: BuildBand | undefined;
 };
 
-type UsualLayer = { name: string; palette: string; back?: true; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; /** Shows only inside the usual part of this name. */ inside?: string; keep?: true; blendId?: string; fades?: true };
+type UsualLayer = { name: string; palette: string; back?: true; mask?: true; clipped?: true; excluded?: true; snapped?: true; warpsWithBuild?: true; makeupMask?: true; /** Shows only inside the usual part of this name. */ inside?: string; keep?: true; opacity?: number; fades?: true };
 /** The parts offered by name, with the layers a new one starts with (`back`: stacked behind everything). */
 export type UsualPart = { name: string; /** One of its options, in words: "New <one>". */ one: string; canBeEmpty?: true; many?: true; group?: string; fades?: true; /** `clipped`: cut by the opening of its group. */ layers: readonly UsualLayer[] };
 export const USUAL_PARTS: readonly UsualPart[] = [
   { name: "Body", one: "body", group: "Base", layers: [{ name: "Skin", palette: "skin", warpsWithBuild: true }] },
-  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }] },
+  { name: "Body tattoos", one: "body tattoo", group: "Tattoos & Marks", many: true, layers: [{ name: "Ink", palette: "ink", keep: true, opacity: 0.8, warpsWithBuild: true }] },
   { name: "Shoes", one: "shoes", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
   { name: "Bottoms", one: "bottom", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own" }] },
   { name: "Tops", one: "top", group: "Outfit", canBeEmpty: true, layers: [{ name: "Colour", palette: "own", warpsWithBuild: true }] },
@@ -188,7 +184,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
     many: usual?.many ?? (own?.many || undefined),
     group: usual?.group ?? (own?.group?.trim() || undefined),
     fades: usual?.fades,
-    layers: drawn.map(({ id, name: n, palette, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, inside, keep, blendId, fades }) => ({
+    layers: drawn.map(({ id, name: n, palette, mask, clipped, excluded, snapped, warpsWithBuild, makeupMask, inside, keep, opacity, fades }) => ({
       id,
       name: n,
       partId: component.id,
@@ -201,7 +197,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
       ...(makeupMask ? { makeupMask } : {}),
       ...(insideOf(inside) ? { clip: insideOf(inside) } : {}),
       ...(keep ? { keep } : {}),
-      ...(blendId ? { blendId } : {}),
+      ...(opacity ? { opacity } : {}),
       ...(fades ? { fades } : {}),
     })),
     options: [{ id: crypto.randomUUID(), name: `${name} 1` }],
@@ -216,9 +212,7 @@ export function newPart(doc: Doc, name: string, own?: OwnPart): Doc {
   const stack = [...drawn.filter(isBack).map((l) => l.id), ...doc.stack, ...drawn.filter((l) => !isBack(l)).map((l) => l.id)];
   // Its first option is worn at once, so there is something to draw on.
   const character = withPicks(doc.character, part, [part.options[0]!.id]);
-  // A blend one of its layers sits with comes along, if the kit lost it.
-  const blends = [...doc.blends, ...START_BLENDS.filter((b) => layers.some((l) => l.blendId === b.id) && !doc.blends.some((x) => x.id === b.id))];
-  return { ...doc, blends, parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, optionId: part.options[0]!.id, layerId: part.layers[part.layers.length - 1]!.id };
+  return { ...doc, parts: [...others, part], folders: withFolder(doc.folders, part.group), stack, character, partId: part.id, optionId: part.options[0]!.id, layerId: part.layers[part.layers.length - 1]!.id };
 }
 
 const MATERIAL_LAYER: Record<string, string> = { skin: "Skin", hair: "Hair", eyes: "Iris", plain: "Picture", ink: "Ink", blush: "Blush", "eye-makeup": "Makeup", own: "Colour", whites: "White", pupil: "Pupil" };
@@ -242,7 +236,6 @@ export const START: Doc = {
   width: USUAL_SIDE,
   height: USUAL_SIDE,
   palettes: [...DEFAULT_MATERIALS],
-  blends: [...START_BLENDS],
   parts: [{ id: "face", name: "Face", group: "Base", layers: [{ id: "face-skin", name: "Skin", palette: "skin" }], options: [{ id: "face-1", name: "Face 1" }] }],
   folders: [{ name: "Base", keep: true }],
   stack: ["face-skin"],
@@ -291,43 +284,28 @@ export function plannedKit(plan: KitPlan): Doc {
   for (const m of plan.palettes) {
     const its = parts.filter((p) => plan.uses[p.name] === m.id);
     for (const p of its) doc = withFeaturePalette(doc, p.id, m.id);
-    if (!m.each) for (const p of its.slice(1)) doc = { ...doc, character: linkColour(doc, doc.character, featureAxis(doc, p), featureAxis(doc, its[0]!)) };
+    for (const p of its.slice(1)) doc = { ...doc, character: m.each ? unlinkColour(doc.character, featureAxis(doc, p)) : linkColour(doc, doc.character, featureAxis(doc, p), featureAxis(doc, its[0]!)) };
   }
   return doc;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
-/** The kit's blends as stored: what can't be read is left out. */
-function readBlends(v: unknown): BlendPreset[] {
-  if (!Array.isArray(v)) return [...START_BLENDS];
-  const read = (v as BlendPreset[]).filter((b) => isObj(b) && typeof b.id === "string" && b.id && isBlend(b.blend))
-    .map((b) => ({ id: b.id, name: typeof b.name === "string" ? b.name.trim() : "", blend: b.blend, opacity: typeof b.opacity === "number" && b.opacity >= 0 && b.opacity <= 1 ? b.opacity : 1 }));
-  return read.filter((b, i) => read.findIndex((x) => x.id === b.id) === i);
-}
 /** The kit's folders as stored, with every folder a slot is in. */
 function readFolders(v: unknown, parts: readonly Part[]): Folder[] {
   const read = (Array.isArray(v) ? (v as Folder[]) : []).filter((f) => isObj(f) && typeof f.name === "string" && f.name.trim()).map((f) => ({ name: f.name.trim(), ...(f.keep === true ? { keep: true as const } : {}) }));
   const once = read.filter((f, i) => read.findIndex((x) => x.name === f.name) === i);
   return parts.reduce<Folder[]>((all, p) => withFolder(all, folderOf(p)), once);
 }
-/** A layer's blend, if the kit has it. */
-const readBlend = (l: Layer, blends: BlendPreset[]): Layer => (l.blendId === undefined || blends.some((b) => b.id === l.blendId) ? l : { ...l, blendId: undefined });
-/** A new blend, starting as a copy of one (or plain), with a name no other has. */
-export function withNewBlend(doc: Doc, id: string, from?: BlendPreset): Doc {
-  let name = "Blend", n = 1;
-  while (doc.blends.some((b) => b.name === name)) name = `Blend ${++n}`;
-  return { ...doc, blends: [...doc.blends, { id, name, blend: from?.blend ?? "multiply", opacity: from?.opacity ?? 1 }] };
-}
-/** A blend taken out of the kit: the layers that sat with it cover what is under them again. */
-export const withoutBlend = (doc: Doc, id: string): Doc => ({ ...doc, blends: doc.blends.filter((b) => b.id !== id), parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.blendId === id ? { ...l, blendId: undefined } : l)) })) });
+/** How a layer is mixed, as stored: what can't be read is left out. */
+const readMix = ({ blend, opacity, ...l }: Layer): Layer => ({ ...l, ...(isBlend(blend) && blend !== "normal" ? { blend } : {}), ...(typeof opacity === "number" && opacity >= 0 && opacity < 1 ? { opacity } : {}) });
 /** Saved or opened data as a kit, or nothing when it isn't one. */
 export function readDoc(v: unknown): Doc | undefined {
   if (!isObj(v) || v["format"] !== FORMAT || !Array.isArray(v["parts"])) return undefined;
-  const palettes = readMaterials(v["palettes"]), blends = readBlends(v["blends"]);
+  const palettes = readMaterials(v["palettes"]);
   const parts = (v["parts"] as Part[]).filter(
     (p) => isObj(p) && typeof p.id === "string" && Array.isArray(p.options) && p.options.length > 0
       && Array.isArray(p.layers) && p.layers.length > 0 && p.layers.every((l) => isObj(l) && typeof l.id === "string"),
-  ).map((p) => ({ ...p, layers: p.layers.map((l) => readBlend(!l.palette || palettes.some((m) => m.id === l.palette) ? l : { ...l, palette: "" }, blends)) }));
+  ).map((p) => ({ ...p, layers: p.layers.map((l) => readMix(!l.palette || palettes.some((m) => m.id === l.palette) ? l : { ...l, palette: "" })) }));
   if (!parts.length) return undefined;
   // A layer only some options have: the ones that are still there. One that no option has is gone, unless it is the last.
   for (const p of parts) {
@@ -384,7 +362,6 @@ export function readDoc(v: unknown): Doc | undefined {
     width: sideOf(v["width"]),
     height: sideOf(v["height"]),
     palettes,
-    blends,
     parts,
     folders: readFolders(v["folders"], parts),
     ...(Array.isArray(v["buildOrder"]) ? { buildOrder: (v["buildOrder"] as unknown[]).filter((n): n is string => typeof n === "string") } : {}),
@@ -436,7 +413,7 @@ export function toggled(c: Character, part: Part, optionId: string): Character {
   const ids = wornOf(c, part).map((o) => o.id);
   return withPicks(c, part, ids.includes(optionId) ? ids.filter((id) => id !== optionId) : [...ids, optionId]);
 }
-/** The skin colour the skin-aware blends look at: the character's in the palette called skin, where the kit has one. */
+/** A character's skin colour: the one in the palette called skin, where the kit has one. */
 export const skinOf = (doc: Doc, c: Character) => colourOf(doc, c, SKIN).colour;
 
 /** How strongly a character shows a part, 0–1. */
@@ -485,10 +462,16 @@ export function withNewMask(doc: Doc, partId: string, id: string, optionId?: str
   return { ...next, parts: next.parts.map((p) => (p.id === partId ? { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, palette: "plain", mask: true as const } : l)) } : p)) };
 }
 
-/** A new option starts with a single independent surface, in the same neighbourhood in the stack. */
+/** A new option has the layers every option of its feature has, masks too, all still to draw. Where there are none, it starts with one of its own, in the same neighbourhood in the stack. */
 export function withBlankOption(doc: Doc, featureId: string, option: Option): Doc {
   const feature = doc.parts.find((p) => p.id === featureId);
   if (!feature) return doc;
+  const character = feature.many ? toggled(doc.character, feature, option.id) : withPick(doc.character, featureId, option.id);
+  const shared = artworkLayers(doc, feature, option).filter((l) => !l.mask);
+  if (shared.length) return {
+    ...doc, parts: doc.parts.map((p) => (p === feature ? { ...p, options: [...p.options, option] } : p)),
+    partId: featureId, optionId: option.id, layerId: (shared.find((l) => !l.fades) ?? shared[0]!).id, character,
+  };
   const component = { id: crypto.randomUUID(), name: "Part 1" };
   // Coloured as its other options are, where the feature itself has no palette.
   const like = feature.palette ? "" : feature.layers.filter((l) => !l.mask && !l.keep).at(-1)?.palette ?? "";
@@ -503,7 +486,7 @@ export function withBlankOption(doc: Doc, featureId: string, option: Option): Do
     parts: doc.parts.map((p) => p === feature ? { ...p, components: [...(p.components ?? []), component], options: [...p.options, option], layers: [...layers, layer] } : p),
     stack: [...doc.stack.slice(0, at), layer.id, ...doc.stack.slice(at)],
     partId: featureId, optionId: option.id, layerId: layer.id,
-    character: feature.many ? toggled(doc.character, feature, option.id) : withPick(doc.character, featureId, option.id),
+    character,
   };
 }
 
@@ -588,6 +571,12 @@ export const withFading = (doc: Doc, id: string, on: boolean): Doc => {
   const next: Doc = { ...doc, parts: doc.parts.map((p) => (p.id === id ? { ...p, fades: on || undefined } : { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, fades: on || undefined } : l)) })) };
   return on ? everyCharacter(next, (c) => withFades(c, [id], 1)) : next;
 };
+/** What a player can do with one layer of a feature: leave it off, or that and set its opacity; none: it always shows. An opacity the whole feature had goes to the layer. */
+export const withLayerInBuild = (doc: Doc, id: string, can: "none" | "opacity" | undefined): Doc => {
+  const next: Doc = { ...doc, parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, optional: can === "none" || undefined, fades: undefined } : l)) })) };
+  if (can !== "opacity") return next;
+  return withFading({ ...next, parts: next.parts.map((p) => (p.fades && p.layers.some((l) => l.id === id) ? { ...p, fades: undefined } : p)) }, id, true);
+};
 /** Whether all a choice of colour is for is at nothing (no lipstick on): then no colour is the one worn. */
 export const nothingIn = (doc: Doc, c: Character, axis: string): boolean => {
   const its = doc.parts.flatMap((p) => p.layers.filter((l) => !l.mask && axisOf(doc, l) === axis).map((l) => layerFade(c, p, l)));
@@ -596,7 +585,7 @@ export const nothingIn = (doc: Doc, c: Character, axis: string): boolean => {
 /** How strong something at nothing comes back: makeup at half, a whole feature in full. */
 export const backAt = (part: Part, id: string): number => (id === part.id && !part.layers.some((l) => l.makeupMask) ? 1 : 0.5);
 /** A layer by its id, with its part. */
-const layerCalled = (doc: Doc, id: string | undefined): { part: Part; layer: Layer } | undefined => {
+export const layerCalled = (doc: Doc, id: string | undefined): { part: Part; layer: Layer } | undefined => {
   if (id) for (const part of doc.parts) for (const layer of part.layers) if (layer.id === id) return { part, layer };
   return undefined;
 };
@@ -632,7 +621,7 @@ export const withDrawnOn = (doc: Doc, optionId: string, drawnOn: string | undefi
 /** Whether any layer in the kit responds to the Build slider. */
 export const hasBuildWarp = (doc: Doc): boolean => doc.parts.some((p) => p.layers.some((l) => l.warpsWithBuild));
 /** Whether a layer is a soft-painted makeup mask (blush, eye makeup, lipstick). */
-export const isMakeupLayer = (doc: Doc, layer: Layer): boolean => !layer.mask && (!!layer.makeupMask || materialOf(doc, layer).blend === "skin-makeup");
+export const isMakeupLayer = (layer: Layer): boolean => !layer.mask && !!layer.makeupMask;
 /** The folder a slot is in, by name. */
 export const folderOf = (p: Part): string | undefined => p.group?.trim() || undefined;
 /** Whether a slot stays showing while something else is shown alone: its folder says so. */
@@ -763,7 +752,6 @@ export function withoutPart(doc: Doc, id: string): Doc {
 
 /** A character's layers, back to front, each through its material's ramp, on a skin colour. `only`: just that part's. */
 export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): MappedLayer[] {
-  const [sr, sg, sb] = hexRgb(skin), skinLum = skinLuminance(sr / 255, sg / 255, sb / 255);
   const build = c.build ? clampBuild(c.build) / 100 : 0;
   const band = doc.buildBand ?? DEFAULT_BUILD_BAND;
   return doc.stack.flatMap((layerId): MappedLayer[] => {
@@ -779,7 +767,6 @@ export function stackOf(doc: Doc, c: Character, skin: string, only?: Part): Mapp
         ramp: levelledRamp(ramp, doc.levels?.[id]),
         opacity: m.opacity * layerFade(c, part, layer),
         blend: blendOf(m),
-        skinLum,
         ...(isKept(m) ? { keep: true } : {}),
         ...(clip ? { clip } : {}),
         ...(exclude ? { exclude } : {}),
@@ -804,6 +791,12 @@ export function withLevels(doc: Doc, key: string, levels: Levels | undefined): D
   return { ...doc, levels: levels ? { ...rest, [key]: levels } : rest };
 }
 
+/** Without the levels of drawings the kit no longer has. */
+export function withoutStrayLevels(doc: Doc): Doc {
+  if (!doc.levels) return doc;
+  const its = new Set(pictureKeys(doc)), kept = Object.entries(doc.levels).filter(([key]) => its.has(key));
+  return kept.length === Object.keys(doc.levels).length ? doc : { ...doc, levels: Object.fromEntries(kept) };
+}
 
 const any = <T,>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!;
 /** Another character: an option by chance for every part, sometimes nothing where it can be left off, other colours. */

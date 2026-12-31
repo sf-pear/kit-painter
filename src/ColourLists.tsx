@@ -2,12 +2,13 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { ColourPanel } from "./ColourDot";
 import { colourOf, editColour, listFor, paletteFor, wearersOf, withoutColour, type ColourList } from "./lists";
 import { nothingIn, type Character, type Doc } from "./kit";
+import type { ChangeKit } from "./stepping";
 import { COPY, materialName } from "./copy";
 import { AddButton } from "./AddButton";
 import { PencilIcon } from "./icons";
 
 /** A colour of a list that something is being done to: its panel is open (where), or it is being deleted. */
-export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel: what is changed meanwhile is one undo step a kind. */ visit: string };
+export type Editing = { listId: string; colourId: string; by: DOMRect; /** One opening of the panel. */ visit: string };
 /** What the lists can be asked to do, wherever they are shown. */
 export type ColourActions = {
   pick: (axis: string, id: string) => void;
@@ -51,15 +52,14 @@ export function ColourPick({ doc, character, axis, title, actions, after, edit, 
 export function ColourEditor({ list, editing, change, remove, close }: {
   list: ColourList;
   editing: Editing;
-  /** `kind`: changes of one kind while the panel is open are undone together. */
-  change: (change: (d: Doc) => Doc, kind: string) => void;
+  change: ChangeKit;
   remove: () => void;
   close: () => void;
 }) {
   const colour = list.colours.find((c) => c.id === editing.colourId);
   const [name, setName] = useState(colour?.name ?? "");
   if (!colour) return null;
-  const edit = (patch: { name?: string; colour?: string }) => change((d) => editColour(d, list.id, colour.id, patch), `${editing.visit}:${Object.keys(patch)[0]}`);
+  const edit = (patch: { name?: string; colour?: string }) => change((d) => editColour(d, list.id, colour.id, patch), patch.name === undefined ? COPY.stepIn(list.name, colour.name || COPY.unnamedColour) : COPY.stepRenamed(patch.name), `${editing.visit}:${Object.keys(patch)[0]}`);
   return (
     <ColourPanel
       key={editing.visit} value={colour.colour} label={colour.name || COPY.unnamedColour} by={editing.by} close={close} onChange={(hex) => edit({ colour: hex })}
@@ -75,7 +75,7 @@ export function ColourEditor({ list, editing, change, remove, close }: {
 }
 
 /** Deleting a colour that is worn: how many wear it, and which colour they get. */
-export function DeleteColour({ doc, list, colourId, change, close }: { doc: Doc; list: ColourList; colourId: string; change: (change: (d: Doc) => Doc) => void; close: () => void }) {
+export function DeleteColour({ doc, list, colourId, change, close }: { doc: Doc; list: ColourList; colourId: string; change: ChangeKit; close: () => void }) {
   const rest = list.colours.filter((c) => c.id !== colourId), colour = list.colours.find((c) => c.id === colourId);
   const [to, setTo] = useState(rest[0]?.id);
   const worn = wearersOf(doc, list.id, colourId);
@@ -83,7 +83,7 @@ export function DeleteColour({ doc, list, colourId, change, close }: { doc: Doc;
   if (!colour || !to) return null;
   return (
     <div className="veil" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
-      <form className="window ask" role="alertdialog" aria-label={COPY.askDelete(colour.name)} onSubmit={(e) => { e.preventDefault(); change((d) => withoutColour(d, list.id, colourId, to)); close(); }}>
+      <form className="window ask" role="alertdialog" aria-label={COPY.askDelete(colour.name)} onSubmit={(e) => { e.preventDefault(); change((d) => withoutColour(d, list.id, colourId, to), COPY.stepDeleted(colour.name || COPY.unnamedColour)); close(); }}>
         <p>{COPY.askDelete(colour.name)}{worn > 0 && ` ${COPY.wornBy(worn)}`}</p>
         {worn > 0 && (
           <div className="colourpick">

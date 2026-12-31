@@ -8,6 +8,12 @@ Written 2026-12-30 for Sabrina to read and say yes to. One plan for making the a
 - Edit: the pencil.
 - Everything else that can be done to a thing: its "…" menu.
 
+**Undo and redo** work the same everywhere. Every change to the kit goes through `change` in `src/App.tsx`, with a name for History (`src/stepping.ts`, `src/paint/steps.ts`); nothing else sets the kit but `put`, for what is no step: what is picked, the guide on or off, a kit opened.
+- One drag, or one visit to a text box, is one step.
+- Kit and Draw share one undo. It goes to the place the change was made and shows it. Build has its own, for the character being made; Finish is one step in the kit (decided by the owner, 2026-12-31).
+- A deleted drawing stays until undo can't bring it back.
+- Not undone: another canvas size, more than 40 drawings replaced at once (both start undo again), and what is not in the kit: whole kits, layouts, your own guides, the traced picture.
+
 **Icons** are Phosphor's, duotone, all in `src/icons.tsx`. One made only of lines is bold, as it has nothing to fill.
 
 ## The layout (Sabrina, 2026-12-31: "go ahead with this layout"). Built, not committed
@@ -21,7 +27,7 @@ Where this file says otherwise about tabs and panels, this decides.
 - **One order.** Kit lists categories and features in the order Build has them (`buildOrder`, then `parts`). Both are dragged there. A new category goes last; a feature is added with the + beside its category, last in it, on the palette most of that category uses. What is in front of what is the layer order, and is separate.
 - **Draw** (`src/Sidebar.tsx`, `src/layouts.ts`): the tools in a column, a side on the left and one on the right, each put away with a button. Panels fold, are dragged to any place on either side, and are kept as named layouts in the browser. "Painting" and "Colours" come with the app.
 - **The palette window** opens from anywhere, on what it was opened from, with that drawing's levels. Its pictures always have that thing on, in full, without what covers it if that may be left off (`seenOn` in `src/people.ts`).
-- **Palettes** nothing uses are taken out with "Remove unused" in Kit's list. A feature given a palette takes the colour of the features linked in it.
+- **Palettes** nothing uses are taken out with "Remove unused" in Kit's list. Sharing a palette is sharing its colour: a feature given one takes the colour of those that have it, with nothing to set (Sabrina, 2026-12-31). For another colour, another palette.
 - **Build**: what fades (lipstick) has its on/off, colours and opacity together.
 - Words: category, Allow none, Allow multiple, Opacity.
 
@@ -30,6 +36,11 @@ Where this file says otherwise about tabs and panels, this decides.
 - **Build** (`src/BuildGame.tsx`): a start (default, random, a kept character), then one category at a time, all its features on one page; Finish keeps the character in Kit. It has a character of its own: nothing in Build shows in Draw.
 - **Lashes** are drawn on the character's own eyes; a stroke is carried back to the eye shape they were painted on (`carriedFrom` in `src/paint/snap.ts`).
 - Panels in Draw go left, right or at the bottom, and each can be hidden.
+- **Layers and masks** (Sabrina, 2026-12-31): an option is made of layers; a mask is a layer that doesn't show, others use its shape. Three things, each in one place:
+  - Added to the feature, in Kit, with the + of Options (option, layer or mask). Every option then has it, new ones too (`withBlankOption`), and its card lists it, "To draw" until painted. Draw's + in Layers adds to that option only.
+  - Painted per option.
+  - Used by another layer from its row in Draw (`src/MaskButton.tsx`): Intersect or Subtract, Figma's words, with any mask or layer of the kit. Follow (lashes) is in the layer's settings: it moves paint, it isn't a mask.
+  - A layer with a palette of its own (lipstick) has its Allow none and Opacity under that palette in Kit. In Build there is only about the whole feature.
 
 Next, not built: the Export window, a command palette.
 
@@ -298,15 +309,15 @@ Much of this is done by phases 1, 2 and 6. What is left is tried on the real iPa
 
 ### Phase 8. One History
 
-Undo, redo and the History list work the same everywhere. Today drawing has a History, colours and materials go through a second path, and layer settings and blends are not undo steps at all. Every change to the kit becomes a step with a plain name, in one list, with one button for it. A window with Save and Cancel (Materials) has its own list while open and gives one step when saved.
+Undo, redo and the History list work the same everywhere: built, see "Undo and redo" at the top.
 
-**Built (2026-12-30):** the list is one component (`src/History.tsx`), used in Draw and in the Palettes window, where it shows what was done since the window opened. Layer settings and named blends are still not steps.
+**Built (2026-12-30):** the list is one component (`src/History.tsx`), used in Draw and in the Palettes window, where it shows what was done since the window opened.
 
 ### The Palettes window, simpler (2026-12-30)
 
 Decided by Sabrina:
 
-- **What shows in several places is one component.** Blend mode and opacity are `src/BlendFields.tsx`, for a palette and for a layer's named blend; History is `src/History.tsx`.
+- **What shows in several places is one component.** Blend mode and opacity are `src/BlendFields.tsx`, for a palette and for a layer that keeps its colours; History is `src/History.tsx`.
 - Gone from the window: "... is always the same colour", "Darkens what is under it", "Reset palette", "Reset all" and "See on". The kit still stores fixed shades: a new palette has them from the one it was made from.
 - "Colours: Follows ..." and "One colour for the whole character" were taken out and put back the same day: whoever builds a kit has to be able to set them for any palette. **Still to design:** the words and the place confuse. Nothing about which palette goes with which may be fixed in the code.
 - Every picture is a different person, wearing something the palette colours. Everything else varies too, by how the kit is set up (which slots can be empty, which colours are locked or usual), never by what a slot or palette is called. Random shows other people. A colour picked by itself is on eight more.

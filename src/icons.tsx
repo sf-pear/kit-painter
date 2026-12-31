@@ -25,6 +25,7 @@ import { HandPointingIcon as HandPointing } from "@phosphor-icons/react/dist/csr
 import { IntersectIcon as Intersect } from "@phosphor-icons/react/dist/csr/Intersect";
 import { LassoIcon as Lasso } from "@phosphor-icons/react/dist/csr/Lasso";
 import { LinkIcon as Link } from "@phosphor-icons/react/dist/csr/Link";
+import { LinkBreakIcon as LinkBreak } from "@phosphor-icons/react/dist/csr/LinkBreak";
 import { LockIcon as Lock } from "@phosphor-icons/react/dist/csr/Lock";
 import { MagnifyingGlassPlusIcon as MagnifyingGlassPlus } from "@phosphor-icons/react/dist/csr/MagnifyingGlassPlus";
 import { MoonIcon as Moon } from "@phosphor-icons/react/dist/csr/Moon";
@@ -38,6 +39,7 @@ import { PlusIcon as Plus } from "@phosphor-icons/react/dist/csr/Plus";
 import { PushPinIcon as PushPin } from "@phosphor-icons/react/dist/csr/PushPin";
 import { RulerIcon as Ruler } from "@phosphor-icons/react/dist/csr/Ruler";
 import { SidebarSimpleIcon as SidebarSimple } from "@phosphor-icons/react/dist/csr/SidebarSimple";
+import { SubtractIcon as Subtract } from "@phosphor-icons/react/dist/csr/Subtract";
 import { SquaresFourIcon as SquaresFour } from "@phosphor-icons/react/dist/csr/SquaresFour";
 import { StarIcon as Star } from "@phosphor-icons/react/dist/csr/Star";
 import { SunIcon as Sun } from "@phosphor-icons/react/dist/csr/Sun";
@@ -93,11 +95,15 @@ export const TrashIcon = duo(Trash);
 /** Edit. Always this one. */
 export const PencilIcon = duo(PencilSimple);
 export const MaskIcon = duo(Intersect);
+export const IntersectIcon = duo(Intersect);
+export const SubtractIcon = duo(Subtract);
 export const DropperIcon = duo(Eyedropper);
 export const HistoryIcon = duo(ClockCounterClockwise);
 /** Show only this. */
 export const OnlyIcon = duo(Crosshair);
 export const LinkIcon = line(Link);
+/** Not linked. */
+export const LinkBreakIcon = line(LinkBreak);
 export const CloseUpIcon = duo(MagnifyingGlassPlus);
 export const ZoomOutIcon = duo(MagnifyingGlassMinus);
 export const LockIcon = duo(Lock);

@@ -276,14 +276,14 @@ const bodyPart = {
 };
 put("body-base", "body-skin", encodeCanvas(loadCanvasRgba("body_base")));
 
-// Body tattoos (full RGBA, skin-ink blend, warps with build)
+// Body tattoos (full RGBA, warps with build)
 const bodyTattooOptions = [{ id: "bodytattoos-neck-roses", name: "Neck roses", file: "tattoo_neck_roses" }];
 if (hasFile("tattoo_swallows")) {
   bodyTattooOptions.push({ id: "bodytattoos-swallows", name: "Collarbone swallows", file: "tattoo_swallows" });
 }
 const bodyTattoosPart = {
   id: "bodytattoos", name: "Body tattoos", group: "Tattoos & Marks", many: true,
-  layers: [{ id: "bodytattoos-ink", name: "Ink", palette: "ink", keep: true, blendId: "tattoo", warpsWithBuild: true }],
+  layers: [{ id: "bodytattoos-ink", name: "Ink", palette: "ink", keep: true, opacity: 0.8, warpsWithBuild: true }],
   options: bodyTattooOptions.map(({ id, name, file }) => {
     put(id, "bodytattoos-ink", encodeCanvas(loadCanvasRgba(file), { keep: true }));
     return { id, name };
@@ -649,7 +649,6 @@ const doc = {
   width: SIDE,
   height: SIDE,
   palettes: MATERIALS,
-  blends: [{ id: "tattoo", name: "Tattoo", blend: "skin-ink", opacity: 1 }],
   parts,
   folders: [...["Hair", "Face", "Eyes", "Makeup", "Outfit", "Tattoos & Marks"].map((name) => ({ name })), { name: "Base", keep: true }],
   buildOrder: ["Base", "Face", "Eyes", "Hair", "Makeup", "Outfit", "Tattoos & Marks"],

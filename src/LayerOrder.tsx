@@ -1,11 +1,12 @@
 
-import { useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useRef, useState } from "react";
+import type { ChangeKit } from "./stepping";
 import type { Doc } from "./kit";
 import { COPY } from "./copy";
 import { EyeIcon, EyeOffIcon, GripIcon } from "./icons";
 
-export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
-  doc: Doc; setDoc: Dispatch<SetStateAction<Doc>>;
+export function LayerOrder({ doc, change, small, hidden, toggle }: {
+  doc: Doc; change: ChangeKit;
   small: (key:string) => (el:HTMLCanvasElement|null) => void;
   hidden:Set<string>; toggle:(id:string)=>void;
 }) {
@@ -14,12 +15,12 @@ export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
   /** What is shown at all: an opening only cuts, so where it is says nothing. */
   const shownIds = [...doc.stack].reverse().filter((id) => !isOpening(doc, id));
   const place = (id: string, shown: number) =>
-    setDoc((d) => {
+    change((d) => {
       const list = [...d.stack].reverse().filter((x) => x !== id && !isOpening(d, x));
       list.splice(Math.max(0, Math.min(list.length, shown)), 0, id);
       const stack = [...d.stack.filter((x) => isOpening(d, x)), ...list.reverse()];
       return stack.every((x, i) => x === d.stack[i]) ? d : { ...d, stack };
-    });
+    }, COPY.stepMoved(((n) => (n.part.layers.length > 1 ? COPY.stepIn(n.part.name, n.layer.name) : n.part.name))(named(id))), `order:${id}`);
   const order = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState<string>();
   /** While a row is dragged by its handle it goes wherever the pointer is: the row whose middle the pointer has passed. */
@@ -34,14 +35,16 @@ export function LayerOrder({ doc, setDoc, small, hidden, toggle }: {
     const p = doc.parts.find((x) => x.layers.some((l) => l.id === id))!;
     return { part: p, layer: p.layers.find((l) => l.id === id)! };
   };
+  const titleOf = (id: string) => {
+    const n = named(id), component = n.part.components?.find((x) => x.id === n.layer.partId);
+    const options = n.layer.only && n.part.options.filter((o) => n.layer.only?.includes(o.id)).map((o) => o.name).join(", ");
+    return [...new Set([n.part.name, options, (n.part.components?.length ?? 0) > 1 && component?.name, n.part.layers.length > 1 && n.layer.name].filter(Boolean))].join(" · ");
+  };
   return (
     <div className="kitorder">
         <div className="order" ref={order}>
           {shownIds.map((id, shown) => {
-            const n = named(id);
-            const component = n.part.components?.find((x) => x.id === n.layer.partId);
-            const options = n.layer.only && n.part.options.filter((o) => n.layer.only?.includes(o.id)).map((o) => o.name).join(", ");
-            const name = [...new Set([n.part.name, options, (n.part.components?.length ?? 0) > 1 && component?.name, n.part.layers.length > 1 && n.layer.name].filter(Boolean))].join(" · ");
+            const name = titleOf(id);
             return (
               <div className={`orderrow${!hidden.has(id) ? " mine" : ""}${dragging === id ? " dragging" : ""}`} key={id}>
                 <button

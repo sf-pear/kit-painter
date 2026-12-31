@@ -102,24 +102,29 @@ test("a layer that keeps its colours has no colour choice or material, and goes 
   assert.deepEqual(kit.withKeep(kept, { [top.id]: false }).parts[1].layers[0], { ...top, keep: undefined });
 });
 
-test("a kept layer sits with one of the kit's blends, which is tuned for all its layers", () => {
-  const doc = kit.withKeep(usualKit(kit, 64, 64, ["Tops"]), {}), top = doc.parts[0].layers[0];
-  const with_ = (blendId, blends = doc.blends) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, blends, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, blendId }] }] })));
+test("a layer that keeps its colours has a blend mode and an opacity of its own", () => {
+  const doc = usualKit(kit, 64, 64, ["Tops"]), top = doc.parts[0].layers[0];
+  const read = (mix) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, parts: [{ ...doc.parts[0], layers: [{ ...top, keep: true, ...mix }] }] })));
   const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
-  assert.deepEqual(doc.blends.map((b) => b.name), ["Tattoo"]);
-  assert.deepEqual(shown(with_("tattoo")), ["skin-ink", 1]);
-  assert.deepEqual(shown(with_(undefined)), ["normal", 1]);
-  // Tuned once, shown everywhere it is used; nonsense is left out and the layer covers again.
-  assert.deepEqual(shown(with_("tattoo", [{ id: "tattoo", name: "Tattoo", blend: "overlay", opacity: 0.4 }])), ["overlay", 0.4]);
-  assert.deepEqual(shown(with_("tattoo", [{ id: "tattoo", name: "Tattoo", blend: "nonsense", opacity: 7 }])), ["normal", 1]);
-  const more = kit.withNewBlend(with_("tattoo"), "b2", doc.blends[0]);
-  assert.deepEqual(more.blends[1], { id: "b2", name: "Blend", blend: "skin-ink", opacity: 1 });
-  const gone = kit.withoutBlend(more, "tattoo");
-  assert.deepEqual([gone.blends.length, gone.parts[0].layers[0].blendId], [1, undefined]);
+  assert.deepEqual(shown(read({})), ["normal", 1]);
+  assert.deepEqual(shown(read({ blend: "overlay", opacity: 0.4 })), ["overlay", 0.4]);
+  assert.deepEqual(shown(read({ opacity: 0 })), ["normal", 0]);
+  // What can't be read is left out, and the layer covers.
+  assert.deepEqual(shown(read({ blend: "skin-ink", opacity: 7 })), ["normal", 1]);
+  assert.ok(!("blend" in read({ blend: "skin-ink" }).parts[0].layers[0]));
+  // A tattoo starts a little see-through.
+  assert.equal(layerOf(usualKit(kit, 64, 64, ["Body tattoos"]), "Body tattoos", "Ink").opacity, 0.8);
 });
 
-test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and skin-aware blends lift on dark skin", async () => {
-  const blend = await server.ssrLoadModule("/src/paint/blend.ts");
+test("a palette has one blend mode and opacity, for every layer in it", () => {
+  const doc = usualKit(kit, 64, 64, ["Tops"]), top = doc.parts[0].layers[0];
+  const read = (mix) => kit.readDoc(JSON.parse(JSON.stringify({ ...doc, palettes: doc.palettes.map((m) => (m.id === top.palette ? { ...m, ...mix } : m)) })));
+  const shown = (d) => { const x = kit.stackOf(d, d.character, "#c89068")[0]; return [x.blend, x.opacity]; };
+  assert.deepEqual(shown(read({ blend: "soft-light", opacity: 0.3 })), ["soft-light", 0.3]);
+  assert.deepEqual(shown(read({ blend: "skin-makeup", opacity: 0.5 })), ["normal", 0.5]);
+});
+
+test("build is clamped to [-12, +18], and eyelashes snap to the eyelids opening", () => {
   assert.equal(kit.clampBuild(-50), -12);
   assert.equal(kit.clampBuild(40), 18);
   assert.equal(kit.clampBuild(7), 7);
@@ -127,10 +132,6 @@ test("build is clamped to [-12, +18], eyelashes snap to the eyelids opening, and
   const opening = layerOf(doc, "Eyelids", "Mask");
   assert.equal(layerOf(doc, "Eyelashes", "Lashes").snap, opening.id);
   assert.equal(layerOf(doc, "Eye makeup", "Makeup").exclude, opening.id);
-  // Hybrid skin-ink blend lifts crimson ink slightly more on deep skin than pure multiply
-  const deepPureMul = 0.2 * 0.8;
-  const deepHybrid = blend.skinBlended("skin-ink", 0.2, 0.8, 1, 0.15);
-  assert.ok(deepHybrid > deepPureMul, "skin-ink lifts colour on deep skin");
 });
 
 test("Build lists folders in its own order: kept ones first until one is moved", () => {
@@ -299,4 +300,35 @@ test("a layer can be turned on by itself, whatever its palette is called", () =>
   assert.equal(at(half, other), full * 0.5);
   assert.equal(at(half, "streaks"), full * 0.25);
   assert.deepEqual(kit.fadeIds(part, (l) => l.id === "streaks"), [part.id, "streaks"]);
+});
+
+test("a new option has the layers and masks every option has, not those of one option", () => {
+  let doc = kit.newPart(kit.blankKit(512, 512, "K"), "Dragon", { name: "Dragon", palette: "", many: false, canBeEmpty: false });
+  const dragon = () => doc.parts.find((p) => p.name === "Dragon"), first = dragon().options[0].id, scales = dragon().layers[0].id;
+  doc = kit.withNewLayer(kit.withNewMask(doc, dragon().id, "m"), dragon().id, "horns", "Horns", first);
+  doc = kit.withBlankOption(doc, dragon().id, { id: "two", name: "Two" });
+  assert.deepEqual(kit.layersOf(dragon(), dragon().options[1]).map((l) => l.id), [scales, "m"]);
+  assert.equal(doc.layerId, scales, "a mask isn't what is drawn first");
+  assert.deepEqual(kit.layersOf(dragon(), dragon().options[0]).map((l) => l.id), [scales, "m", "horns"]);
+});
+
+test("two features given one palette have one colour", () => {
+  let doc = kit.newPart(kit.blankKit(512, 512, "K"), "Wing", { name: "Wing", palette: "", many: false, canBeEmpty: false });
+  const palette = lists.newPalette("scale", "Scale"), [a, b] = doc.parts;
+  doc = { ...doc, palettes: [...doc.palettes, palette] };
+  doc = lists.withFeaturePalette(lists.withFeaturePalette(doc, a.id, "scale"), b.id, "scale");
+  assert.deepEqual(doc.character.links, [[a.id, b.id]]);
+});
+
+test("a layer can be left off, or that with an opacity, apart from its feature", () => {
+  const doc = usualKit(kit, 512, 512, ["Mouth"]), lipstick = (d) => layerOf(d, "Mouth", "Lipstick");
+  const off = kit.withLayerInBuild(doc, lipstick(doc).id, "none");
+  assert.deepEqual([lipstick(off).optional, lipstick(off).fades], [true, undefined]);
+  const both = kit.withLayerInBuild(off, lipstick(doc).id, "opacity");
+  assert.deepEqual([lipstick(both).optional, lipstick(both).fades], [undefined, true]);
+  const always = kit.withLayerInBuild(both, lipstick(doc).id, undefined);
+  assert.deepEqual([lipstick(always).optional, lipstick(always).fades], [undefined, undefined]);
+  assert.ok(!layerOf(both, "Mouth", "Lips").fades, "the lips stay as they were");
+  const mouth = (d) => d.parts.find((p) => p.name === "Mouth"), whole = { ...off, parts: off.parts.map((p) => (p === mouth(off) ? { ...p, fades: true } : p)) };
+  assert.ok(!mouth(kit.withLayerInBuild(whole, lipstick(doc).id, "opacity")).fades, "the opacity is the lipstick's, not the whole mouth's");
 });

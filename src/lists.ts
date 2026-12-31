@@ -11,7 +11,7 @@ import type { Character, Doc, Layer, Part } from "./kit";
 export type Colour = Tone;
 /** The colours to choose from, and the palette they are kept in. */
 export type ColourList = { id: string; name: string; colours: Colour[] };
-/** The palette the skin-aware blends and the test characters' tones look at, where the kit has one by this id. */
+/** The palette the test characters' tones look at, where the kit has one by this id. */
 export const SKIN = "skin";
 
 // ----- which colour a layer is in -----
@@ -30,7 +30,7 @@ export function newPalette(id: string, name: string, colour = ""): Palette {
   return { id, name, ...template, opacity: 1, colours: [{ id: crypto.randomUUID(), name: colour, colour: "#808080", ramp: seedRamp(template) }] };
 }
 
-type Materials = Pick<Doc, "palettes" | "blends"> & Partial<Pick<Doc, "parts">>;
+type Materials = Pick<Doc, "palettes"> & Partial<Pick<Doc, "parts">>;
 const ownerOf = (doc: Materials, layer: Layer) => doc.parts?.find((p) => p.layers.some((l) => l.id === layer.id));
 export const materialOf = (doc: Materials, layer: Layer): Palette => {
   if (!layer.keep || layer.mask) {
@@ -38,8 +38,7 @@ export const materialOf = (doc: Materials, layer: Layer): Palette => {
     const id = layer.palette || feature?.palette;
     return doc.palettes.find((m) => m.id === id) ?? neutral;
   }
-  const sits = doc.blends.find((b) => b.id === layer.blendId);
-  return keptAs(sits?.blend, sits?.opacity);
+  return keptAs(layer.blend, layer.opacity);
 };
 /** The palette, where it has colours to choose from. Nothing: it has one look. */
 const rowsOf = (m: Palette | undefined): Palette | undefined => (m?.colours?.length ? m : undefined);
@@ -150,13 +149,14 @@ export function withFeaturePalette(doc: Doc, id: string, palette?: string): Doc 
   if (!palette) return everyCharacter(next, c => unlinkColour(c, axis));
   return part.palette === palette ? next : joined(next, axis);
 }
-/** A feature new to a palette takes the colour of those linked in it: a nose given the skin palette has the face's skin. */
+/** A feature new to a palette takes the colour of those that share it: a nose given the skin palette has the face's skin. Where several have it, each in its own colour, it has its own too. */
 export function joined(doc: Doc, axis: string): Doc {
-  const palette = paletteFor(doc, axis);
+  const palette = paletteFor(doc, axis), others = doc.parts.filter((p) => p.palette).map((p) => featureAxis(doc, p)).filter((a) => a !== axis && paletteFor(doc, a) === palette);
   return everyCharacter(doc, (c) => {
     const alone = unlinkColour(c, axis), its = (g: string[]) => g.filter((a) => paletteFor(doc, a) === palette);
     const [group] = (alone.links ?? []).map(its).filter((g) => g.length > 1).sort((a, b) => b.length - a.length);
-    return group ? linkColour(doc, alone, axis, group[0]!) : alone;
+    const to = group?.[0] ?? (others.length === 1 ? others[0] : undefined);
+    return to ? linkColour(doc, alone, axis, to) : alone;
   });
 }
 
@@ -208,6 +208,19 @@ export function withFirstColour(doc: Doc, layer: Layer, id: string, name: string
   const next = { ...doc, palettes: [...doc.palettes, made] }, part = doc.parts.find((p) => p.layers.some((l) => l.id === layer.id));
   return part && !part.palette && part.layers.find((l) => !l.mask && !l.keep)?.palette === layer.palette ? withFeaturePalette(next, part.id, id) : withLayerPalette(next, layer, id);
 }
+/** The layer whose palette is its feature's: the first that is coloured. */
+export const mainLayer = (part: Part): Layer | undefined => part.layers.find((l) => !l.mask && !l.keep);
+/** A layer given a palette. The main one's is the feature's; another with the same has no colour of its own, so sharing a palette is sharing its colour. */
+export function withPaletteOn(doc: Doc, part: Part, layer: Layer, id?: string): Doc {
+  const main = mainLayer(part);
+  if (layer.id === main?.id) {
+    const next = withFeaturePalette(doc, part.id, id);
+    return id ? part.layers.filter((l) => l !== main && !l.mask && !l.keep && l.palette === id).reduce((d, l) => withLayerPalette(d, l, ""), next) : next;
+  }
+  const its = part.palette || main?.palette || undefined;
+  if (!id || id !== its) return withLayerPalette(doc, layer, id ?? "");
+  return withLayerPalette(part.palette ? doc : withFeaturePalette(doc, part.id, its), layer, "");
+}
 /** A layer is coloured by another palette: where it has a choice of its own, each character keeps its colour if that palette has it too. */
 export function withLayerPalette(doc: Doc, layer: Layer, paletteId: string): Doc {
   const next: Doc = { ...doc, parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === layer.id ? { ...l, palette: paletteId } : l)) })) };
@@ -257,49 +270,6 @@ export function withoutUnused(doc: Doc): Doc {
 }
 const without = (c: Character, axes: string[]): Character => ({ ...c, colours: Object.fromEntries(Object.entries(c.colours ?? {}).filter(([a]) => !axes.includes(a))) });
 const itsLayersOf = (doc: Doc, id: string) => doc.parts.flatMap((p) => p.layers).filter((l) => l.palette === id);
-
-/** Things by id, stepped back: the ones the change touched are as they were, the others stay. */
-function backTo<T extends { id: string }>(now: readonly T[], after: readonly T[], before: readonly T[]): T[] {
-  const find = (list: readonly T[], id: string) => list.find((x) => x.id === id);
-  return [...now.flatMap((x) => { const a = find(after, x.id), b = find(before, x.id); return a === b ? [x] : b ? [b] : []; }), ...before.filter((x) => !find(after, x.id) && !find(now, x.id))];
-}
-/**
- * Undoing a change to the palettes: from how the kit was `after` it to how it was `before`, leaving alone what has
- * changed since. Both are whole kits, which costs nothing: a kit is never changed in place.
- */
-export function steppedBack(now: Doc, after: Doc, before: Doc): Doc {
-  const layers = (d: Doc) => new Map(d.parts.flatMap((p) => p.layers.map((l) => [l.id, l] as const)));
-  const was = layers(before), is = layers(after);
-  const back = (c: Character, a: Character | undefined, b: Character | undefined): Character => {
-    if (!a || !b) return c;
-    const colours = { ...c.colours };
-    for (const id of new Set([...Object.keys(a.colours ?? {}), ...Object.keys(b.colours ?? {})])) {
-      const x = a.colours?.[id], y = b.colours?.[id];
-      if (x === y || c.colours?.[id] !== x) continue;
-      if (y === undefined) delete colours[id]; else colours[id] = y;
-    }
-    return { ...c, colours };
-  };
-  return {
-    ...now,
-    palettes: backTo(now.palettes, after.palettes, before.palettes),
-    parts: now.parts.map((p) => ({
-      ...p,
-      ...(["palette"] as const).reduce((fields, key) => {
-        const a = after.parts.find((x) => x.id === p.id), b = before.parts.find((x) => x.id === p.id);
-        return a && b && a[key] !== b[key] && p[key] === a[key] ? { ...fields, [key]: b[key] } : fields;
-      }, {}),
-      layers: p.layers.map((l) => {
-        const a = is.get(l.id), b = was.get(l.id);
-        if (!a || !b) return l;
-        return { ...l, ...(a.palette !== b.palette && l.palette === a.palette ? { palette: b.palette } : {}) };
-      }),
-    })),
-    character: back(now.character, after.character, before.character),
-    saved: now.saved.map((s) => ({ ...back(s, after.saved.find((x) => x.id === s.id), before.saved.find((x) => x.id === s.id)), id: s.id, name: s.name })),
-    ...(now.cast ? { cast: { ...now.cast, people: now.cast.people.map((p, i) => ({ ...p, character: back(p.character, after.cast?.people[i]?.character, before.cast?.people[i]?.character) })) } } : {}),
-  };
-}
 
 /** A name no colour of the list has. */
 export function newColourName(colours: readonly Colour[], name: (n: number) => string): string {

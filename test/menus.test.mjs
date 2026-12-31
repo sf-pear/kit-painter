@@ -20,7 +20,7 @@ test("each menu has its rows, in order", () => {
   const d = at("Hair");
   assert.deepEqual(names(rows(d, { kind: "slot", id: slot("Nose").id })), ["Show only", "Hide", "Keep showing", "Also show", "New nose", "Rename…", "Move to category", "Feature settings…", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "folder", name: "Eyes" })), ["Show only", "Hide", "Keep showing", "Rename…", "New feature", "Move up", "Move down", "Ungroup"]);
-  assert.deepEqual(names(rows(d, { kind: "layer", id: slot("Hair").layers[0].id })), ["Hide", "Clear", "Allow off", "Layer settings…"]);
+  assert.deepEqual(names(rows(d, { kind: "layer", id: slot("Hair").layers[0].id })), ["Hide", "Clear", "Allow none", "Layer settings…"]);
   assert.deepEqual(names(rows(d, { kind: "option", id: slot("Hair").options[0].id })), ["Use as guide", "Compare", "Rename…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "colour", axis: "hair", id: lists.listFor(d, "hair").colours[0].id })), ["Change…", "Duplicate", "Delete"]);
   assert.deepEqual(names(rows(d, { kind: "person", i: 0 })), ["Don't change", "New person", "Save as preset…"]);

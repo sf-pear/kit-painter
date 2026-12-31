@@ -26,11 +26,10 @@ uniform float rest;
 uniform sampler2D exclude;
 uniform float hasExclude;
 uniform float keep;
-// Overlay, Soft light, Skin ink and Skin makeup need to see what is under them: a copy of the picture so far.
+// Overlay and Soft light need to see what is under them: a copy of the picture so far.
 varying highp vec2 at;
 uniform sampler2D under;
 uniform float blend;
-uniform float skinLum;
 uniform float build;
 uniform vec2 buildBand;
 // Carried from the opening it was drawn on to the one worn: for each column, how far across and down (see snap.ts).
@@ -74,14 +73,6 @@ void main() {
   if (blend > 1.5) {
     vec4 u = texture2D(under, at);
     vec3 b = u.a > 0.0 ? min(u.rgb / u.a, 1.0) : vec3(0.0);
-    if (blend > 3.5) {
-      float a1 = (blend < 4.5 ? 0.80 : 0.68) * a;
-      float a2 = (blend < 4.5 ? (0.08 + 0.24 * (1.0 - skinLum)) : (0.14 + 0.28 * (1.0 - skinLum))) * a;
-      float outA = a1 + a2 - a1 * a2;
-      vec3 premul = c * (b * a1 * (1.0 - a2) + a2) * u.a;
-      gl_FragColor = vec4(premul, outA);
-      return;
-    }
     vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
     vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
     c = (blend > 2.5 ? soft : over) * u.a;
@@ -105,8 +96,6 @@ export type MappedLayer = {
   exclude?: string | undefined;
   /** How much of what is cut off is still shown. */
   rest?: number;
-  /** Perceived skin luminance (0–1) for skin-ink / skin-makeup blends. */
-  skinLum?: number;
   /** The openings it is carried between: the one it was drawn on, and the one worn. Absent: shown as painted. */
   snap?: Snap | undefined;
   /** Horizontal neck/shoulder warp factor (e.g. -0.12 to +0.18). */
@@ -232,7 +221,6 @@ export function createToneMapper(width: number, height: number): ToneMapper {
   gl.uniform1i(gl.getUniformLocation(program, "carry"), 5);
   const carryWidthAt = gl.getUniformLocation(program, "carryWidth");
   const blendAt = gl.getUniformLocation(program, "blend");
-  const skinLumAt = gl.getUniformLocation(program, "skinLum");
   const buildAt = gl.getUniformLocation(program, "build");
   const buildBandAt = gl.getUniformLocation(program, "buildBand");
   const restAt = gl.getUniformLocation(program, "rest");
@@ -274,7 +262,7 @@ export function createToneMapper(width: number, height: number): ToneMapper {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      for (const { id, ramp, opacity = 1, blend = "normal", keep, clip, exclude, rest = 0, skinLum = 0.5, snap, build = 0, buildBand } of stack) {
+      for (const { id, ramp, opacity = 1, blend = "normal", keep, clip, exclude, rest = 0, snap, build = 0, buildBand } of stack) {
         const t = layers.get(id);
         if (!t) continue;
         const carry = snap && carryFor(snap);
@@ -288,7 +276,6 @@ export function createToneMapper(width: number, height: number): ToneMapper {
           gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 0, 0, w, h, 0);
         }
         gl.uniform1f(blendAt, mixes ? blendIdx : 0);
-        gl.uniform1f(skinLumAt, skinLum);
         gl.uniform1f(buildAt, build);
         gl.uniform2f(buildBandAt, buildBand?.[0] ?? 485 / 768, buildBand?.[1] ?? 635 / 768);
         // On what is under it, and no more solid than that was.

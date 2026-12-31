@@ -40,7 +40,7 @@ export function BuildGame({ doc, who: c, resume, small, size, scene, isDrawn, cr
   start: (how: "default" | "random" | "same" | { saved: string } | undefined) => void;
   /** The name of the kept character being changed. */
   name: string | undefined;
-  act: { set: (to: (c: Character) => Character) => void; random: () => void; tap: (x: number, y: number) => void; finish: (name: string) => void; picture: (canvas: HTMLCanvasElement | null) => void };
+  act: { /** What is changed for a feature; `label` and `key` as for a change to the kit. */ set: (p: Part, to: (c: Character) => Character, label: string, key?: string) => void; random: () => void; tap: (x: number, y: number) => void; finish: (name: string) => void; picture: (canvas: HTMLCanvasElement | null) => void };
 }) {
   const [near, setNear] = useState(true), [naming, setNaming] = useState(false);
   const warps = buildGroups(doc).flatMap((g) => g.parts).find((p) => p.layers.some((l) => l.warpsWithBuild));
@@ -71,8 +71,8 @@ export function BuildGame({ doc, who: c, resume, small, size, scene, isDrawn, cr
   }
 
   const group = groups.find((g) => g.parts.includes(part))!, i = groups.indexOf(group), next = groups[i + 1];
-  const setFade = (id: string, n: number) => act.set((x) => withFades(x, [id], n));
-  const opacityOf = (x: Part | Layer) => <label className="gameslide"><span>{COPY.opacity}</span><input type="range" min={5} max={100} value={Math.round(fadeOf(c, x) * 100)} onChange={(e) => setFade(x.id, Number(e.target.value) / 100)} /></label>;
+  const setFade = (p: Part, x: Part | Layer, n: number, label: string, key?: string) => act.set(p, (c) => withFades(c, [x.id], n), COPY.stepIn(x.name, label), key);
+  const opacityOf = (p: Part, x: Part | Layer = p) => <label className="gameslide"><span>{COPY.opacity}</span><input type="range" min={5} max={100} value={Math.round(fadeOf(c, x) * 100)} onChange={(e) => setFade(p, x, Number(e.target.value) / 100, COPY.opacity, `fade:${x.id}`)} /></label>;
   /** Everything a player chooses for one feature. */
   const section = (p: Part) => {
     const worn = wornOf(c, p), own = ownLayers(p), rest = drawable(p).filter((l) => !own.includes(l)), on = worn.length > 0 || !picks(p);
@@ -81,7 +81,7 @@ export function BuildGame({ doc, who: c, resume, small, size, scene, isDrawn, cr
       return (
         <div className="gamecolours" key={axis}>
           <div className="planline"><span>{COPY.inColour}</span><small>{now.name}</small></div>
-          <div className="gameswatches">{listFor(doc, axis).colours.map((x) => <button key={x.id} title={x.name} aria-label={x.name} aria-pressed={x.id === now.id} style={{ background: x.colour }} onClick={() => act.set((y) => withPicked(doc, y, axis, x.id))} />)}</div>
+          <div className="gameswatches">{listFor(doc, axis).colours.map((x) => <button key={x.id} title={x.name} aria-label={x.name} aria-pressed={x.id === now.id} style={{ background: x.colour }} onClick={() => act.set(p, (y) => withPicked(doc, y, axis, x.id), COPY.stepIn(p.name, x.name || COPY.unnamedColour))} />)}</div>
         </div>
       );
     });
@@ -89,18 +89,18 @@ export function BuildGame({ doc, who: c, resume, small, size, scene, isDrawn, cr
       <section className="gamepart" key={p.id} id={`build-${p.id}`} aria-label={p.name}>
         <h3>{p.name}</h3>
         {picks(p) && <div className="gametiles">
-          {(p.canBeEmpty || p.many) && <button aria-pressed={!worn.length} onClick={() => act.set((x) => ({ ...x, picks: { ...x.picks, [p.id]: p.many ? [] : null } }))}><span className="nothing" /><span>{COPY.none}</span></button>}
-          {ready(p).map((o) => <button key={o.id} aria-pressed={worn.includes(o)} onClick={() => act.set((x) => {
+          {(p.canBeEmpty || p.many) && <button aria-pressed={!worn.length} onClick={() => act.set(p, (x) => ({ ...x, picks: { ...x.picks, [p.id]: p.many ? [] : null } }), COPY.stepIn(p.name, COPY.none))}><span className="nothing" /><span>{COPY.none}</span></button>}
+          {ready(p).map((o) => <button key={o.id} aria-pressed={worn.includes(o)} onClick={() => act.set(p, (x) => {
             const to = p.many ? toggled(x, p, o.id) : withPick(x, p.id, o.id);
             // Something faded to nothing would not be seen: it comes on.
             return p.fades && fadeOf(x, p) <= 0 ? withFades(to, [p.id], backAt(p, p.id)) : to;
-          })}><canvas width={240} height={240} ref={small(`build:${o.id}`)} /><span>{o.name}</span></button>)}
+          }, COPY.stepIn(p.name, o.name))}><canvas width={240} height={240} ref={small(`build:${o.id}`)} /><span>{o.name}</span></button>)}
         </div>}
-        {p === warps && <label className="gameslide"><span>{COPY.shoulders}</span><input type="range" min={MIN_BUILD} max={MAX_BUILD} value={clampBuild(c.build ?? 0)} onChange={(e) => act.set((x) => ({ ...x, build: Number(e.target.value) || undefined }))} /></label>}
+        {p === warps && <label className="gameslide"><span>{COPY.shoulders}</span><input type="range" min={MIN_BUILD} max={MAX_BUILD} value={clampBuild(c.build ?? 0)} onChange={(e) => act.set(p, (x) => ({ ...x, build: Number(e.target.value) || undefined }), COPY.shoulders, "build")} /></label>}
         {on && colours(rest)}
-        {on && switches(p).map((l) => <Check key={l.id} label={l.name} checked={!isOff(c, l)} set={(yes) => act.set((x) => withSwitch(x, l.id, yes))} />)}
+        {on && switches(p).map((l) => <Check key={l.id} label={l.name} checked={!isOff(c, l)} set={(yes) => act.set(p, (x) => withSwitch(x, l.id, yes), COPY.stepIn(p.name, l.name))} />)}
         {on && p.fades && opacityOf(p)}
-        {on && own.filter((l) => !worn.length || worn.some((o) => hasLayer(l, o))).map((l) => <div className="apart" key={l.id}><Check label={l.name} checked={fadeOf(c, l) > 0} set={(yes) => setFade(l.id, yes ? backAt(p, l.id) : 0)} />{fadeOf(c, l) > 0 && <>{colours([l])}{opacityOf(l)}</>}</div>)}
+        {on && own.filter((l) => !worn.length || worn.some((o) => hasLayer(l, o))).map((l) => <div className="apart" key={l.id}><Check label={l.name} checked={fadeOf(c, l) > 0} set={(yes) => setFade(p, l, yes ? backAt(p, l.id) : 0, yes ? COPY.show : COPY.hide)} />{fadeOf(c, l) > 0 && <>{colours([l])}{opacityOf(p, l)}</>}</div>)}
       </section>
     );
   };

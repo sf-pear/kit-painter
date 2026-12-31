@@ -1,8 +1,7 @@
 import type { Painting } from "./paint/painting";
 import { blendOf } from "./paint/ramp";
-import { isSkinBlend, skinPasses } from "./paint/blend";
 import { isOff, wornOf, type Doc } from "./kit";
-import { drawnLayers, fadedFor, fileNames, flat, placed, skinLumOf, stacked } from "./bake";
+import { drawnLayers, fadedFor, fileNames, flat, placed, stacked } from "./bake";
 import { psd, type PsdGroup, type PsdLayer } from "./psd";
 import { download } from "./download";
 
@@ -22,7 +21,7 @@ function boxOf({ width: w, height: h, data: d }: ImageData): PsdLayer["box"] | u
 /**
  * The kit's layers as a PSD has them, in the character's colours: a group per part (per layer, where a part has several),
  * a layer per option, what isn't worn hidden. Every one is placed for the character as it is now, the hidden ones too:
- * lashes that aren't worn fit the eye shape that is. A skin blend is two passes, so it is two layers.
+ * lashes that aren't worn fit the eye shape that is.
  * What is mixed with what is under it is cut to that: the app shows nothing where there is nothing, a PSD would.
  */
 export function psdGroups(doc: Doc, painting: Painting): PsdGroup[] {
@@ -44,10 +43,7 @@ export function psdGroups(doc: Doc, painting: Painting): PsdGroup[] {
       const box = boxOf(pixels);
       if (!box) return [];
       const name = once(o.name.toLowerCase().startsWith(part.name.toLowerCase()) ? `${o.name}${many ? ` ${layer.name}` : ""}` : `${label} ${o.name}`);
-      const one = { name, pixels, box, opacity: m.opacity, blend, hidden: !on };
-      if (!isSkinBlend(blend)) return [one];
-      const { multiply, over } = skinPasses(blend, skinLumOf(doc, c));
-      return [{ ...one, blend: "multiply", opacity: m.opacity * multiply }, { ...one, name: once(`${name} over`), blend: "normal", opacity: m.opacity * over }];
+      return [{ name, pixels, box, opacity: m.opacity, blend, hidden: !on }];
     });
     if (layers.length) groups.push({ name: once(label), layers });
   }

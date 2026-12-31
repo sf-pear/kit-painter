@@ -65,14 +65,13 @@ void fragment() {
 }
 `;
 const BLEND_SHADER = `shader_type canvas_item;
-// Mixed with what is under it by Overlay, Soft light, Skin ink, or Skin makeup.
+// Mixed with what is under it by Overlay or Soft light.
 // It reads the screen: put a BackBufferCopy (Copy Mode: Viewport) right before every sprite that uses this.
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_nearest;
 uniform sampler2D ramp : filter_linear, repeat_disable;
 uniform bool keep_colours = true;
-// 0 = overlay, 1 = soft-light, 2 = skin-ink, 3 = skin-makeup
+// 0 = overlay, 1 = soft-light
 uniform int blend_mode = 0;
-uniform float skin_lum = 0.5;
 uniform float opacity = 1.0;
 uniform sampler2D mask : hint_default_white, filter_linear, repeat_disable;
 uniform float build = 0.0;
@@ -93,17 +92,9 @@ void fragment() {
 	vec3 b = textureLod(screen, SCREEN_UV, 0.0).rgb;
 	vec3 c = keep_colours ? s.rgb : texture(ramp, vec2((s.r * 255.0 + 0.5) / 256.0, 0.5)).rgb;
 	float a = s.a * opacity * texture(mask, wuv).a;
-	if (blend_mode >= 2) {
-		float a1 = (blend_mode == 2 ? 0.80 : 0.68) * a;
-		float a2 = (blend_mode == 2 ? (0.08 + 0.24 * (1.0 - skin_lum)) : (0.14 + 0.28 * (1.0 - skin_lum))) * a;
-		float out_a = a1 + a2 - a1 * a2;
-		vec3 out_c = out_a > 0.0 ? c * (b * a1 * (1.0 - a2) + a2) / out_a : vec3(0.0);
-		COLOR = vec4(out_c, out_a);
-	} else {
-		vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
-		vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
-		COLOR = vec4(blend_mode == 1 ? soft : over, a);
-	}
+	vec3 over = mix(1.0 - 2.0 * (1.0 - b) * (1.0 - c), 2.0 * b * c, step(b, vec3(0.5)));
+	vec3 soft = mix(2.0 * b * (1.0 - c) + sqrt(b) * (2.0 * c - 1.0), 2.0 * b * c + b * b * (1.0 - 2.0 * c), step(c, vec3(0.5)));
+	COLOR = vec4(blend_mode == 1 ? soft : over, a);
 }
 `;
 const README = `Kit Painter export
@@ -121,8 +112,7 @@ In Godot: one Sprite2D (or TextureRect) per layer in "stack", in that order, eac
 for its slot: that option's "files", by the layer's id. Give it a ShaderMaterial with the shader for the layer's "blend":
   normal                kit_ramp.gdshader
   multiply              kit_ink.gdshader
-  overlay, soft-light,  kit_blend.gdshader, with "blend_mode" set to 0 (overlay), 1 (soft-light), 2 (skin-ink) or
-  skin-ink, skin-makeup 3 (skin-makeup), and "skin_lum" set to the skin tone's luminance (0.299*r + 0.587*g + 0.114*b).
+  overlay, soft-light   kit_blend.gdshader, with "blend_mode" set to 0 (overlay) or 1 (soft-light).
                         Put a BackBufferCopy node with its Copy Mode on Viewport right before each of these sprites,
                         or it won't see what is under it
 All but normal also change your game's background where such a picture is painted outside the character.

@@ -4,11 +4,12 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
 
-let server, kit, lists, ramp;
+let server, kit, lists, ramp, stepping;
 before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   kit = await server.ssrLoadModule("/src/kit.ts");
   lists = await server.ssrLoadModule("/src/lists.ts");
+  stepping = await server.ssrLoadModule("/src/stepping.ts");
   ramp = await server.ssrLoadModule("/src/paint/ramp.ts");
 });
 after(() => server.close());
@@ -78,12 +79,12 @@ test("a layer coloured by another palette keeps its colour where that one has it
 test("undo takes back the change to a palette and nothing done since", () => {
   const doc = made(), gone = lists.withoutColour(doc, "hair", "hair-9e4324", "hair-c99b52");
   const since = kit.newPart({ ...gone, name: "Renamed", character: lists.withColour(gone.character, "eyes", "eyes-3c8c5c") }, "Tops");
-  const back = lists.steppedBack(since, gone, doc);
+  const back = stepping.stepTo(since, gone, doc);
   assert.deepEqual(rows(back, "hair"), rows(doc, "hair"));
   assert.deepEqual([back.character.colours.hair, back.character.colours.eyes, back.name, back.parts.length], ["hair-9e4324", "eyes-3c8c5c", "Renamed", doc.parts.length + 1]);
-  const redone = lists.steppedBack(back, doc, gone);
+  const redone = stepping.stepTo(back, doc, gone);
   assert.deepEqual([redone.character.colours.hair, redone.palettes], ["hair-c99b52", gone.palettes]);
-  const own = lists.withOwnPalette(doc, doc.parts[1].layers[0], "mine", "Coat"), undone = lists.steppedBack(own, own, doc);
+  const own = lists.withOwnPalette(doc, doc.parts[1].layers[0], "mine", "Coat"), undone = stepping.stepTo(own, own, doc);
   assert.ok(!undone.palettes.some((m) => m.id === "mine") && hex(undone, undone.character, "coat") === "#123456");
 });
 
@@ -107,7 +108,7 @@ test("a colour moved to another place: nobody looks different, and undone it is 
   const next = lists.withColourAt(bare, "hair", rows(doc, "hair")[2].id, 0);
   assert.deepEqual(rows(next, "hair").map((c) => c.id), [2, 0, 1, 3].map((i) => rows(doc, "hair")[i].id));
   assert.equal(lists.colourOf(next, next.character, "hair").id, first.id);
-  assert.deepEqual(rows(lists.steppedBack(next, next, bare), "hair"), rows(doc, "hair"));
+  assert.deepEqual(rows(stepping.stepTo(next, next, bare), "hair"), rows(doc, "hair"));
   assert.equal(lists.withColourAt(doc, "hair", first.id, 0), doc);
 });
 
@@ -132,4 +133,14 @@ test("unused palettes go, and nobody looks different", () => {
   for (const l of doc.parts.flatMap((p) => p.layers)) if (!l.keep) assert.deepEqual(lists.layerRamp(next, next.character, l), lists.layerRamp(doc, doc.character, l));
   assert.equal(lists.withoutUnused(next), next);
   assert.ok(kit.readDoc(copy(next)));
+});
+
+test("layers of a feature given one palette share its colour, whichever is given it first", () => {
+  const doc = made(), coat = (d) => d.parts.find((p) => p.id === "coat"), layer = (id) => ({ id, name: id, palette: "" });
+  const start = { ...doc, palettes: [...doc.palettes, lists.newPalette("tin", "Tin")], parts: doc.parts.map((p) => (p.id === "coat" ? { ...p, palette: "fabric", layers: [layer("coat"), layer("trim")] } : p)) }, give = (d, i) => lists.withPaletteOn(d, coat(d), coat(d).layers[i], "tin");
+  for (const order of [[0, 1], [1, 0]]) {
+    const next = order.reduce(give, start);
+    assert.deepEqual([coat(next).palette, ...coat(next).layers.map((l) => l.palette)], ["tin", "", ""]);
+  }
+  assert.deepEqual(coat(give(start, 1)).layers.map((l) => l.palette), ["", "tin"], "one alone has its own");
 });

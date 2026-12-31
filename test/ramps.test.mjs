@@ -4,12 +4,12 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 import { createServer } from "vite";
 
-let server, kit, lists, ramp, tuning, bake, images, godot;
+let server, kit, lists, ramp, tuning, bake, images, godot, stepping;
 before(async () => {
   server = await createServer({ configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true } });
   const load = (path) => server.ssrLoadModule(path);
   kit = await load("/src/kit.ts"); lists = await load("/src/lists.ts"); ramp = await load("/src/paint/ramp.ts"); tuning = await load("/src/paint/tuning.ts");
-  bake = await load("/src/bake.ts"); images = await load("/src/export-images.ts"); godot = await load("/src/export.ts");
+  bake = await load("/src/bake.ts"); images = await load("/src/export-images.ts"); godot = await load("/src/export.ts"); stepping = await load("/src/stepping.ts");
 });
 after(() => server.close());
 
@@ -37,7 +37,8 @@ test("a palette is 2 to 9 shades, dark to light, each with an id; Base is one of
   }
   assert.deepEqual(material("skin").shades.map((s) => s.id), ["occlusion", "line", "core", "shadow", "halftone", "base", "highlight"]);
   assert.deepEqual(material("ink").shades.map((s) => [s.id, s.at]), [["black", 0], ["base", 0.2], ["white", 1]]);
-  assert.equal(ramp.blendOf(material("ink")), "multiply");
+  // Makeup and ink let the skin through by their opacity, on every skin alike.
+  assert.deepEqual(["ink", "blush", "eye-makeup"].map((id) => [ramp.blendOf(material(id)), material(id).opacity]), [["normal", 0.8], ["normal", 0.5], ["normal", 0.5]]);
   assert.equal(ramp.baseAt(material("skin")), 0.86);
   for (const id of ["skin", "hair", "eyes", "fabric", "blush"]) assert.deepEqual(at(of(material(id), "#a65152"), ramp.baseAt(material(id))), [0xa6, 0x51, 0x52], id);
   const m = material("blush"), r = of(m, "#a65152");
@@ -156,7 +157,7 @@ test("a copy of a colour, or a list of a layer's own, is tuned as the first; a d
   assert.deepEqual(skin(lists.withCopy(doc, "skin", "deep", { id: "deep2", name: "Deep 2" })).tune.colours.deep2, skin(doc).tune.colours.deep);
   const gone = lists.withoutColour(doc, "skin", "deep", "brown");
   assert.equal(skin(gone).tune, undefined);
-  assert.deepEqual(skin(lists.steppedBack(gone, gone, doc)), skin(doc), "undo brings it back");
+  assert.deepEqual(skin(stepping.stepTo(gone, gone, doc)), skin(doc), "undo brings it back");
   const layer = doc.parts.flatMap((p) => p.layers).find((l) => !l.keep && !l.mask && lists.hasOwnColour(doc, l));
   const [first] = lists.listFor(doc, layer.id).colours;
   doc = tune(doc, layer.palette, first.id, "base", "value", 0.5);
@@ -164,13 +165,6 @@ test("a copy of a colour, or a list of a layer's own, is tuned as the first; a d
   assert.deepEqual(lists.layerRamp(own, own.character, mine), lists.layerRamp(doc, doc.character, layer));
   assert.ok(own.palettes.find((m) => m.id === "mine").tune.colours["mine-1"]);
 });
-test("undoing a change to a palette leaves the other palettes as they are now", () => {
-  const before = sample(), after = tune(before, "skin", undefined, "core", "value", 1), now = tune(after, "hair", undefined, "base", "value", 1);
-  const back = lists.steppedBack(now, after, before);
-  assert.equal(back.palettes.find((m) => m.id === "skin"), before.palettes.find((m) => m.id === "skin"));
-  assert.equal(back.palettes.find((m) => m.id === "hair"), now.palettes.find((m) => m.id === "hair"));
-});
-
 /** A kit tuned for all and for one, on a material of every kind of source. */
 const tuned = () => {
   let doc = sample();

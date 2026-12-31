@@ -9,6 +9,9 @@ import type { MyPaint } from "./paint/mypaint";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { baseAt, blendOf, hexRgb, isKept, rampCss } from "./paint/ramp";
 import { MAX_STEPS, Painting } from "./paint/painting";
+import { Steps } from "./paint/steps";
+import { changedAt, drawingsMoved, lookingAt, savedAt, spotOf, stepTo, stillThere, strays, type ChangeKit, type Spot } from "./stepping";
+import { isTyping, undoKey, watchHolds } from "./keys";
 import { pngOf, type Brush } from "./paint/surface";
 import { commonGrey, greysOf, levelsTable, unlevelled, type Levels } from "./paint/levels";
 import { LevelsPanel } from "./LevelsPanel";
@@ -19,8 +22,8 @@ import { droppedFiles, pickedFiles, type Incoming } from "./import-names";
 import { createToneMapper, type Crop } from "./paint/tone-map";
 import { carriedFrom, carryOf, edgesOf, type Carry } from "./paint/snap";
 import { read, remove, write } from "./store";
-import { dropKept, keep, readKept } from "./kept";
-import { DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withNewMask, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
+import { dropDeleted, dropKept, keep, noteDeleted, readKept } from "./kept";
+import { DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withNewMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
@@ -50,12 +53,13 @@ import { exportPicrew, make, planPngs, planRenpy } from "./export-images";
 import { exportPsd } from "./export-psd";
 import { LayerWindow } from "./PartSettings";
 import { NewPart } from "./NewPart";
-import { ColourEditor, DeleteColour, type ColourActions, type Editing } from "./ColourLists";
+import { axisName, ColourEditor, DeleteColour, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, steppedBack, withColourAt, withColours, withCopy, withLayerPalette, withOwnPalette, withPicked, type ColourList } from "./lists";
+import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withPaletteOn, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, withColourAt, withColours, withCopy, withLayerPalette, withOwnPalette, withPicked, type ColourList } from "./lists";
 import { download } from "./download";
-import { MODELS, Materials, lineupOf } from "./Materials";
+import { Materials } from "./Materials";
+import { PEOPLE, comparisons, lineupOf, type CompareBy, type Lineup } from "./comparing";
 import { History } from "./History";
 import { keepPencilDragging } from "./pencil";
 import { MinusIcon, PlusIcon, PointerIcon, SideBottomIcon, SideLeftIcon, SideRightIcon, DropperIcon, ExportIcon, HistoryIcon, ImportIcon, MaskIcon, PencilIcon, SmudgeIcon, LassoIcon, MirrorIcon, RulerIcon, BrushIcon, BurnIcon, DodgeIcon, LiquifyIcon, DiceIcon, EraserIcon, FitIcon, MoveIcon, RedoIcon, UndoIcon } from "./icons";
@@ -127,6 +131,8 @@ export function App() {
   const [started, setStarted] = useState(false), [changing, setChanging] = useState<string>();
   /** Who is being made in Build, and the feature chosen there. Nothing Build does shows in Draw. */
   const [playing, setPlaying] = useState<Character>(), [playAt, setPlayAt] = useState<string>();
+  /** Build's own undo: what is tried on there is not the kit's. */
+  const [tries] = useState(() => new Steps());
   /** Draw's panels: where each is, and the arrangements kept in this browser. */
   const [layouts, setLayouts] = useState<Layouts>(START_LAYOUTS);
   const layoutsRead = useRef(false), layout = layouts.now;
@@ -140,7 +146,8 @@ export function App() {
   const [ink, setInk] = useState("#b03a2e");
   /** Colours the drawing is shown in while drawing, by colour list: only a view, the character wears what it wore. */
   const [tool, setTool] = useState<Tool>(START_TOOL);
-  const [steps, setSteps] = useState({ undo: false, redo: false });
+  /** New each time a step is made, undone or redone. */
+  const [steps, setSteps] = useState({});
   const [saving, setSaving] = useState(false);
   const [ready, setReady] = useState(false);
   /** Counts the changes to pictures, for what is worked out from their pixels. */
@@ -178,6 +185,8 @@ export function App() {
   const [tuneOnly, setTuneOnly] = useState<string>();
   /** What it is seen on: what it was opened from, or the feature it colours that has the most options. */
   const [tuneOn, setTuneOn] = useState<TuneOn>();
+  /** What its pictures differ in. */
+  const [tuneBy, setTuneBy] = useState<CompareBy>("own");
   const newModels = (id: string, from?: TuneOn) => {
     const d = now.current.doc, users = usersOf(d, id), wanted = (l: Layer) => !l.keep && materialOf(d, l).id === id;
     const isOn = (p: Part, o: Option) => layersOf(p, o).some((l) => !l.mask && wanted(l) && painting.has(pictureKey(o, l)));
@@ -186,9 +195,9 @@ export function App() {
     const o = its && p && isOn(p, its) ? its : p?.options.find((x) => isOn(p, x)) ?? its ?? p?.options[0];
     setTuneOn(p && { part: p.id, option: o?.id, layer: from?.part === p.id ? from.layer : undefined });
     const seen = (c: Character, option: Option | undefined) => (p && option ? seenOn(d, c, p, option, covers, wanted) : c);
-    setTunePeople([seen(d.character, o), ...models(d, id, MODELS, isOn, p).map((c) => seen(c, p && pickOf(c, p)))]);
+    setTunePeople([seen(d.character, o), ...models(d, id, PEOPLE, isOn, p).map((c) => seen(c, p && pickOf(c, p)))]);
   };
-  const showPalette = (id: string, from?: TuneOn) => { newModels(id, from); setTuning(id); };
+  const showPalette = (id: string, from?: TuneOn) => { newModels(id, from); setTuneBy("own"); setTuning(id); };
   const openMaterials = (id: string, selected?: string, from?: TuneOn) => {
     setSettings(false);
     setTuneFrom(painting.made);
@@ -219,9 +228,9 @@ export function App() {
   };
   /** Reference: an option kept faintly on the canvas while another one of its category is drawn. */
   const [reference, setReference] = useState<{ partId: string; optionId: string }>();
-  const setGuide = (patch: Partial<Guide>) => setDoc((d) => ({ ...d, guide: { on: true, style: "stylised", ...d.guide, ...patch, changed: true } }));
+  const setGuide = (patch: Partial<Guide>) => change((d) => ({ ...d, guide: { on: true, style: "stylised", ...d.guide, ...patch, changed: true } }), COPY.stepMoved(COPY.faceGuide), "guide");
   /** A style as it comes: the head and every line back where the style puts them. */
-  const guideStyle = (style: GuideStyle) => setDoc((d) => ({ ...d, guide: { on: true, style } }));
+  const guideStyle = (style: GuideStyle) => change((d) => ({ ...d, guide: { on: true, style } }), COPY.faceGuide);
   /** Guides of your own, kept in this browser for every kit. */
   const [presets, setPresets] = useState<GuidePreset[]>([]);
   const presetsRead = useRef(false);
@@ -236,11 +245,11 @@ export function App() {
     const { on: _on, preset: _preset, changed: _changed, ...kept } = g;
     const id = crypto.randomUUID();
     setPresets((list) => [...list, { id, name, shape: shapeOf(now.current.doc.width, now.current.doc.height), guide: kept }]);
-    setDoc((d) => (d.guide ? { ...d, guide: { ...d.guide, preset: id, changed: false } } : d));
+    put((d) => (d.guide ? { ...d, guide: { ...d.guide, preset: id, changed: false } } : d));
   };
   /** On another kind of canvas the lines come along, and the head is placed as the style places it. */
   const fromPreset = (p: GuidePreset, width: number, height: number): Guide => ({ on: true, ...p.guide, preset: p.id, ...(p.shape === shapeOf(width, height) ? {} : { top: undefined, chin: undefined, cx: undefined }) });
-  const usePreset = (p: GuidePreset) => setDoc((d) => ({ ...d, guide: fromPreset(p, d.width, d.height) }));
+  const usePreset = (p: GuidePreset) => change((d) => ({ ...d, guide: fromPreset(p, d.width, d.height) }), COPY.faceGuide);
   /** The starred guide: what a new kit starts with, and what G turns on where no guide has been chosen. */
   const [favourite, setFavouriteNow] = useState(styleKey("stylised"));
   useEffect(() => { void read<string>("guide-default").then((key) => { if (typeof key === "string") setFavouriteNow(key); }); }, []);
@@ -274,8 +283,52 @@ export function App() {
   const [preview, setPreview] = useState<Preview>("character");
   const unseen = useMemo(() => unseenOf(doc, showing), [doc, showing]);
   const filtered = useMemo(() => unseenOf(doc, previewOf(doc, showing, preview)), [doc, showing, preview]);
-  const now = useRef({ playing, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, reference, tuning, tuneOn, tunePeople, tuneClose, tuneOnly, comparing, guests, closeView: WHOLE });
-  now.current = { ...now.current, playing, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, reference, tuning, tuneOn, tunePeople, tuneClose, tuneOnly, comparing, guests };
+  const now = useRef({ playing, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, reference, tuning, tuneOn, tunePeople, tuneClose, tuneOnly, tuneBy, comparing, guests, closeView: WHOLE });
+  now.current = { ...now.current, playing, ink, doc, tool, sideTab, preview, greyView, flash, hidden: filtered, reference, tuning, tuneOn, tunePeople, tuneClose, tuneOnly, tuneBy, comparing, guests };
+  /** The kit as it is from now on, seen at once. By itself for what is no step: what is picked, a kit opened. Anything else goes through `change`. */
+  const put = (to: Doc | ((d: Doc) => Doc)) => { now.current.doc = typeof to === "function" ? to(now.current.doc) : to; setDoc(now.current.doc); };
+  /** Goes up when something is taken hold of: what one drag, or one visit to a text box, does is one step. */
+  const hold = useRef(0);
+  useEffect(() => watchHolds(() => { hold.current++; }), []);
+  const noted = () => setSteps({});
+  /** The ends of the kit's step last undone or redone. */
+  const stepEnds = useRef<{ from: Doc; to: Doc }>(undefined);
+  painting.where = sideTab === "draw" ? "draw" : "kit";
+  /** Every change to the kit, wherever it is made: one step, undone and redone in its turn. `key`: while something is held, changes with the same one are one step. */
+  const change: ChangeKit = (edit, label, key) => {
+    const before = now.current.doc, edited = edit(before);
+    if (edited === before) return;
+    const after = withoutStrayLevels(edited);
+    put(after);
+    for (const id of keepDrawings(before, after)) saveSoon(id);
+    painting.note({
+      key: key && `${key}:${hold.current}`, label, before, after,
+      apply: (from, to) => {
+        const ends = { from: from as Doc, to: to as Doc }, was = now.current.doc;
+        stepEnds.current = ends;
+        put(stepTo(was, ends.from, ends.to));
+        keepDrawings(was, now.current.doc);
+      },
+    });
+    dropDrawings(strays(painting.ids(), after, () => painting.held()));
+    noted();
+  };
+  /** What is worked out from a picture, when it changed or went. */
+  const forgetSeen = (id: string) => { boxes.current.delete(id); prints.current.delete(id); };
+  /** The drawings deleted that undo can still bring back: they stay in this browser until it can't, or the kit is opened again. */
+  const deleted = useRef(new Set<string>());
+  const keepDrawings = (from: Doc, to: Doc) => {
+    const { gone, back } = drawingsMoved(from, to);
+    for (const id of gone) { mapper.dropLayer(id); forgetSeen(id); if (painting.has(id)) deleted.current.add(id); }
+    for (const id of back) { deleted.current.delete(id); if (painting.has(id)) { stale.current.add(id); forgetSeen(id); } }
+    if (gone.length || back.length) { void noteDeleted(kitId.current, [...deleted.current]); setEdits((n) => n + 1); }
+    return back.filter((id) => painting.has(id));
+  };
+  /** Nothing can bring these back. */
+  const dropDrawings = (ids: string[]) => {
+    for (const id of ids) { painting.drop(id); mapper.dropLayer(id); forgetSeen(id); unsaved.current.delete(id); deleted.current.delete(id); void remove(stored(id)); }
+    if (ids.length) void noteDeleted(kitId.current, [...deleted.current]);
+  };
 
   const part = doc.parts.find((p) => p.id === doc.partId) ?? doc.parts[0]!;
   const character = doc.character;
@@ -354,6 +407,14 @@ export function App() {
     if (a && b) for (let i = 0; i < b.length; i++) if (b[i]! > 40) { all++; if (a[i]! > 40) both++; }
     return all > 0 && both / all > COVERED;
   }, [painting]);
+  /** The palette window's pictures: what is picked in it, and who and what there is to show it on. */
+  const tuneLineup = useCallback((d: Doc): Lineup => {
+    const { tuning: palette = "", tuneOnly: who, tuneBy: by, tunePeople: people, tuneOn: seen } = now.current, p = d.parts.find((x) => x.id === seen?.part), wanted = (l: Layer) => !l.keep && materialOf(d, l).id === palette;
+    const options = p?.options.filter((o) => layersOf(p, o).some((l) => !l.mask && wanted(l) && painting.has(pictureKey(o, l)))) ?? [];
+    // What it was compared by can be gone, after an undo.
+    const can = comparisons(d, palette, people[0] ?? d.character, options);
+    return { palette, who, by: can.includes(by) ? by : "own", people, options, wear: (c, o) => (p ? seenOn(d, c, p, o, covers, wanted) : c) };
+  }, [covers, painting]);
   /** The whole picture inside a square, for a tile of an option nothing is drawn on yet. */
   const wholeCrop = useCallback((): Crop => {
     const W = painting.w, H = painting.h, side = Math.max(W, H);
@@ -429,11 +490,11 @@ export function App() {
       // The Materials window's characters.
       if (now.current.tuning) {
         const close = now.current.tuneClose ? cropOfView(viewOfRef.current(d, (q, x) => (!now.current.tuneOn || q.id === now.current.tuneOn.part) && materialOf(d, x).id === now.current.tuning && !x.keep)) : undefined;
-        for (const one of lineupOf(d, now.current.tunePeople, now.current.tuning, now.current.tuneOnly)) {
-          const cards = [smalls.current.get(`tune:${one.key}`), smalls.current.get(`tune:few:${one.key}`)].filter((x) => x !== undefined);
-          if (!cards.length) continue;
+        for (const one of lineupOf(d, tuneLineup(d))) {
+          const card = smalls.current.get(`tune:${one.key}`);
+          if (!card) continue;
           const seen = stackOf(d, one.character, skinOf(d, one.character)).map((x) => (one.grey ? { ...x, ramp: greyRamp(d, x.id) } : x));
-          for (const card of cards) mapper.render(seen, card, close);
+          mapper.render(seen, card, close);
         }
       }
       // The tiles: every feature's options, zoomed to the option. In Build on who is being made, in Kit on the plain one: Kit is about the option.
@@ -453,6 +514,11 @@ export function App() {
             const as = place === "build" ? withFades(on, ownLayers(bp).map((l) => l.id), (id) => mine.fades?.[id] ?? 0) : place === "kit" || place === "plan" ? bareOn(on, bp, o, drawnKeyed) : on;
             if (cr) mapper.render(stackOf(d, as, skinOf(d, as)), tile, cr);
             else tile.getContext("2d")?.clearRect(0, 0, tile.width, tile.height);
+          }
+          // On its card in Kit, each of its layers alone.
+          if (!job) for (const x of bp.layers) {
+            const own = smalls.current.get(`card:${o.id}:${x.id}`);
+            if (own) mapper.render((x.mask ? greyOf(d, o, x) : stackOf(d, withFades(wearingOnly(basic, bp, o.id), fadeIds(bp), 1), skinOf(d, basic), bp).filter((y) => y.id === pictureKey(o, x))).map((y) => ({ ...y, blend: "normal" as const, clip: undefined, exclude: undefined })), own, cropOf(bp, o));
           }
         }
         const rail = smalls.current.get(`rail:${bp.id}`), on = rail && (pickOf(mine, bp) ?? bp.options.find((o) => cropOf(bp, o)));
@@ -479,7 +545,11 @@ export function App() {
         const alone = (l?: Layer) => (l?.mask ? greyOf(d, wears, l) : stackOf(d, dressed, skinOf(d, who), sp).filter((x) => !l || x.id.endsWith(`:${l.id}`))).map((x) => ({ ...x, blend: "normal" as const, clip: undefined }));
         const mini = smalls.current.get(`slot:${sp.id}`);
         if (mini) mapper.render(alone(), mini, crop);
-        for (const l of sp.layers) { const own = smalls.current.get(`layer:${l.id}`); if (own) mapper.render(alone(l), own, crop); }
+        for (const l of sp.layers) {
+          // Its own row, the lists of what can cut a layer, and the button of each layer it cuts.
+          const uses = p.layers.flatMap((x) => [...((x.clip ?? x.exclude) === l.id ? [`by:${x.id}`] : []), ...(x.clip === l.id ? [`by:${x.id}:clip`] : []), ...(x.exclude === l.id ? [`by:${x.id}:exclude`] : [])]);
+          for (const key of [`layer:${l.id}`, `shape:${l.id}`, ...uses]) { const own = smalls.current.get(key); if (own) mapper.render(alone(l), own, crop); }
+        }
       }
       for (const sp of d.parts) {
         if (!sp.many || (job && sp !== p)) continue;
@@ -489,8 +559,8 @@ export function App() {
         }
       }
     });
-  }, [mapper, painting, cropOf, wholeCrop, covers]);
-  useEffect(show, [show, doc, layouts, compareBy, kitOn, started, playing, playAt, ready, comparing, greyView, flash, filtered, preview, reference, tuning, tunePeople, tuneClose, tuneOnly, tuneOn, foldedGroups, sideTab]);
+  }, [mapper, painting, cropOf, wholeCrop, covers, tuneLineup]);
+  useEffect(show, [show, doc, layouts, compareBy, kitOn, started, playing, playAt, ready, comparing, greyView, flash, filtered, preview, reference, tuning, tunePeople, tuneClose, tuneOnly, tuneBy, tuneOn, foldedGroups, sideTab]);
 
   /** The view that fills the pictures with everything drawn on the layers asked for. */
   const viewOf = useCallback((d: Doc, wanted: (p: Part, l: Layer) => boolean): View => {
@@ -527,22 +597,30 @@ export function App() {
   now.current.closeView = closeView;
   useEffect(show, [show, closeView, comparing, guests]);
   // A kit that has none yet gets its test characters.
-  useEffect(() => { if (ready && !doc.cast) setDoc((d) => (d.cast ? d : { ...d, cast: rolled(d) })); }, [ready, doc.cast]);
+  useEffect(() => { if (ready && !doc.cast) put((d) => (d.cast ? d : { ...d, cast: rolled(d) })); }, [ready, doc.cast]);
 
   // ----- saving: in this browser, a moment after the last change; each picture is its own file -----
   const saveTimer = useRef(0);
   const unsaved = useRef(new Set<string>());
+  const writing = useRef<Promise<void>>(Promise.resolve());
   /** Writes what is waiting, now: before another kit is opened. */
-  const flush = useCallback(async () => {
+  const writeWaiting = useCallback(async () => {
     clearTimeout(saveTimer.current);
     const ids = [...unsaved.current];
     unsaved.current.clear();
     try {
-      for (const one of ids) if (painting.has(one)) await write(stored(one), await painting.layer(one).png());
+      for (const one of ids) {
+        if (!painting.has(one)) continue;
+        const at = stored(one), png = await painting.layer(one).png();
+        // Dropped for good while its file was made: it isn't kept.
+        if (painting.has(one)) await write(at, png);
+      }
     } finally {
       if (!unsaved.current.size) setSaving(false);
     }
   }, [painting]);
+  /** One after another, so whoever waits for this knows that all of it is written. */
+  const flush = useCallback(() => (writing.current = writing.current.then(writeWaiting, writeWaiting)), [writeWaiting]);
   const saveSoon = useCallback((id: string) => {
     unsaved.current.add(id);
     setSaving(true);
@@ -550,21 +628,17 @@ export function App() {
     saveTimer.current = window.setTimeout(() => void flush(), 600);
   }, [flush]);
 
-  const forget = useCallback((ids: string[]) => {
-    setDoc((d) => (d.levels && ids.some((id) => d.levels![id]) ? { ...d, levels: Object.fromEntries(Object.entries(d.levels).filter(([key]) => !ids.includes(key))) } : d));
-    for (const id of ids) { painting.drop(id); mapper.dropLayer(id); unsaved.current.delete(id); boxes.current.delete(id); prints.current.delete(id); void remove(stored(id)); }
-    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
-  }, [painting, mapper]);
-
   /** Empties the canvas and gives it a size: what a new or opened kit starts from. */
   const startOver = useCallback((width: number, height: number) => {
     setKitOn({}); setPlaying(undefined); setStarted(false); setChanging(undefined); hideOrder(new Set());
     unsaved.current.clear();
+    tries.clear();
+    deleted.current.clear();
     painting.resize(width, height);
     mapper.resize(width, height);
     boxes.current.clear(); prints.current.clear();
     stale.current.clear();
-    setSteps({ undo: false, redo: false });
+    noted();
     setShowing(WHOLE_CHARACTER);
     setPreview("character");
     setComparing(false);
@@ -581,6 +655,7 @@ export function App() {
     kitId.current = id;
     void write("current", id);
     startOver(d.width, d.height);
+    await dropDeleted(id, d);
     for (const key of pictureKeys(d)) {
       const picture = await read<Blob>(stored(key));
       if (!picture) continue;
@@ -589,7 +664,7 @@ export function App() {
     }
     // Measured while they were still coming in, some would count as empty.
     boxes.current.clear(); prints.current.clear();
-    setDoc(d);
+    put(d);
     setZoom(NO_ZOOM);
     const l = d.parts.find((p) => p.id === d.partId)?.layers.find((x) => x.id === d.layerId);
     if (l) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(d, l) }));
@@ -671,7 +746,7 @@ export function App() {
     pictured.current.delete(kitId.current);
     kitId.current = crypto.randomUUID();
     startOver(d.width, d.height);
-    setDoc({ ...d, guide: defaultGuide(d.width, d.height) });
+    put({ ...d, guide: defaultGuide(d.width, d.height) });
     setSideTab("kit"); setKitOn({});
     setZoom(NO_ZOOM);
     const l = d.parts[0]!.layers.at(-1)!;
@@ -741,7 +816,7 @@ export function App() {
   const renameKit = async (kit: KitEntry) => {
     const name = await ask.name(COPY.nameKit, kit.name || COPY.unnamedKit);
     if (!name) return;
-    if (kit.id === kitId.current) { setDoc((d) => ({ ...d, name })); return; }
+    if (kit.id === kitId.current) { change((d) => (d.name === name ? d : { ...d, name }), COPY.stepRenamed(name)); return; }
     const d = await readKept(kit.id);
     if (!d) { await ask.tell(COPY.cantOpenKit); return; }
     await keep(kit.id, { ...d, name });
@@ -750,7 +825,7 @@ export function App() {
   /** The canvas at another size, every drawing kept where `keep` says. */
   const resizeCanvas = (width: number, height: number, keep: Keep) => {
     const ow = painting.w, oh = painting.h;
-    const old = painting.ids().map((id) => [id, painting.layer(id).canvas] as const);
+    const its = new Set(pictureKeys(now.current.doc)), old = painting.ids().filter((id) => its.has(id)).map((id) => [id, painting.layer(id).canvas] as const);
     painting.resize(width, height);
     mapper.resize(width, height);
     boxes.current.clear(); prints.current.clear();
@@ -762,24 +837,57 @@ export function App() {
       stale.current.add(id);
       saveSoon(id);
     }
-    setSteps({ undo: false, redo: false });
-    setDoc((d) => ({ ...d, width, height }));
+    noted();
+    put((d) => ({ ...d, width, height }));
     setSizing(false);
     setZoom(NO_ZOOM);
   };
 
-  const changed = useCallback((id: string | undefined) => {
-    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
-    if (!id) return;
+  /** A picture changed. */
+  const changed = useCallback((id: string) => {
+    setSteps({});
     boxes.current.delete(id); prints.current.delete(id);
     stale.current.add(id);
     setEdits((n) => n + 1);
     show();
     saveSoon(id);
-  }, [painting, show, saveSoon]);
-  const stepped = useCallback((ids: string[]) => { changed(undefined); for (const id of ids) changed(id); }, [changed]);
-  const undo = useCallback(() => { if (working.current?.lifted) { painting.layer(working.current.id).forget(); lifted.current(); } stepped(painting.undo()); }, [painting, stepped]);
-  const redo = useCallback(() => stepped(painting.redo()), [painting, stepped]);
+  }, [show, saveSoon]);
+  const stepped = (ids: string[]) => { noted(); for (const id of ids) changed(id); };
+  /** Undo, redo, and a tap in History, in all three places: steps back or on, then shows what that changed. */
+  const goSteps = (go: (steps: Steps) => string[]) => {
+    if (sideTab === "build") { go(tries); noted(); return; }
+    // Not in the middle of a stroke; one that is still catching up is let go of first.
+    if (drawing.current) return;
+    if (working.current?.lifted) { painting.layer(working.current.id).forget(); lifted.current(); }
+    stepEnds.current = undefined;
+    const ids = go(painting);
+    stepped(ids);
+    const ends = stepEnds.current as { from: Doc; to: Doc } | undefined, d = now.current.doc;
+    setShowing((s) => (s.alone && !stillThere(d, s.alone.by, folderKey) ? { hidden: s.hidden } : s));
+    // The Palettes window shows its own.
+    if (tuning) return;
+    const place = painting.went === "draw" ? "draw" : "kit";
+    if (place !== sideTab) { if (place === "kit") leaveDraw(); setSideTab(place); }
+    if (ends && place === "kit") { const saved = savedAt(ends.from, ends.to); setKitOn(saved ? { saved } : {}); }
+    look((ends && changedAt(d, ends.from, ends.to)) ?? (ids.length ? spotOf(d, ids.at(-1)!) : undefined));
+  };
+  /** Picks what a step changed. */
+  const look = (at: Spot | undefined) => {
+    if (!at) return;
+    const was = now.current.doc.layerId;
+    put((d) => lookingAt(d, at));
+    const d = now.current.doc, p = d.parts.find((x) => x.id === d.partId), l = p?.layers.find((x) => x.id === d.layerId);
+    if (l && l.id !== was) shadeFor(l, p);
+  };
+  const goStepsNow = useRef(goSteps);
+  goStepsNow.current = goSteps;
+  const undo = useCallback(() => goStepsNow.current((s) => s.undo()), []), redo = useCallback(() => goStepsNow.current((s) => s.redo()), []);
+  const jump = (n: number) => goSteps((s) => s.jumpTo(n));
+  /** The steps of the place one is in. */
+  const past = sideTab === "build" ? tries : painting;
+  /** What was done since the Palettes window opened: it offers to undo only that. */
+  const done = tuning ? painting.entries().filter((x) => x.made > tuneFrom) : [];
+  const canUndo = tuning ? done.some((x) => !x.undone) : past.canUndo, canRedo = tuning ? done.some((x) => x.undone) : past.canRedo;
 
   // ----- the view: the canvas zoomed and moved on screen; the picture and where strokes land are untouched -----
   const [zoom, setZoom] = useState(NO_ZOOM);
@@ -1115,7 +1223,7 @@ export function App() {
     const noteShape = () => {
       const on = option && drawnOnOf(doc, layer, option), wears = on && pickOf(character, on.part)?.id;
       if (!option || !wears || wears === option.drawnOn || painting.layer(target).bounds()) return;
-      const set = (to: object) => setDoc((d) => withDrawnOn(d, option.id, (to as { drawnOn?: string }).drawnOn));
+      const set = (to: object) => put((d) => withDrawnOn(d, option.id, (to as { drawnOn?: string }).drawnOn));
       painting.note({ tied: true, label: stepLabel, before: { drawnOn: option.drawnOn }, after: { drawnOn: wears }, apply: (_, to) => set(to) });
       set({ drawnOn: wears });
     };
@@ -1167,7 +1275,7 @@ export function App() {
     const toKept = doc.parts.some((p) => p.layers.some((l) => l.keep && !l.mask && to.endsWith(`:${l.id}`))), there = toKept ? undefined : doc.levels?.[to];
     const greys = levels || there ? Uint8Array.from({ length: 256 }, (_, g) => unlevelled(there, levels ? levelsTable(levels)[g]! : g)) : undefined;
     fitTo();
-    painting.moveInside(loop.map(fitted), target, to, greys, keeps && !toKept);
+    painting.moveInside(loop.map(fitted), target, to, greys, keeps && !toKept, COPY.stepIn(COPY.lasso, part.name));
     setLoop(null);
     stepped([target, to]);
   };
@@ -1181,38 +1289,40 @@ export function App() {
     const by = e.currentTarget.getBoundingClientRect(), pointed = e.type === "contextmenu" && (e.clientX || e.clientY);
     setCtx({ x: pointed ? e.clientX : by.left, y: pointed ? e.clientY : by.bottom + 4, on, by });
   };
-  const toggleFaceGuide = () => setDoc((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
+  const toggleFaceGuide = () => put((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
   /** Goes to a layer, unless it is the one being drawn. */
   const goTo = (p: Part, l: Layer) => { if (p.id !== part.id || l.id !== layer.id) choosePart(p, l); };
+  const keepFolder = (name: string) => change((d) => withKeptFolder(d, name), COPY.stepIn(name, COPY.keepShowing));
+  const keepPerson = (i: number) => change((d) => withKept(d, i), COPY.keepShort);
   const ctxRows = (): MenuRow[] => ctx ? menuRows(doc, ctx.on, {
-    showing, unseen, guide: reference?.optionId, comparing, undo: steps.undo, redo: steps.redo, grey: greyView, mirror,
+    showing, unseen, guide: reference?.optionId, comparing, undo: canUndo, redo: canRedo, grey: greyView, mirror,
     kept: castOf(doc).people.map((p) => !!p.kept),
   }, {
     only, hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)),
-    switchLayer: (p, l) => setDoc((d) => ({ ...d, parts: d.parts.map((x) => (x.id === p.id ? { ...x, layers: x.layers.map((y) => (y.id === l.id ? { ...y, optional: y.optional ? undefined : true } : y)) } : x)) })),
+    switchLayer: (l) => change((d) => withLayerInBuild(d, l.id, l.optional || l.fades ? undefined : "none"), COPY.stepIn(l.name, COPY.canBeEmpty)),
     newOption: (p) => addOption(undefined, p),
     renameSlot: (p) => void renameSlot(p),
-    toFolder: (p, to) => setDoc((d) => inFolder(d, p.id, to)),
-    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && setDoc((d) => inFolder(withNewCategory(d, name), p.id, name))),
+    toFolder: (p, to) => change((d) => inFolder(d, p.id, to), COPY.stepMoved(p.name)),
+    toNewFolder: (p) => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && change((d) => inFolder(withNewCategory(d, name), p.id, name), COPY.newFolder)),
     settings: (p, l) => { if (l) { goTo(p, l); setSettings({ at: l.id }); } else { setKitOn({}); go(p); goPlace("kit"); } },
     deleteSlot: (p) => void deleteSlot(p),
     renameFolder: (name) => void ask.name(COPY.renameIt(name), name).then((to) => {
       if (!to?.trim() || to.trim() === name) return;
       const next = to.trim();
-      setDoc((d) => renamedFolder(d, name, next));
+      change((d) => renamedFolder(d, name, next), COPY.stepRenamed(next));
       setShowing((s) => (s.alone?.by === folderKey(name) ? { ...s, alone: { ...s.alone, by: folderKey(next) } } : s));
     }),
-    keepSlot: (p) => setDoc((d) => withKeptPart(d, p.id)),
-    showWith: (p, other) => { const next = withShownWith(doc, p.id, other.id); setDoc(next); if (p.id === part.id && isJustThis(showing, part.id, doc)) setShowing((s) => justThis(part.id, next, s)); },
-    keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)), moveFolder: (name, by, kit) => setDoc((d) => (kit ? movedInBuild : movedFolder)(d, name, by)),
+    keepSlot: (p) => change((d) => withKeptPart(d, p.id), COPY.stepIn(p.name, COPY.keepShowing)),
+    showWith: (p, other) => { const next = withShownWith(doc, p.id, other.id); change(() => next, COPY.stepIn(p.name, COPY.alsoShow)); if (p.id === part.id && isJustThis(showing, part.id, doc)) setShowing((s) => justThis(part.id, next, s)); },
+    keepFolder, moveFolder: (name, by, kit) => change((d) => (kit ? movedInBuild : movedFolder)(d, name, by), COPY.stepMoved(name)),
     addSlot: (folder) => setAdding({ folder }),
-    ungroup: (name) => { setDoc((d) => ungrouped(d, name)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
-    clear: (p, l) => void clearLayer(p, l),
+    ungroup: (name) => { change((d) => ungrouped(d, name), COPY.stepIn(name, COPY.ungroup)); setShowing((s) => (s.alone?.by === folderKey(name) ? WHOLE_CHARACTER : s)); },
+    clear: (p, l) => void clearLayer(p, l), deleteLayer: (p, l) => void deleteLayer(l, p),
     guide: (p, o) => setReference(reference?.optionId === o.id ? undefined : { partId: p.id, optionId: o.id }),
     compare: (o) => { if (o) { chooseOption(o); if (!comparing) toggleCompare(); } else toggleCompare(); },
     renameOption: (p, o) => void renameOption(p, o), duplicateOption: (p, o) => addOption(o, p), deleteOption: (p, o) => void deleteOption(p, o),
     changeColour: (listId, id) => colourActions.edit(listId, id, ctx.by), duplicateColour, deleteColour: (listId, colourId) => setDeleting({ listId, colourId }),
-    keep: (i) => setDoc((d) => withKept(d, i)), newPerson: (i) => setDoc((d) => withNewPerson(d, i, part)), savePerson: (i) => void savePerson(i),
+    keep: keepPerson, newPerson: (i) => change((d) => withNewPerson(d, i, part), COPY.newPerson), savePerson: (i) => void savePerson(i),
     undo, redo, whole: () => choosePreview("character"), justThis: () => choosePreview("isolate"), grey: setGreyView,
     mirror: () => setMirror(!mirror), faceGuide: toggleFaceGuide, fit: () => setZoom(NO_ZOOM),
   }) : [];
@@ -1234,20 +1344,30 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, []);
   const windowOpen = settings || adding || sizing || !!creating || !!menu || !!tuning || !!incoming || !!editing || !!deleting || !!askWindow;
+  const canStepNow = useRef({ undo: canUndo, redo: canRedo });
+  canStepNow.current = { undo: canUndo, redo: canRedo };
   const compareNow = useRef(toggleCompare);
   compareNow.current = toggleCompare;
   const windowOpenNow = useRef(windowOpen);
   windowOpenNow.current = windowOpen;
+  /** A window that has nothing to undo, or asks something first. In the others undo works as it does without them. */
+  const noUndoNow = useRef(false);
+  noUndoNow.current = !ready || !!adding || sizing || !!creating || !!incoming || !!deleting || !!askWindow;
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (windowOpenNow.current || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      const steps = undoKey(e);
+      if (steps) {
+        if (noUndoNow.current || isTyping(e.target)) return;
+        e.preventDefault();
+        if (canStepNow.current[steps]) (steps === "undo" ? undo : redo)();
+        return;
+      }
+      if (windowOpenNow.current || isTyping(e.target) || e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
       const k = e.key.toLowerCase();
       // Alt swaps dodge and burn: it shouldn't open the browser's menu too.
       if (k === "alt") { if (strengthOf(now.current.tool.use) === "retouch") e.preventDefault(); return; }
-      if ((e.metaKey || e.ctrlKey) && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
-      else if ((e.metaKey || e.ctrlKey) && k === "y") { e.preventDefault(); redo(); }
-      else if (k === "b") choose("paint");
+      if (k === "b") choose("paint");
       else if (k === "e") choose("erase");
       else if (k === "o") choose(e.shiftKey ? "burn" : "dodge");
       else if (k === "w") choose("push");
@@ -1268,7 +1388,7 @@ export function App() {
       }
       else if (k === "c") setGreyView((on) => !on);
       else if (k === "p") compareNow.current();
-      else if (k === "g") setDoc((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
+      else if (k === "g") put((d) => ({ ...d, guide: d.guide ? { ...d.guide, on: !d.guide.on } : defaultGuideNow.current(d.width, d.height) }));
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -1283,23 +1403,39 @@ export function App() {
       const seen = isOn(character, layer) ? undefined : artworkLayer({ ...doc, layerId: "" }, part, option);
       if (seen && seen !== layer && isOn(character, seen)) choosePart(part, seen); else putOn(layer, part);
     }
-    if (to !== "draw") { setGuideOpen(false); setComparing(false); setLoop(null); }
+    if (to !== "draw") leaveDraw();
     setSideTab(to);
   };
-  /** Build begins with someone, or goes back to its start. */
-  const startBuild = (how: "default" | "random" | "same" | { saved: string } | undefined) => {
-    const kept = typeof how === "object" ? doc.saved.find((x) => x.id === how.saved) : undefined;
-    if (how === "default") setPlaying(() => defaultCharacter(doc, isDrawn));
-    if (how === "random") setPlaying(() => drawnCharacter(doc, isDrawn));
-    if (kept) setPlaying(() => (({ id: _, name: __, ...c }) => c)(kept));
-    if (how !== "same") setChanging(undefined);
-    setStarted(!!how);
+  const leaveDraw = () => { setGuideOpen(false); setComparing(false); setLoop(null); };
+  /** Build as it stands: who is being made, whether that has begun, the kept character it is, and the feature looked at. */
+  type Trial = { who?: Character | undefined; started: boolean; changing?: string | undefined; at?: string | undefined };
+  const trial = useRef<Trial>({ started: false });
+  trial.current = { who: playing, started, changing, at: playAt };
+  const showTrial = (to: Trial) => { trial.current = to; setPlaying(to.who); setStarted(to.started); setChanging(to.changing); setPlayAt(to.at); };
+  const toBuildPart = (id: string | undefined) => { if (id) setTimeout(() => document.getElementById(`build-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); };
+  /** Every change in Build: one step of its own undo. `on`: the feature it is made on, shown again when it is undone; none: one stays where one is. */
+  const tryOut = (to: Partial<Trial>, label: string, key?: string, on?: string) => {
+    const before = trial.current, after = { ...before, ...to };
+    showTrial(after);
+    tries.note({
+      key: key && `${key}:${hold.current}`, label, before, after,
+      apply: (_, end) => { showTrial({ ...(end as Trial), at: on ?? trial.current.at }); toBuildPart(on); },
+    });
+    noted();
   };
-  const changeKept = (id: string) => { startBuild({ saved: id }); setChanging(id); goPlace("build"); };
+  /** Build begins with someone, or goes back to its start. */
+  const startBuild = (how: "default" | "random" | "same" | { saved: string } | undefined, as?: string) => {
+    if (how === "same") { showTrial({ ...trial.current, started: true }); return; }
+    if (!how) { if (trial.current.started) tryOut({ started: false, changing: undefined }, COPY.startOver); return; }
+    const kept = typeof how === "object" ? doc.saved.find((x) => x.id === how.saved) : undefined;
+    const who = how === "default" ? defaultCharacter(doc, isDrawn) : how === "random" ? drawnCharacter(doc, isDrawn) : kept && (({ id: _, name: __, ...c }) => c)(kept);
+    if (who) tryOut({ who, started: true, changing: as }, how === "default" ? COPY.defaultOne : how === "random" ? COPY.random : kept!.name);
+  };
+  const changeKept = (id: string) => { startBuild({ saved: id }, id); goPlace("build"); };
   const finishBuild = (name: string) => {
-    const id = changing && doc.saved.some((x) => x.id === changing) ? changing : crypto.randomUUID(), kept = { ...(playing ?? defaultCharacter(doc, isDrawn)), id, name };
-    setDoc((d) => ({ ...d, saved: d.saved.some((x) => x.id === id) ? d.saved.map((x) => (x.id === id ? kept : x)) : [...d.saved, kept] }));
-    setStarted(false); setChanging(undefined); setKitOn({ saved: id }); goPlace("kit");
+    const was = changing ? doc.saved.find((x) => x.id === changing) : undefined, id = was?.id ?? crypto.randomUUID(), kept = { ...(playing ?? defaultCharacter(doc, isDrawn)), id, name };
+    change((d) => ({ ...d, saved: was ? d.saved.map((x) => (x.id === id ? kept : x)) : [...d.saved, kept] }), was ? COPY.stepChanged(name) : COPY.stepAdded(name));
+    showTrial({ ...trial.current, started: false, changing: undefined }); setKitOn({ saved: id }); goPlace("kit");
   };
   /** Goes to a feature, or to one of its options, which the character then has on. In Build its choices are brought into view. */
   const go = (p: Part, o?: Option, l?: Layer) => {
@@ -1312,10 +1448,10 @@ export function App() {
   };
   /** A layer of another material starts on that material's own colour; makeup, masks and eyelashes start with their own brush too. */
   const shadeFor = (next: Layer, nextPart?: Part) => {
-    const m = materialOf(doc, next);
-    if (isMakeupLayer(doc, next)) {
+    const d = now.current.doc, m = materialOf(d, next);
+    if (isMakeupLayer(next)) {
       const tip: TipId = "airbrush";
-      setTool((t) => ({ ...t, use: "paint", shade: baseShade(doc, next), tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
+      setTool((t) => ({ ...t, use: "paint", shade: baseShade(d, next), tip, size: TIPS[tip].size, soft: softOfTip(tip) }));
       setGreyView(false);
       if (next.snap) setMirror(true);
       if (inDraw) putOn(next, nextPart);
@@ -1326,7 +1462,7 @@ export function App() {
       return;
     }
     if (isKept(m)) return;
-    const shade = startShade(doc, next);
+    const shade = startShade(d, next);
     if (next.snap) { if (next.id !== layer.id) setTool((t) => ({ ...t, shade, tip: "liner", size: TIPS.liner.size, soft: softOfTip("liner") })); return; }
     // The same material can still start on another shade, after a mask or eyelashes.
     if (m.id !== material.id || layer.mask || shade !== startShade(doc, layer)) setTool((t) => ({ ...t, shade }));
@@ -1340,16 +1476,19 @@ export function App() {
     const srcKey = pictureKey(option, sibling), dstKey = pictureKey(option, layer);
     if (!painting.has(srcKey) || !painting.layer(srcKey).bounds()) return;
     const derived = layer.mask ? maskFrom(painting.layer(srcKey).canvas) : trimmed(painting.layer(srcKey).canvas);
-    painting.remember(dstKey, false, `${COPY.autofill} · ${part.name}`);
+    painting.remember(dstKey, false, COPY.stepIn(COPY.autofill, part.name));
     painting.layer(dstKey).load(derived);
     changed(dstKey);
   };
 
   // ----- the character, parts and options -----
-  const setCharacter = (change: (c: Character) => Character) => setDoc((d) => ({ ...d, character: change(d.character) }));
+  /** The character on the canvas, in what is picked to be drawn: no step, only where one is. */
+  const setCharacter = (to: (c: Character) => Character) => put((d) => ({ ...d, character: to(d.character) }));
+  /** The character on the canvas, changed. */
+  const dress = (to: (c: Character) => Character, label: string, key?: string) => change((d) => ({ ...d, character: to(d.character) }), label, key);
   const choosePart = (p: Part, l?: Layer, o = drawingOption(doc, p)) => {
     const next = l ?? artworkLayer(doc, p, o) ?? p.layers[0]!;
-    setDoc((d) => ({ ...d, partId: p.id, optionId: o?.id, layerId: next.id }));
+    put((d) => ({ ...d, partId: p.id, optionId: o?.id, layerId: next.id }));
     shadeFor(next, p);
     flashLayer();
   };
@@ -1361,30 +1500,27 @@ export function App() {
     setShowing(next);
   };
   const addPart = (name: string, category: string | undefined) => {
-    const next = newFeature(category ? withNewCategory(doc, category) : doc, name, category);
+    const next = newFeature(category ? withNewCategory(now.current.doc, category) : now.current.doc, name, category);
     setAdding(false);
     if (sideTab === "kit") setKitOn({}); else setSideTab("draw");
-    changeArtwork(next, COPY.addPart);
+    change(() => next, COPY.stepAdded(name));
     setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(next, next.parts.at(-1)!.layers[0]!) }));
   };
   const renameSlot = async (p: Part) => {
     const name = await ask.name(COPY.renameIt(p.name), p.name);
-    if (name?.trim()) setDoc((d) => ({ ...d, parts: d.parts.map((x) => (x.id === p.id ? { ...x, name: name.trim() } : x)) }));
+    if (name?.trim() && name.trim() !== p.name) editPart(p.id, (x) => ({ ...x, name: name.trim() }), COPY.stepRenamed(name.trim()));
   };
   /** Asks, then deletes a slot and everything drawn for it. */
   const deleteSlot = async (p: Part): Promise<boolean> => {
     if (doc.parts.length < 2 || !(await ask.confirm(COPY.deletePart(p.name), COPY.remove))) return false;
-    forget(p.options.flatMap((o) => p.layers.map((l) => pictureKey(o, l))));
-    const next = withoutPart(now.current.doc, p.id);
-    setDoc(next);
+    change((d) => withoutPart(d, p.id), COPY.stepDeleted(p.name));
     return true;
   };
   const settingsLayer = settings ? part.layers.find((l) => l.id === settings.at) : undefined;
   /** Asks, then deletes a layer of the feature picked. False: it stays. */
-  const deleteLayer = async (l: Layer): Promise<boolean> => {
-    if (!canDeleteLayer(part, l) || !(await ask.confirm(COPY.deleteLayer(l.name), COPY.remove))) return false;
-    forget(part.options.map((o) => pictureKey(o, l)));
-    setDoc((d) => withoutLayer(d, l.id));
+  const deleteLayer = async (l: Layer, p = part): Promise<boolean> => {
+    if (!canDeleteLayer(p, l) || !(await ask.confirm(COPY.deleteLayer(l.name), COPY.remove))) return false;
+    change((d) => withoutLayer(d, l.id), COPY.stepDeleted(l.name));
     return true;
   };
   const selectArtwork = (p: Part, o: Option, l?: Layer) => {
@@ -1395,7 +1531,7 @@ export function App() {
     if (next) choosePart(p, next, o);
   };
   const swapArtwork = (p: Part, from: Option, to: Option) => {
-    if (wornOf(character, p).includes(from)) setCharacter((c) => swapWorn(c, p, from, to));
+    if (wornOf(character, p).includes(from)) dress((c) => swapWorn(c, p, from, to), COPY.stepIn(p.name, to.name));
     if (p === part && from === option) selectArtwork(p, to);
   };
   /** A new option with nothing drawn yet, planned in Kit. */
@@ -1403,7 +1539,7 @@ export function App() {
     const id = crypto.randomUUID(), taken = new Set(part.options.map((o) => o.name));
     let n = part.options.length + 1;
     while (taken.has(`${part.name} ${n}`)) n++;
-    changeArtwork(withPlanned(now.current.doc, part.id, { id, name: `${part.name} ${n}` }), COPY.newOption);
+    change((d) => withPlanned(d, part.id, { id, name: `${part.name} ${n}` }), COPY.stepAdded(`${part.name} ${n}`));
     return id;
   };
   /** A new option: empty, or starting as a copy of one the part already has. */
@@ -1414,49 +1550,29 @@ export function App() {
         const source = pictureKey(from, l), copy = pictureKey({ id, name: "" }, l);
         if (!painting.has(source)) continue;
         painting.layer(copy).load(painting.layer(source).canvas);
-        const was = doc.levels?.[source];
-        if (was) setDoc((d) => withLevels(d, copy, was));
-        stale.current.add(copy);
-        saveSoon(copy);
       }
     }
     const taken = new Set(to.options.map((o) => o.name));
     let n = to.options.length + 1;
     while (taken.has(`${to.name} ${n}`)) n++;
     const created = { id, name: `${to.name} ${n}`, ...(from?.drawnOn ? { drawnOn: from.drawnOn } : {}) };
-    const next = from ? {
-      ...doc,
+    /** The levels of the drawings copied go with them. */
+    const levels = from && doc.levels && { ...doc.levels, ...Object.fromEntries(layersOf(to, from).flatMap((l) => { const was = doc.levels![pictureKey(from, l)]; return was ? [[pictureKey(created, l), was]] : []; })) };
+    const next: Doc = from ? {
+      ...doc, ...(levels ? { levels } : {}),
       parts: doc.parts.map((p) => p.id === to.id ? { ...p, options: [...p.options, created], layers: p.layers.map((l) => l.only?.includes(from.id) ? { ...l, only: [...l.only, id] } : l) } : p),
       character: sideTab === "kit" ? character : to.many ? toggled(character, to, id) : withPick(character, to.id, id),
       partId: to.id, optionId: id, layerId: artworkLayer(doc, to, from)!.id,
     } : withBlankOption(doc, to.id, created);
-    changeArtwork(next, COPY.newOption);
+    change(() => next, from ? COPY.stepCopied(from.name) : COPY.stepAdded(created.name));
     const its = next.parts.find((p) => p.id === to.id)!.layers.find((l) => l.id === next.layerId);
     if (its && !from) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(next, its) }));
     if (sideTab !== "kit" || !from) setSideTab("draw");
   };
-  /** Structural history shares immutable records and leaves unrelated character edits alone. */
-  const changeArtwork = (after: Doc, label: string, key?: string) => {
-    const before = now.current.doc;
-    if (before === after) return;
-    const apply = (from: Doc, to: Doc) => setDoc((d) => ({
-      ...d,
-      parts: from.parts === to.parts ? d.parts : to.parts,
-      stack: from.stack === to.stack ? d.stack : to.stack,
-      folders: from.folders === to.folders ? d.folders : to.folders,
-      ...(from.buildOrder === to.buildOrder ? {} : { buildOrder: to.buildOrder }),
-      partId: to.partId, optionId: to.optionId, layerId: to.layerId,
-      character: from.character.picks === to.character.picks ? d.character : { ...d.character, picks: to.character.picks },
-    }));
-    now.current.doc = after;
-    setDoc(after);
-    painting.note({ key, label, before, after, apply: (from, to) => apply(from as Doc, to as Doc) });
-    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
-  };
-  const editPart = (id: string, change: (p: Part) => Part) => setDoc((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? change(p) : p)) }));
+  const editPart = (id: string, to: (p: Part) => Part, label: string) => change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === id ? to(p) : p)) }), label);
   const renameOption = async (p: Part, o: Option) => {
     const name = await ask.name(COPY.renameIt(o.name), o.name);
-    if (name) editPart(p.id, (x) => ({ ...x, options: x.options.map((y) => (y.id === o.id ? { ...y, name } : y)) }));
+    if (name && name !== o.name) editPart(p.id, (x) => ({ ...x, options: x.options.map((y) => (y.id === o.id ? { ...y, name } : y)) }), COPY.stepRenamed(name));
   };
   /** The option of a slot that is drawn on, or would be. */
   const drawnOf = (p: Part) => (p.id === part.id ? option : pickOf(character, p));
@@ -1464,31 +1580,40 @@ export function App() {
     const o = drawnOf(p);
     if (!o || !(await ask.confirm(COPY.askClear(p.layers.length > 1 ? `${o.name}, ${l.name}` : o.name), COPY.clearShort))) return;
     const key = pictureKey(o, l);
-    painting.remember(key);
+    painting.remember(key, false, COPY.stepIn(COPY.clearShort, o.name));
     painting.layer(key).clear();
     changed(key);
   };
   const deleteOption = async (p: Part, o: Option) => {
     if (p.options.length < 2 || !(await ask.confirm(COPY.deleteOption(o.name), COPY.remove))) return;
-    forget(p.layers.map((l) => pictureKey(o, l)));
-    setDoc((d) => withoutOption(d, p.id, o.id));
+    change((d) => withoutOption(d, p.id, o.id), COPY.stepDeleted(o.name));
   };
   /** A layer only the option being drawn has: a coat's buttons. */
+  /** From Kit: a layer, or a mask, every option of the feature has. */
+  const newFeatureLayer = (mask: boolean): string => {
+    const id = crypto.randomUUID(), names = part.layers.map((l) => l.name);
+    let n = names.length + 1;
+    while (names.includes(COPY.newLayer(n))) n++;
+    change((d) => (mask ? withNewMask(d, part.id, id) : withNewLayer(d, part.id, id, COPY.newLayer(n))), mask ? COPY.newMask : COPY.stepAdded(COPY.newLayer(n)));
+    return id;
+  };
   const newOptionLayer = (as?: "part" | "behind" | "mask") => {
     if (!option) return;
-    if (as === "mask") { const id = crypto.randomUUID(); changeArtwork({ ...withNewMask({ ...doc, layerId: layer.id }, part.id, id, option.id), layerId: id }, COPY.newMask); return; }
+    if (as === "mask") { const id = crypto.randomUUID(); change((d) => ({ ...withNewMask({ ...d, layerId: layer.id }, part.id, id, option.id), layerId: id }), COPY.newMask); return; }
     const id = crypto.randomUUID(), names = layersOf(part, option).map((l) => l.name);
     let n = names.length + 1;
     while (names.includes(COPY.newLayer(n))) n++;
     const name = as === "behind" && !names.includes(COPY.backLayer) ? COPY.backLayer : COPY.newLayer(n);
-    const next = withNewLayer({ ...doc, layerId: layer.id }, part.id, id, name, option.id, as === "part");
-    changeArtwork({ ...next, ...(as === "behind" ? { stack: [id, ...next.stack.filter((x) => x !== id)] } : {}), layerId: id }, as === "part" ? COPY.newArtPart : COPY.addLayer);
+    change((d) => {
+      const next = withNewLayer({ ...d, layerId: layer.id }, part.id, id, name, option.id, as === "part");
+      return { ...next, ...(as === "behind" ? { stack: [id, ...next.stack.filter((x) => x !== id)] } : {}), layerId: id };
+    }, COPY.stepAdded(name));
   };
   const renameArtPart = async (id: string) => {
     const current = part.components?.find((x) => x.id === id);
     if (!current) return;
     const name = (await ask.name(COPY.renameArtPart, current.name))?.trim();
-    if (name) changeArtwork({ ...doc, parts: doc.parts.map((p) => p.id === part.id ? { ...p, components: p.components?.map((x) => x.id === id ? { ...x, name } : x) } : p) }, COPY.stepRenamed(name));
+    if (name && name !== current.name) editPart(part.id, (p) => ({ ...p, components: p.components?.map((x) => (x.id === id ? { ...x, name } : x)) }), COPY.stepRenamed(name));
   };
   const savePerson = async (i: number) => {
     const { on, people } = castOf(doc), who = people[i];
@@ -1496,14 +1621,14 @@ export function App() {
     // As they are seen: in what is being drawn.
     const as = i === on ? character : wearing(doc, who.character, part, option);
     const name = await ask.name(COPY.nameCharacter, as.name?.trim() || COPY.character(doc.saved.length + 1));
-    if (name) setDoc((d) => ({ ...d, saved: [...d.saved, { ...as, id: crypto.randomUUID(), name }] }));
+    if (name) change((d) => ({ ...d, saved: [...d.saved, { ...as, id: crypto.randomUUID(), name }] }), COPY.stepAdded(name));
   };
   const picker = useRef<HTMLInputElement>(null);
   const kitPicker = useRef<HTMLInputElement>(null);
   const bringIn = async (file: File | undefined) => {
     if (!file || !target) return;
     const picture = await createImageBitmap(file);
-    painting.remember(target);
+    painting.remember(target, false, COPY.stepIn(COPY.importIt, part.name));
     painting.layer(target).bringIn(picture, picture.width, picture.height, keeps);
     changed(target);
   };
@@ -1539,42 +1664,34 @@ export function App() {
     window.addEventListener("drop", drop);
     return () => { window.removeEventListener("dragover", over); window.removeEventListener("dragleave", leave); window.removeEventListener("drop", drop); };
   }, []);
-  const noteKeep = (before: Record<string, boolean>, after: Record<string, boolean>) => painting.note({ before, after, apply: (_, to) => setDoc((d) => withKeep(d, to as Record<string, boolean>)) });
   const filled = (key: string) => painting.has(key) && !!painting.layer(key).bounds();
+  /** More pictures changed at once than undo has room for: it starts again from here, as going back half way would be worse. */
+  const noStepsLeft = () => { painting.clear(); noted(); };
   /** A layer that keeps its pictures' colours, or one that is grey: turning it grey takes the colours out of its pictures. One undo step, where there is room for it. */
   const keepLayer = async (l: Layer, keep: boolean) => {
     const owner = doc.parts.find((p) => p.layers.some((x) => x.id === l.id)) ?? part;
     const keys = owner.options.map((o) => pictureKey(o, l)).filter(filled), coloured = keys.filter((k) => painting.layer(k).hasColour);
     if (!keep && coloured.length && !(await ask.confirm(COPY.askGrey(l.name), COPY.greyscale))) return;
-    const undoable = keep || coloured.length < MAX_STEPS;
-    if (undoable) noteKeep({ [l.id]: !keep }, { [l.id]: keep });
-    setDoc((d) => withKeep(d, { [l.id]: keep }));
-    if (!keep) for (const k of coloured) { if (undoable) painting.remember(k, true); painting.layer(k).turnGrey(); changed(k); }
-    changed(undefined);
+    const label = COPY.stepIn(l.name, COPY.keepColours), room = keep || coloured.length <= MAX_STEPS;
+    change((d) => withKeep(d, { [l.id]: keep }), label);
+    if (!keep) for (const k of coloured) { if (room) painting.remember(k, true, label); painting.layer(k).turnGrey(); changed(k); }
+    if (!room) noStepsLeft();
     if (keep && keys.length && !coloured.length) await ask.tell(COPY.stillGrey);
   };
   /** The images into their places: one undo step for the drawings they take the place of, where there is room for it. */
   const importImages = async ({ doc: next, files }: Import) => {
-    // Layers that were there and now keep their colours, or no longer do, go back with their drawings.
-    const was: Record<string, boolean> = {}, is: Record<string, boolean> = {};
-    for (const l of now.current.doc.parts.flatMap((p) => p.layers)) {
-      const after = next.parts.flatMap((p) => p.layers).find((x) => x.id === l.id);
-      if (after && !!after.keep !== !!l.keep) { was[l.id] = !!l.keep; is[l.id] = !!after.keep; }
-    }
-    const turned = Object.keys(is).length > 0;
-    const undoable = files.filter((f) => painting.has(f.key)).length + (turned ? 1 : 0) <= MAX_STEPS;
-    let first = !turned;
-    if (undoable && turned) noteKeep(was, is);
+    const room = files.filter((f) => painting.has(f.key)).length <= MAX_STEPS;
+    change(() => next, COPY.importIt);
     const keys: string[] = [];
     for (const { file, key, keep } of files) {
       const picture = await createImageBitmap(file).catch(() => undefined);
       if (!picture) continue;
-      if (undoable && painting.has(key)) { painting.remember(key, !first); first = false; }
+      if (room && painting.has(key)) painting.remember(key, true, COPY.importIt);
       painting.layer(key).bringIn(picture, picture.width, picture.height, keep);
       picture.close();
       keys.push(key);
     }
-    setDoc(next);
+    if (!room) noStepsLeft();
     setIncoming(undefined);
     const l = next.parts.flatMap((p) => p.layers).find((x) => x.id === next.layerId);
     if (l && !l.keep) setTool((t) => ({ ...t, use: toPaint(t.use), shade: startShade(next, l) }));
@@ -1582,35 +1699,24 @@ export function App() {
   };
 
   // ----- colour lists, skin tones among them -----
-  /** Changes the lists, the materials, or who wears what, as one undo step. `key`: goes with the change before it that has the same one. */
-  const changeColours = (change: (d: Doc) => Doc, key?: string, label: string = COPY.colours) => {
-    const before = now.current.doc, after = change(before);
-    if (after === before) return;
-    // Seen at once: a second change before the next drawing of the screen starts from this one.
-    now.current.doc = after;
-    setDoc(after);
-    painting.note({ key, label, before, after, apply: (from, to) => setDoc((d) => steppedBack(d, from as Doc, to as Doc)) });
-    setSteps({ undo: painting.canUndo, redo: painting.canRedo });
-  };
-  /** What was done since the Palettes window opened: it offers to undo only that. */
-  const done = tuning ? painting.entries().filter((x) => x.made > tuneFrom) : [];
+  const tuned = tuning ? tuneLineup(doc) : undefined;
   const tuneView = tuning ? viewOf(doc, (p, x) => (!tuneOn || p.id === tuneOn.part) && materialOf(doc, x).id === tuning && !x.keep) : WHOLE;
   const listCalled = (id: string): ColourList | undefined => { const m = doc.palettes.find((x) => x.id === id); return m?.colours ? { id: m.id, name: materialName(m), colours: m.colours } : undefined; };
   const colourActions: ColourActions = {
     // A colour picked for something that fades and is at nothing (lipstick) puts it on too.
-    pick: (axis, id) => setCharacter((c) => {
+    pick: (axis, id) => dress((c) => {
       const off = new Map(doc.parts.flatMap((p) => [p, ...ownLayers(p)].filter((x) => fadeOf(c, x) <= 0 && fadeIds(p, (l) => axisOf(doc, l) === axis).includes(x.id)).map((x) => [x.id, backAt(p, x.id)] as const)));
       return withFades(withPicked(doc, c, axis, id), [...off.keys()], (x) => off.get(x)!);
-    }),
-    fade: (id, to) => setCharacter((c) => withFades(c, [id], to)),
+    }, COPY.stepIn(axisName(doc, axis), listFor(doc, axis).colours.find((x) => x.id === id)?.name || COPY.unnamedColour)),
+    fade: (id, to) => dress((c) => withFades(c, [id], to), COPY.stepIn(doc.parts.flatMap((p) => [p, ...p.layers]).find((x) => x.id === id)?.name ?? "", COPY.opacity), `fade:${id}`),
     add: (axis, by) => {
       const list = listFor(doc, axis), id = crypto.randomUUID(), colour = { id, name: newColourName(list.colours, axis === SKIN ? COPY.newTone : COPY.newColour), colour: colourOf(doc, character, axis).colour };
-      changeColours((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withPicked(next, next.character, axis, id) }; });
+      change((d) => { const next = withColours(d, list.id, (all) => [...all, colour]); return { ...next, character: withPicked(next, next.character, axis, id) }; }, COPY.stepAdded(colour.name));
       setEditing({ listId: list.id, colourId: id, by, visit: crypto.randomUUID() });
     },
     edit: (listId, colourId, by) => setEditing({ listId, colourId, by, visit: crypto.randomUUID() }),
     menu: (e, axis, id) => openCtx(e, { kind: "colour", axis, id }),
-    move: (listId, id, to, drag) => changeColours((d) => withColourAt(d, listId, id, to), `order:${drag}`, COPY.stepIn(listCalled(listId)?.name ?? COPY.colours, COPY.stepOrder)),
+    move: (listId, id, to, drag) => change((d) => withColourAt(d, listId, id, to), COPY.stepIn(listCalled(listId)?.name ?? COPY.colours, COPY.stepOrder), `order:${drag}`),
   };
   /** A layer that had one look gets colours: the one it had, and another to change at once. */
   const addFirstColour = (l: Layer, by: DOMRect) => {
@@ -1620,11 +1726,11 @@ export function App() {
     // The colour it had is the one most of the drawing shows: black for lashes painted dark.
     const its = drawnOf(p), key = its && pictureKey(its, l), common = key && painting.has(key) ? commonGrey(greysOf(painting.layer(key).snapshot())) : undefined;
     const shown = common === undefined ? undefined : (key && doc.levels?.[key] ? levelsTable(doc.levels[key]!)[common]! : common) / 255;
-    changeColours((d) => {
+    change((d) => {
       const first = withFirstColour(d, l, palette, name, COPY.newColour(1), shown), axis = axisOf(first, first.parts.flatMap((x) => x.layers).find((x) => x.id === l.id)!);
       const next = withColours(first, palette, (all) => [...all, { id, name: COPY.newColour(2), colour: all[0]!.colour }]);
       return axis ? { ...next, character: withPicked(next, next.character, axis, id) } : next;
-    }, undefined, COPY.addColour);
+    }, COPY.addColour);
     setGreyView(false);
     setEditing({ listId: palette, colourId: id, by, visit: crypto.randomUUID() });
   };
@@ -1634,37 +1740,25 @@ export function App() {
     if (!was) return;
     let n = 2;
     while (list.colours.some((c) => c.name === `${was.name} ${n}`)) n++;
-    changeColours((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withPicked(next, next.character, axis, id) }; });
+    change((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withPicked(next, next.character, axis, id) }; }, COPY.stepCopied(was.name || COPY.unnamedColour));
   };
   /** A palette of its own for a layer, called after it: the one it had, with the colours it was offered. */
   const ownPalette = (p: Part, l: Layer) => {
     const plain = p.layers.filter((x) => !x.mask && !x.keep).length > 1 ? `${p.name} · ${l.name}` : p.name, id = crypto.randomUUID();
     let name = plain;
     for (let n = 2; doc.palettes.some((x) => materialName(x) === name); n++) name = `${plain} ${n}`;
-    changeColours((d) => withOwnPalette(d, l, id, name));
+    change((d) => withOwnPalette(d, l, id, name), COPY.stepNew(name));
   };
   const createPalette = async (p?: Part, fixed?: Layer) => {
     const name = (await ask.name(fixed ? COPY.fixedName : COPY.nameMaterial, fixed?.name ?? p?.name ?? ""))?.trim();
     if (!name) return;
     const palette = newPalette(crypto.randomUUID(), name, COPY.newColour(1));
-    changeColours((d) => {
+    change((d) => {
       const next = { ...d, palettes: [...d.palettes, palette] };
       if (fixed) return withLayerPalette(next, fixed, palette.id);
       return p ? withFeaturePalette(next, p.id, palette.id) : next;
-    }, undefined, COPY.stepNew(name));
+    }, COPY.stepNew(name));
     openMaterials(palette.id, palette.colours?.[0]?.id, { part: (p ?? part).id, option: option?.id });
-  };
-  /** Which other features have the colour this one has. */
-  const linkedPick = (p: Part) => {
-    const axis = featureAxis(doc, p), m = paletteFor(doc, axis);
-    const peers = m ? doc.parts.filter((x) => featureAxis(doc, x) !== axis && axesOf(doc, x).some((a) => a === featureAxis(doc, x) && paletteFor(doc, a) === m)) : [];
-    if (!peers.length || p.palette !== m?.id) return null;
-    const group = character.links?.find((g) => g.includes(axis)) ?? [], names = peers.filter((x) => group.includes(featureAxis(doc, x)));
-    return <label className="row two"><span>{COPY.linkedWith}</span>
-      <select value={names[0] ? featureAxis(doc, names[0]) : ""} onChange={(e) => { const to = e.target.value; setDoc((d) => everyCharacter(d, (c) => (to ? linkColour(d, c, axis, to) : unlinkColour(c, axis)))); }}>
-        <option value="">{COPY.none}</option>
-        {peers.map((x) => <option key={x.id} value={featureAxis(doc, x)}>{x.name}</option>)}
-      </select></label>;
   };
 
   /** Whether a picture has anything painted on it. */
@@ -1697,22 +1791,25 @@ export function App() {
   const shadeAt = Math.min(255, Math.max(0, Math.round(tool.shade))) * 4;
   const strokeColour: readonly [number, number, number] = tool.use !== "paint" ? [255, 255, 255] : layer.mask ? [148, 118, 224] : keeps ? hexRgb(ink) : [ramp[shadeAt]!, ramp[shadeAt + 1]!, ramp[shadeAt + 2]!];
   const palettePanel = <PalettePanel doc={doc} part={part} option={option} layer={layer} actions={colourActions} addFirst={addFirstColour} open={(id, colour) => openMaterials(id, colour, drawnOn)} />;
+  const nameOf = (id: string) => doc.parts.find((p) => p.id === id)?.name ?? "";
+  /** The levels of a drawing. */
+  const setLevels = (key: string) => (l: Levels | undefined) => { const at = spotOf(doc, key); change((d) => withLevels(d, key, l), COPY.stepIn(doc.parts.flatMap((p) => p.options).find((o) => o.id === at?.option)?.name ?? "", COPY.levels), `levels:${key}`); };
   const lists: ListProps = {
-    doc, part, layer, option, folded: foldedGroups, foldGroup: (name) => setFoldedGroups(flipped(foldedGroups, name)), unseen, alone: showing.alone?.by, small,
+    doc, part, layer, option, folded: foldedGroups, foldGroup: (name) => setFoldedGroups(flipped(foldedGroups, name)), unseen, alone: showing.alone?.by, small, change,
     act: {
-      keepFolder: (name) => setDoc((d) => withKeptFolder(d, name)),
+      keepFolder,
       choose: selectArtwork, swap: swapArtwork,
       hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)), only,
       newLayer: newOptionLayer, renamePart: (id) => void renameArtPart(id), menu: openCtx,
-      toFolder: (id, name) => setDoc((d) => inFolder(d, id, name)),
-      reorder: (fromId, toId) => setDoc((d) => {
+      toFolder: (id, name) => change((d) => inFolder(d, id, name), COPY.stepMoved(nameOf(id))),
+      reorder: (fromId, toId) => change((d) => {
         const fromIdx = d.parts.findIndex((x) => x.id === fromId), toIdx = d.parts.findIndex((x) => x.id === toId);
         if (fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return d;
         const target = d.parts[toIdx]!, moved = { ...d.parts[fromIdx]!, group: target.group };
         const parts = d.parts.filter((x) => x.id !== fromId);
         parts.splice(toIdx, 0, moved);
         return { ...d, parts };
-      }),
+      }, COPY.stepMoved(nameOf(fromId))),
     },
   };
   /** Draw's panels, whichever side each is on. */
@@ -1720,7 +1817,7 @@ export function App() {
     shade: { about: keeps ? ink : shadeName, body: keeps ? <div className="group">
             <ColourBar label={COPY.inkColour} value={ink} onChange={(hex) => { setInk(hex); setTool((t) => ({ ...t, use: toPaint(t.use) })); }} />
             <p className="about">{COPY.keptAbout}</p>
-            <LayerBlend doc={doc} layer={layer} change={setDoc} />
+            <LayerBlend layer={layer} change={change} />
           </div> : <div className="group">
             <div className="shaderow"><div className="shades" role="group" aria-label={COPY.shades}>
               {marks.map((x) => <button key={x.id} className="shadebox" style={{ background: rampCss(ramp, x.at * 255) }} aria-pressed={x.id === shadeOn?.id} aria-label={x.name} title={x.name} onClick={() => setTool((t) => ({ ...t, shade: Math.round(x.at * 255), use: toPaint(t.use) }))} />)}
@@ -1748,16 +1845,16 @@ export function App() {
     canvas: { body: <CanvasPanel {...lists} /> },
     palette: { body: palettePanel },
     levels: { about: option?.name ?? "", body: keeps || !target ? <p className="about">{keeps ? COPY.keptShort : COPY.nothingToDraw}</p>
-      : <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, target, l))} /> },
+      : <LevelsPanel levels={levels} greys={greys} base={baseAt(material)} set={setLevels(target)} /> },
     compare: { body: <ComparePanel doc={doc} part={part} option={option} layer={layer} by={compareBy} setBy={setCompareBy} small={small} go={go} pick={(axis, id) => { setGreyView(false); colourActions.pick(axis, id); }} /> },
     people: { body: <People
       cast={castOf(doc)} small={small} size={{ width: CELL, height: tall(CELL) }} closeUp={closeUp} setCloseUp={setCloseUp} compare={toggleCompare}
       choose={(i) => {
         setGreyView(false);
-        if (i !== castOf(doc).on) setDoc((d) => withPerson(d, i, part, option));
+        if (i !== castOf(doc).on) change((d) => withPerson(d, i, part, option), COPY.stepPerson);
       }}
-      keep={(i) => setDoc((d) => withKept(d, i))} menu={(e, i) => openCtx(e, { kind: "person", i })}
-      roll={() => setDoc((d) => ({ ...d, cast: rolled(d) }))}
+      keep={keepPerson} menu={(e, i) => openCtx(e, { kind: "person", i })}
+      roll={() => change((d) => ({ ...d, cast: rolled(d) }), COPY.random)}
     /> },
   };
 
@@ -1826,8 +1923,8 @@ export function App() {
         {sideTabs}
         <div className="doing">
         <span className="status">{!ready ? COPY.opening : exporting ? COPY.exporting : saving ? COPY.saving : COPY.saved}</span>
-        <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!steps.undo} onClick={undo}><UndoIcon /></button>
-        <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!steps.redo} onClick={redo}><RedoIcon /></button>
+        <button className="square" title={COPY.undo} aria-label={COPY.undo} disabled={!canUndo} onClick={undo}><UndoIcon /></button>
+        <button className="square" title={COPY.redo} aria-label={COPY.redo} disabled={!canRedo} onClick={redo}><RedoIcon /></button>
         <button ref={historyButton} className="square" title={COPY.history} aria-label={COPY.history} aria-pressed={historyOpen} aria-expanded={historyOpen} onClick={() => setHistoryOpen((o) => !o)}><HistoryIcon /></button>
         {inDraw && <>
           <HeaderMenu label={COPY.layout} title={COPY.layouts} open={menu === "layout"} setOpen={(open) => setMenu(open ? "layout" : undefined)}>
@@ -1910,7 +2007,7 @@ export function App() {
               <div className="heading">{COPY.faceGuide}</div>
               <GuidePicker
                 guide={doc.guide} presets={presets} favourite={favourite} setFavourite={setFavourite}
-                off={() => { setGuideMove(false); setDoc((d) => ({ ...d, guide: { style: "stylised", ...d.guide, on: false } })); }}
+                off={() => { setGuideMove(false); put((d) => ({ ...d, guide: { style: "stylised", ...d.guide, on: false } })); }}
                 pickStyle={guideStyle} pickPreset={usePreset} deletePreset={(p) => void deletePreset(p)} save={() => void savePreset()}
               />
               {doc.guide?.on && (
@@ -1946,7 +2043,7 @@ export function App() {
               <input ref={tracePicker} type="file" accept="image/*" hidden onChange={(e) => { void openTrace(e.target.files?.[0]); e.target.value = ""; }} />
             </div>
           )}
-          {inDraw && <button className="square onstage" title={COPY.tips.random} aria-label={COPY.randomAround(part.name)} onClick={() => setDoc({ ...doc, character: around(doc, part) })}><DiceIcon /></button>}
+          {inDraw && <button className="square onstage" title={COPY.tips.random} aria-label={COPY.randomAround(part.name)} onClick={() => change((d) => ({ ...d, character: around(d, part) }), COPY.random)}><DiceIcon /></button>}
           <div className="zoombar onstage">
             <button className="square" title={COPY.move} aria-label={COPY.move} aria-pressed={moving} onClick={() => choose("move")}><MoveIcon /></button>
             <button className="square" title={COPY.zoomOut} aria-label={COPY.zoomOut} disabled={zoom.z <= MIN_ZOOM} onClick={() => zoomTo(zoom.z / 1.5)}><MinusIcon /></button>
@@ -1968,7 +2065,7 @@ export function App() {
           {inDraw && guideMove && !guideOpen && <div className="hint live">{COPY.guideMoving} <CloseButton onClick={() => setGuideMove(false)} /></div>}
           {inDraw && !target && <div className="hint">{COPY.nothingToDraw}</div>}
         </div>
-        {inDraw && comparing && <Crowd count={guests.length} small={small} size={{ width: 320, height: tall(320) }} choose={(i) => { setDoc((d) => withGuest(d, part, wearing(d, guests[i]!, part, option))); setComparing(false); }} roll={newGuests} close={() => setComparing(false)} />}
+        {inDraw && comparing && <Crowd count={guests.length} small={small} size={{ width: 320, height: tall(320) }} choose={(i) => { change((d) => withGuest(d, part, wearing(d, guests[i]!, part, option)), COPY.stepPerson); setComparing(false); }} roll={newGuests} close={() => setComparing(false)} />}
         {inDraw && !comparing && (
           <div className="seeing">
             <div className="pill" role="group" aria-label={COPY.showOnCanvas}>
@@ -1990,53 +2087,53 @@ export function App() {
           doc={doc} part={kitPerson ? undefined : part} isDrawn={isDrawn} small={small} folded={foldedGroups} fold={(name) => setFoldedGroups(flipped(foldedGroups, name))}
           act={{
             pick: (p) => go(p), menu: openCtx, newFeature: (folder) => setAdding({ folder }),
-            newCategory: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && changeArtwork(withNewCategory(now.current.doc, name), COPY.newFolder)),
-            moved: (change, drag) => changeArtwork(change(now.current.doc), COPY.stepOrder, `kit:${drag}`),
+            newCategory: () => void ask.name(COPY.nameFolder, "").then((name) => name?.trim() && change((d) => withNewCategory(d, name), COPY.stepAdded(name.trim()))),
+            moved: (to, name, drag) => change(to, COPY.stepMoved(name), `kit:${drag}`),
           }}
         />
         {kitPerson ? <KitPerson
           key={kitPerson.id} saved={kitPerson} small={small} size={{ width: 600, height: tall(600) }}
           act={{
             close: () => setKitOn({}), edit: () => changeKept(kitPerson.id),
-            rename: (name) => setDoc((d) => ({ ...d, saved: d.saved.map((x) => (x.id === kitPerson.id ? { ...x, name } : x)) })),
-            duplicate: () => { const id = crypto.randomUUID(); setDoc((d) => ({ ...d, saved: [...d.saved, { ...kitPerson, id, name: `${kitPerson.name} 2` }] })); setKitOn({ saved: id }); },
-            remove: () => void ask.confirm(COPY.askDelete(kitPerson.name), COPY.remove).then((yes) => { if (yes) { setDoc((d) => ({ ...d, saved: d.saved.filter((x) => x.id !== kitPerson.id) })); setKitOn({}); } }),
+            rename: (name) => change((d) => ({ ...d, saved: d.saved.map((x) => (x.id === kitPerson.id ? { ...x, name } : x)) }), COPY.stepRenamed(name)),
+            duplicate: () => { const id = crypto.randomUUID(); change((d) => ({ ...d, saved: [...d.saved, { ...kitPerson, id, name: `${kitPerson.name} 2` }] }), COPY.stepCopied(kitPerson.name)); setKitOn({ saved: id }); },
+            remove: () => void ask.confirm(COPY.askDelete(kitPerson.name), COPY.remove).then((yes) => { if (yes) { change((d) => ({ ...d, saved: d.saved.filter((x) => x.id !== kitPerson.id) }), COPY.stepDeleted(kitPerson.name)); setKitOn({}); } }),
           }}
         /> : <KitFeature
-          key={part.id} doc={doc} part={part} option={option} isDrawn={isDrawn} small={small} ask={ask} linked={linkedPick(part)}
+          key={part.id} doc={doc} part={part} option={option} isDrawn={isDrawn} small={small} ask={ask}
           act={{
-            assignLayer: (l, id) => changeColours((d) => withLayerPalette(d, l, id ?? ""), undefined, COPY.palette),
-            pick: (o) => go(part, o), draw: (o) => { selectArtwork(part, o); goPlace("draw"); }, plan: planOption, menu: openCtx, remove: () => void deleteSlot(part), removeLayer: (l) => void deleteLayer(l), keep: (l, keep) => void keepLayer(l, keep), drawLayer: (l) => { goPlace("draw"); selectArtwork(part, option ?? part.options[0]!, l); }, change: setDoc, createPalette: () => void createPalette(part),
+            pick: (o) => go(part, o), draw: (o) => { selectArtwork(part, o); goPlace("draw"); }, plan: planOption, menu: openCtx, remove: () => void deleteSlot(part), newLayer: newFeatureLayer, keep: (l, keep) => void keepLayer(l, keep), drawLayer: (o, l) => { goPlace("draw"); selectArtwork(part, o, l); }, change,
             openPalette: (id) => openMaterials(id, undefined, { part: part.id }),
-            assign: (id) => changeColours((d) => withFeaturePalette(d, part.id, id), undefined, COPY.palette),
+            assign: (l, id) => change((d) => withPaletteOn(d, part, l, id), COPY.stepIn(part.layers.length > 1 ? l.name : part.name, COPY.palette)),
           }}
         />}
-        <KitPalettes doc={doc} act={{ createPalette: () => void createPalette(), removeUnused: () => changeColours(withoutUnused, undefined, COPY.stepUnused), openPalette: (id) => openMaterials(id) }} />
+        <KitPalettes doc={doc} act={{ createPalette: () => void createPalette(), removeUnused: () => change(withoutUnused, COPY.stepUnused), openPalette: (id) => openMaterials(id) }} />
         <KitCharacters doc={doc} on={kitOn} small={small} size={{ width: 220, height: tall(220) }} act={{ pick: (id) => setKitOn({ saved: id }), add: () => { startBuild(undefined); goPlace("build"); } }} />
         <KitOrder>
           <OrderPreview doc={doc} all={!hiddenOrder.size} reset={() => hideOrder(new Set())} render={(canvas, c) => mapper.render(stackOf(doc, c, skinOf(doc, c)).filter((x) => !hiddenOrder.has(x.id.split(":").at(-1)!)), canvas)} />
           <LayerOrder doc={doc} small={small} hidden={hiddenOrder} toggle={(id) => hideOrder(new Set(flipped(hiddenOrder, id)))}
-            setDoc={(change) => changeArtwork(typeof change === "function" ? change(doc) : change, COPY.layerOrder)} />
+            change={change} />
         </KitOrder>
       </>}
       {sideTab === "build" && <BuildGame
         doc={doc} who={player} resume={!!playing} small={small} size={{ width: 320, height: tall(320) }} scene={{ width: W, height: H }} isDrawn={isDrawn}
         crop={(p) => { const o = pickOf(player, p) ?? p.options.find((x) => cropOf(p, x)); return o && cropOf(p, o); }}
         at={playAt} go={(p) => setPlayAt(p.id)} started={started} start={startBuild} name={doc.saved.find((x) => x.id === changing)?.name}
-        act={{ set: (to) => setPlaying((c) => to(c ?? player)), random: () => setPlaying(drawnCharacter(doc, isDrawn)), tap: (x, y) => tapped(x, y, player, (p) => { setPlayAt(p.id); setTimeout(() => document.getElementById(`build-${p.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 30); }), finish: finishBuild, picture: savePicture }}
+        act={{ set: (p, to, label, key) => tryOut({ who: to(trial.current.who ?? player) }, label, key, p.id), random: () => tryOut({ who: drawnCharacter(doc, isDrawn) }, COPY.random), tap: (x, y) => tapped(x, y, player, (p) => { setPlayAt(p.id); toBuildPart(p.id); }), finish: finishBuild, picture: savePicture }}
       />}
 
       {incoming && <ImportImages doc={incoming.doc} files={incoming.files} drawn={(key) => painting.has(key)} filled={filled} ask={ask} done={importImages} close={() => setIncoming(undefined)} />}
       {dropping && <div className="veil dropping">{COPY.importDrop}</div>}
-      {tuning && (
+      {tuning && tuned && (
         <Materials
-          doc={doc} change={(to, label, key) => changeColours(to, key, label)} colourActs={colourActions} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={(id) => showPalette(id)} ask={ask} small={small} ratio={W / H}
-          undo={done.some((x) => !x.undone) ? undo : undefined} redo={done.some((x) => x.undone) ? redo : undefined} history={done} jump={(n) => stepped(painting.jumpTo(n))}
+          doc={doc} change={change} colourActs={colourActions} only={tuneOnly} setOnly={setTuneOnly} id={tuning} choose={(id) => showPalette(id)} ask={ask} small={small} ratio={W / H}
+          undo={canUndo ? undo : undefined} redo={canRedo ? redo : undefined} history={done} jump={jump}
           users={usersOf(doc, tuning)} shownOn={tunePart} showOn={(p) => newModels(tuning, { part: p.id })}
           levels={tuneTarget && tuneOption && tuneLayer && <details className="fold" open={inDraw}>
             <summary>{COPY.levels}</summary>
-            <LevelsPanel levels={doc.levels?.[tuneTarget]} greys={greys} base={baseAt(materialOf(doc, tuneLayer))} set={(l: Levels | undefined) => setDoc((d) => withLevels(d, tuneTarget, l))} />
+            <LevelsPanel levels={doc.levels?.[tuneTarget]} greys={greys} base={baseAt(materialOf(doc, tuneLayer))} set={setLevels(tuneTarget)} />
           </details>}
+          compareBy={tuned.by} setCompareBy={setTuneBy} compares={comparisons(doc, tuning, tunePeople[0] ?? doc.character, tuned.options)} pictures={lineupOf(doc, tuned)}
           reroll={() => newModels(tuning, tuneOn)} closeUp={tuneView === WHOLE ? undefined : tuneClose} setCloseUp={setTuneClose} close={() => setTuning(undefined)}
         />
       )}
@@ -2044,12 +2141,12 @@ export function App() {
       {sizing && <CanvasSize doc={doc} resize={resizeCanvas} close={() => setSizing(false)} />}
       {adding && <NewPart doc={doc} folder={adding.folder} add={addPart} ask={ask} close={() => setAdding(false)} />}
       {historyOpen && (
-        <History below button={historyButton} entries={painting.entries()} start={COPY.historyStart} jump={(n) => stepped(painting.jumpTo(n))} close={() => setHistoryOpen(false)} />
+        <History below button={historyButton} entries={past.entries()} start={COPY.historyStart} jump={jump} close={() => setHistoryOpen(false)} />
       )}
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
-      {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={changeColours} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
-      {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={changeColours} close={() => setDeleting(undefined)} />}
-      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} setDoc={setDoc} changeColours={changeColours} keepLayer={(l, keep) => void keepLayer(l, keep)} remove={deleteLayer} openMaterials={openMaterials} ownPalette={ownPalette} fixed={(l) => void createPalette(part, l)} close={() => setSettings(false)} />}
+      {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={change} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
+      {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={change} close={() => setDeleting(undefined)} />}
+      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} change={change} keepLayer={(l, keep) => void keepLayer(l, keep)} remove={deleteLayer} openMaterials={openMaterials} ownPalette={ownPalette} fixed={(l) => void createPalette(part, l)} close={() => setSettings(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}
     </div>

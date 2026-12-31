@@ -238,9 +238,9 @@ const HAIR = {
   base: "base",
   opacity: 1,
 };
-/** Blush, eye makeup: how much is painted is how strongly it covers, and it is blended with the skin. Soft shades, no shine. */
+/** Blush, eye makeup: how much is painted is how strongly it covers, and the skin shows through. Soft shades, no shine. */
 const MAKEUP = {
-  each: true, usual: true, base: "base", opacity: 1, blend: "skin-makeup",
+  each: true, usual: true, base: "base", opacity: 0.5,
     shades: shades(["occlusion", 0, shift(0.35, 1, -6)], ["core", 0.28, shift(0.66, 1.04, -4)], ["halftone", 0.44], ["base", 0.6, PICKED], ["highlight", 0.84, shift(1.15, 0.88, 3, 0.15)], ["light", 1, shift(1.22, 0.8, 4, 0.25)]),
 } as const;
 /** The palettes every kit starts with. A shade's grey is what that grey means in a drawing, so it is given once and stays. */
@@ -288,8 +288,8 @@ const templates: readonly Material[] = [
     shades: shades(["occlusion", 0, fixed("#0f0d0f")], ["core", 0.35, fixed("#292426")], ["halftone", 0.6, fixed("#6b6361")], ["base", 0.84, fixed("#d6cfc9")], ["light", 0.96, fixed("#ede6e0")], ["highlight", 1, fixed("#faf7f2")]),
   },
   {
-    // Ink on the skin (a tattoo): the skin's shading shows through.
-    id: "ink", base: "base", opacity: 0.78, blend: "multiply",
+    // Ink on the skin (a tattoo): the skin shows through, pale or dark.
+    id: "ink", base: "base", opacity: 0.8,
     shades: shades(["black", 0, fixed("#000000")], ["base", 0.2], ["white", 1, fixed("#ffffff")]),
   },
   { id: "blush", colours: START.makeup, ...MAKEUP },

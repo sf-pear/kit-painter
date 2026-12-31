@@ -1,5 +1,5 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
-import { CATEGORY, buildGroups, categoryAt, categoryEnd, featureAt, folderOf, inFolder, kitRows, oneOf, optionDrawn, withFading, wornOf, type Doc, type Layer, type Option, type Part, type Saved } from "./kit";
+import { hasLayer, pictureKey, CATEGORY, buildGroups, categoryAt, categoryEnd, featureAt, folderOf, inFolder, kitRows, oneOf, optionDrawn, withFading, withLayerInBuild, wornOf, type Doc, type Layer, type Option, type Part, type Saved } from "./kit";
 import type { Ask } from "./Ask";
 import type { MenuOn } from "./menus";
 import { Check } from "./Check";
@@ -8,11 +8,10 @@ import { FolderPick } from "./FolderPick";
 import { CloseButton } from "./CloseButton";
 import { AddButton } from "./AddButton";
 import { NameEdit } from "./NameEdit";
-import { ChevronDownIcon, ChevronRightIcon, GripIcon, MoreIcon, PencilIcon, TrashIcon } from "./icons";
-import { LayerBlend } from "./LayerBlend";
-import { Masks } from "./Masks";
-import { unusedPalettes } from "./lists";
+import { ChevronDownIcon, ChevronRightIcon, GripIcon, MaskIcon, MoreIcon, PencilIcon, TrashIcon } from "./icons";
+import { mainLayer, unusedPalettes } from "./lists";
 import { usersOf } from "./people";
+import type { ChangeKit } from "./stepping";
 import { useReorder } from "./reorder";
 import "./kit-build.css";
 
@@ -59,7 +58,7 @@ export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
     newFeature: (category?: string) => void;
     newCategory: () => void;
     /** A feature or category moved; `drag` is the same during one drag. */
-    moved: (change: (d: Doc) => Doc, drag: string) => void;
+    moved: (change: (d: Doc) => Doc, name: string, drag: string) => void;
   };
 }) {
   const [only, setOnly] = useState(false);
@@ -78,8 +77,8 @@ export function KitFeatures({ doc, part, isDrawn, small, folded, fold, act }: {
     if (!over || !folded.has(over)) return near;
     return folderOf(doc.parts.find((p) => p.id === id)!) === over ? rows.indexOf(id) : categoryEnd(doc, id, over);
   };
-  const categories = useReorder(named.map((n) => CATEGORY + n), (id, to, drag) => act.moved((d) => categoryAt(d, id.slice(CATEGORY.length), to), drag), pastCategory);
-  const features = useReorder(kitRows(doc), (id, to, drag) => act.moved((d) => featureAt(d, id, to), drag), intoFolded);
+  const categories = useReorder(named.map((n) => CATEGORY + n), (id, to, drag) => act.moved((d) => categoryAt(d, id.slice(CATEGORY.length), to), id.slice(CATEGORY.length), drag), pastCategory);
+  const features = useReorder(kitRows(doc), (id, to, drag) => act.moved((d) => featureAt(d, id, to), doc.parts.find((p) => p.id === id)?.name ?? "", drag), intoFolded);
   const todoOf = (p: Part) => p.options.filter((o) => !optionDrawn(p, o, isDrawn)).length;
   const all = doc.parts.reduce((n, p) => n + p.options.length, 0), todo = doc.parts.reduce((n, p) => n + todoOf(p), 0);
   const left = only && todo > 0;
@@ -166,7 +165,7 @@ export const KitOrder = ({ children }: { children: ReactNode }) => (
 );
 
 /** A feature: what it is, the options wanted, drawn or not, and what a player may do with it. */
-export function KitFeature({ doc, part, option, isDrawn, small, ask, linked, act }: {
+export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
   doc: Doc;
   part: Part;
   /** The option picked. */
@@ -174,94 +173,103 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, linked, act
   isDrawn: Drawn;
   small: Small;
   ask: Ask;
-  /** Which features share its colour. */
-  linked: ReactNode;
   act: {
     pick: (o: Option) => void;
     draw: (o: Option) => void;
     /** Adds an option with nothing drawn; says its id. */
     plan: () => string;
     menu: (e: MouseEvent, on: MenuOn) => void;
-    assign: (id?: string) => void;
-    /** Which palette one layer has; none: its feature's. */
-    assignLayer: (l: Layer, id?: string) => void;
-    createPalette: () => void;
+    /** Which palette a layer has; none: its feature's. */
+    assign: (l: Layer, id?: string) => void;
     openPalette: (id: string) => void;
     /** Asks, then deletes the feature. */
     remove: () => void;
     /** Goes and paints a layer. */
-    drawLayer: (l: Layer) => void;
-    /** Asks, then deletes a layer. */
-    removeLayer: (l: Layer) => void;
+    drawLayer: (o: Option, l: Layer) => void;
+    /** Adds a layer, or a mask, to every option; gives its id. */
+    newLayer: (mask: boolean) => string;
     /** Makes a layer keep the colours of its pictures, or turns them grey. */
     keep: (l: Layer, keep: boolean) => void;
-    change: (change: (d: Doc) => Doc) => void;
+    change: ChangeKit;
   };
 }) {
   /** The option just added: its name is asked for at once. */
   const [fresh, setFresh] = useState<string>();
-  const edit = (to: Partial<Part> | ((p: Part) => Partial<Part>)) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, ...(typeof to === "function" ? to(p) : to) } : p)) }));
-  const editOption = (id: string, to: Partial<Option>) => edit((p) => ({ options: p.options.map((o) => (o.id === id ? { ...o, ...to } : o)) }));
-  const worn = wornOf(doc.character, part), its = paletteOf(part);
-  const shown = part.layers.filter((l) => !l.mask), painted = shown.filter((l) => !l.keep);
-  /** Its one layer. Where there are more, what is set for each is in the layer's own settings, in Draw. */
-  const only = shown.length === 1 ? shown[0] : undefined;
-  // Layers coloured alike are one row; where they aren't, each row says which layers it is for.
-  const rows = [...new Set(painted.map((l) => l.palette))].map((id) => ({ id, layers: painted.filter((l) => l.palette === id) }));
+  const edit = (to: Partial<Part> | ((p: Part) => Partial<Part>), label: string, key?: string) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, ...(typeof to === "function" ? to(p) : to) } : p)) }), label, key);
+  const setting = (name: string) => COPY.stepIn(part.name, name);
+  const editOption = (id: string, to: Partial<Option>, label: string, key?: string) => edit((p) => ({ options: p.options.map((o) => (o.id === id ? { ...o, ...to } : o)) }), label, key);
+  const worn = wornOf(doc.character, part);
+  /** Its layers, front first. What is set for one is so for every option; only its pictures are the option's own. */
+  const front = [...doc.stack].reverse(), layers = [...part.layers].sort((a, b) => front.indexOf(a.id) - front.indexOf(b.id));
+  const shown = layers.filter((l) => !l.mask), main = mainLayer(part);
   return (
     <main className="side kitside detail feature" aria-label={part.name}>
       <header className="featuretop">
-        <FolderPick plain doc={doc} value={folderOf(part)} ask={ask} pick={(to) => act.change((d) => inFolder(d, part.id, to))} />
-        <h2><NameEdit value={part.name} set={(name) => edit({ name })} /></h2>
+        <FolderPick plain doc={doc} value={folderOf(part)} ask={ask} pick={(to) => act.change((d) => inFolder(d, part.id, to), COPY.stepMoved(part.name))} />
+        <h2><NameEdit value={part.name} set={(name) => edit({ name }, COPY.stepRenamed(name))} /></h2>
         <button className="bare" disabled={doc.parts.length < 2} title={COPY.deleteThisPart(part.name)} aria-label={COPY.deleteThisPart(part.name)} onClick={act.remove}><TrashIcon /></button>
       </header>
+      <div className="setline">
+        <Check label={COPY.canBeEmpty} checked={!!part.many || !!part.canBeEmpty} disabled={!!part.many} set={(yes) => edit({ canBeEmpty: yes || undefined }, setting(COPY.canBeEmpty))} />
+        <Check label={COPY.many} checked={!!part.many} set={(yes) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, many: yes || undefined } : p)), character: { ...d.character, picks: { ...d.character.picks, [part.id]: yes ? worn.map((o) => o.id) : worn.at(-1)?.id ?? null } } }), setting(COPY.many))} />
+        {(shown.length < 2 || part.fades) && <Check label={COPY.fades} checked={!!part.fades} set={(yes) => act.change((d) => withFading(d, part.id, yes), setting(COPY.fades))} />}
+      </div>
       <div className="group">
-        <div className="heading"><span>{COPY.options}</span><AddButton label={COPY.newOne(oneOf(part))} add={() => setFresh(act.plan())} /></div>
-        <div className="optioncards">
-          {part.options.map((o) => {
-            const ready = optionDrawn(part, o, isDrawn);
+        <div className="heading"><span>{COPY.layers}</span><AddButton label={COPY.add} choices={[
+          { name: COPY.newLayerShort, pick: () => setFresh(act.newLayer(false)) },
+          { name: COPY.newMask, pick: () => setFresh(act.newLayer(true)) },
+        ]} /></div>
+        <div className="layerrows">
+          {layers.map((l) => {
+            const uses = l.palette || part.palette, own = l !== main && !!l.palette;
             return (
-              <div className={`optioncard${o === option ? " on" : ""}`} key={o.id}>
-                <button className="optionface" aria-label={o.name} aria-pressed={o === option} onClick={() => act.pick(o)} onContextMenu={(e) => act.menu(e, { kind: "option", id: o.id, kit: true })}>{ready ? <canvas width={400} height={400} ref={small(`plan:${o.id}`)} /> : <span className="notyet"><span className="todraw">{COPY.toDrawOne}</span></span>}</button>
-                <div className="planline">
-                  <NameEdit value={o.name} set={(name) => editOption(o.id, { name })} fresh={fresh === o.id} />
-                  <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(o.name)} onClick={(e) => act.menu(e, { kind: "option", id: o.id, kit: true })}><MoreIcon /></button>
+              <div className="layerrow" role="group" aria-label={l.name} key={l.id}>
+                <div className="names">
+                  <NameEdit key={String(fresh === l.id)} value={l.name} set={(name) => edit((p) => ({ layers: p.layers.map((x) => (x.id === l.id ? { ...x, name } : x)) }), COPY.stepRenamed(name))} fresh={fresh === l.id} />
+                  {l.only && <small>{part.options.filter((o) => hasLayer(l, o)).map((o) => o.name).join(", ")}</small>}
                 </div>
-                <textarea rows={1} aria-label={COPY.about} placeholder={COPY.about} value={o.about ?? ""} onChange={(e) => editOption(o.id, { about: e.target.value || undefined })} />
-                <button className="withicon" aria-label={COPY.drawOn(o.name)} onClick={() => act.draw(o)}><PencilIcon /><span>{COPY.tips.draw}</span></button>
+                {l.mask ? <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>
+                  : l.keep ? <Check label={COPY.keepColours} checked set={(yes) => act.keep(l, yes)} />
+                  : <div className="layercolour">
+                    <PalettePicker doc={doc} id={uses} none={own && part.palette ? COPY.featureColour : COPY.noPalette} assign={(to) => act.assign(l, to)} />
+                    {uses && <button className="bare" title={COPY.tips.edit} aria-label={COPY.editPalette} onClick={() => act.openPalette(uses)}><PencilIcon /></button>}
+                  </div>}
+                {!l.mask && shown.length > 1 && <div className="layerbuild">
+                  <Check label={COPY.canBeEmpty} checked={!!l.optional || !!l.fades} set={(yes) => act.change((d) => withLayerInBuild(d, l.id, yes ? "none" : undefined), COPY.stepIn(l.name, COPY.canBeEmpty))} />
+                  <Check label={COPY.fades} checked={!!l.fades} set={(yes) => act.change((d) => withLayerInBuild(d, l.id, yes ? "opacity" : "none"), COPY.stepIn(l.name, COPY.fades))} />
+                </div>}
+                <button className="bare more" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(l.name)} onClick={(e) => act.menu(e, { kind: "layer", id: l.id, kit: true })}><MoreIcon /></button>
               </div>
             );
           })}
         </div>
       </div>
-      <div className="featuresets">
       <div className="group">
-        <div className="heading"><span>{COPY.palette}</span>
-          {rows.length === 1 && its && <button className="bare" title={COPY.tips.edit} aria-label={COPY.editPalette} onClick={() => act.openPalette(its)}><PencilIcon /></button>}
-          <AddButton label={COPY.newPalette} add={act.createPalette} />
+        <div className="heading"><span>{COPY.options}</span><AddButton label={COPY.newOne(oneOf(part))} add={() => setFresh(act.plan())} /></div>
+        <div className="optioncards">
+          {part.options.map((o) => {
+            const ready = optionDrawn(part, o, isDrawn), its = layers.filter((l) => hasLayer(l, o));
+            return (
+              <div className={`optioncard${o === option ? " on" : ""}`} key={o.id}>
+                <button className="optionface" aria-label={o.name} aria-pressed={o === option} onClick={() => act.pick(o)} onContextMenu={(e) => act.menu(e, { kind: "option", id: o.id, kit: true })}>{ready ? <canvas width={400} height={400} ref={small(`plan:${o.id}`)} /> : <span className="notyet"><span className="todraw">{COPY.toDrawOne}</span></span>}</button>
+                <div className="planline">
+                  <NameEdit value={o.name} set={(name) => editOption(o.id, { name }, COPY.stepRenamed(name))} fresh={fresh === o.id} />
+                  <button className="small withicon drawit" aria-label={COPY.drawOn(o.name)} title={COPY.tips.draw} onClick={() => act.draw(o)}><PencilIcon /><span>{COPY.tips.draw}</span></button>
+                  <button className="bare" aria-haspopup="menu" title={COPY.tips.more} aria-label={COPY.menuFor(o.name)} onClick={(e) => act.menu(e, { kind: "option", id: o.id, kit: true })}><MoreIcon /></button>
+                </div>
+                <textarea rows={1} aria-label={COPY.about} placeholder={COPY.about} value={o.about ?? ""} onChange={(e) => editOption(o.id, { about: e.target.value || undefined }, COPY.stepIn(o.name, COPY.about), `about:${o.id}`)} />
+                {its.length > 1 && <div className="boxes" role="group" aria-label={COPY.layers}>
+                  {its.map((l) => {
+                    const done = isDrawn(pictureKey(o, l)), named = COPY.drawOn(COPY.stepIn(o.name, l.name));
+                    return <button key={l.id} title={done ? named : COPY.toDrawOne} aria-label={done ? named : `${named}. ${COPY.toDrawOne}`} onClick={() => act.drawLayer(o, l)}>
+                      {done ? <canvas width={88} height={88} ref={small(`card:${o.id}:${l.id}`)} /> : <span className="empty"><PencilIcon /></span>}<span>{l.name}</span>
+                    </button>;
+                  })}
+                </div>}
+              </div>
+            );
+          })}
         </div>
-        {!rows.length ? null : rows.length < 2 ? <><PalettePicker key={part.id} doc={doc} id={its} none={COPY.noPalette} assign={act.assign} />{linked}</> : rows.map(({ id, layers }) => {
-          const uses = id || part.palette;
-          return (
-            <div className="layerpalette" key={id}>
-              <div className="planline"><span>{layers.map((l) => l.name).join(", ")}</span>{uses && <button className="bare" title={COPY.tips.edit} aria-label={COPY.editPalette} onClick={() => act.openPalette(uses)}><PencilIcon /></button>}</div>
-              <PalettePicker doc={doc} id={uses} none={id && part.palette ? COPY.featureColour : COPY.noPalette} assign={(to) => (id ? layers.forEach((l) => act.assignLayer(l, to)) : act.assign(to))} />
-              {!id && linked}
-            </div>
-          );
-        })}
-        {only && <Check label={COPY.keepColours} checked={!!only.keep} set={(yes) => act.keep(only, yes)} />}
-        {only?.keep && <LayerBlend doc={doc} layer={only} change={act.change} />}
-      </div>
-      <div className="group">
-        <div className="heading"><span>{COPY.inBuild}</span></div>
-        <Check label={COPY.canBeEmpty} checked={!!part.many || !!part.canBeEmpty} disabled={!!part.many} set={(yes) => edit({ canBeEmpty: yes || undefined })} />
-        <Check label={COPY.many} checked={!!part.many} set={(yes) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, many: yes || undefined } : p)), character: { ...d.character, picks: { ...d.character.picks, [part.id]: yes ? worn.map((o) => o.id) : worn.at(-1)?.id ?? null } } }))} />
-        <Check label={COPY.fades} checked={!!part.fades} set={(yes) => act.change((d) => withFading(d, part.id, yes))} />
-        {!only && shown.filter((l) => l.fades).map((l) => <Check key={l.id} label={`${l.name}: ${COPY.fades.toLowerCase()}`} checked={!!l.fades} set={(yes) => act.change((d) => withFading(d, l.id, yes))} />)}
-        <Check label={COPY.warpsWithBuild} checked={shown.length > 0 && shown.every((l) => l.warpsWithBuild)} set={(yes) => edit((p) => ({ layers: p.layers.map((l) => (l.mask ? l : { ...l, warpsWithBuild: yes || undefined })) }))} />
-      </div>
-      <Masks doc={doc} part={part} change={act.change} draw={act.drawLayer} remove={act.removeLayer} />
       </div>
     </main>
   );

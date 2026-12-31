@@ -1,5 +1,5 @@
 /** Drawings as finished colour pictures: what the shader shows, worked out pixel by pixel for files that go elsewhere. */
-import { blended, isSkinBlend, skinBlended, skinLuminance } from "./paint/blend";
+import { blended } from "./paint/blend";
 import { blendOf, hexRgb, isKept, rampOf, type Material } from "./paint/ramp";
 import { isPlain, levelledRamp } from "./paint/levels";
 import { carried, carryOf, edgesOf, type Carry } from "./paint/snap";
@@ -103,10 +103,9 @@ export function tinted(doc: Doc, layer: Layer): boolean {
  * Overlay and Soft light can't be told in see-through pixels: without `under` the picture is as it is.
  * `cut`: the opening that cuts it. `carry`: from the opening it was drawn on to the one worn.
  */
-export function coloured(doc: Doc, painting: Painting, key: string, m: Material, shade: Shown, whole: boolean, under?: ImageData, cut?: string, skinLum?: number, carry?: Carry): ImageData {
+export function coloured(doc: Doc, painting: Painting, key: string, m: Material, shade: Shown, whole: boolean, under?: ImageData, cut?: string, carry?: Carry): ImageData {
   // One that keeps its colours is its own ramp: each pixel is looked up in itself.
   const kept = isKept(m), ramp = rampFor(doc, key, m, shade);
-  const lum = skinLum ?? (() => { const [sr, sg, sb] = hexRgb(skinOf(doc, doc.character)); return skinLuminance(sr / 255, sg / 255, sb / 255); })();
   const data = painting.layer(key).snapshot(), d = data.data;
   if (carry) d.set(carried(data, carry));
   if (cut) { const by = painting.layer(cut).snapshot().data; for (let i = 3; i < d.length; i += 4) d[i] = Math.round((d[i]! * by[i]!) / 255); }
@@ -115,30 +114,15 @@ export function coloured(doc: Doc, painting: Painting, key: string, m: Material,
     const from = kept ? d : ramp, g = kept ? i : d[i]! * 4, r = from[g]!, gr = from[g + 1]!, b = from[g + 2]!;
     d[i] = r; d[i + 1] = gr; d[i + 2] = b;
   }
-  return whole ? laid(data, m, lum, under) : data;
+  return whole ? laid(data, m, under) : data;
 }
 /** Coloured pixels with their opacity and blend worked in, as `whole` in `coloured` says. Changes them. */
-function laid(data: ImageData, m: Material, lum: number, under: ImageData | undefined): ImageData {
+function laid(data: ImageData, m: Material, under: ImageData | undefined): ImageData {
   const d = data.data, u = under?.data, blend = blendOf(m);
   for (let i = 0; i < d.length; i += 4) {
     if (!d[i + 3]) continue;
     const r = d[i]!, gr = d[i + 1]!, b = d[i + 2]!;
-    if (u && isSkinBlend(blend)) {
-      const a = (d[i + 3]! / 255) * m.opacity;
-      const a1 = (blend === "skin-ink" ? 0.8 : 0.68) * a;
-      const a2 = (blend === "skin-ink" ? 0.08 + 0.24 * (1 - lum) : 0.14 + 0.28 * (1 - lum)) * a;
-      const outA = a1 + a2 - a1 * a2;
-      if (outA > 0 && u[i + 3]) {
-        for (let n = 0; n < 3; n++) {
-          const underC = u[i + n]! / 255, topC = [r, gr, b][n]! / 255;
-          const blendedC = skinBlended(blend, underC, topC, a, lum);
-          d[i + n] = Math.round(Math.min(1, Math.max(0, (blendedC - underC * (1 - outA)) / outA)) * 255);
-        }
-        d[i + 3] = Math.round(outA * u[i + 3]!);
-      } else {
-        d[i + 3] = 0;
-      }
-    } else if (u && (blend === "overlay" || blend === "soft-light")) {
+    if (u && (blend === "overlay" || blend === "soft-light")) {
       for (let n = 0; n < 3; n++) d[i + n] = Math.round(blended(blend, u[i + n]! / 255, [r, gr, b][n]! / 255) * 255);
       // Nothing shows where there is nothing under it.
       d[i + 3] = Math.round((d[i + 3]! * m.opacity * u[i + 3]!) / 255);
@@ -183,11 +167,6 @@ function warpBuild(src: ImageData, build: number, start: number, end: number): I
   return out;
 }
 
-/** The skin luminance the skin blends look at, on a character. */
-export function skinLumOf(doc: Doc, c: Character): number {
-  const [r, g, b] = hexRgb(skinOf(doc, c));
-  return skinLuminance(r / 255, g / 255, b / 255);
-}
 /**
  * An option's drawing on a layer in colour, made to fit the openings a character has: carried to its eye shape and cut.
  * Nothing: it has no drawing there. `whole`: as in `coloured`. `cut`: what cuts it.
@@ -195,7 +174,7 @@ export function skinLumOf(doc: Doc, c: Character): number {
 export function fitted(doc: Doc, painting: Painting, c: Character, layer: Layer, o: Option, m: Material, shade: Shown, whole: boolean, cut: string | undefined, under?: ImageData): ImageData | undefined {
   const key = drawingOf(painting, o, layer);
   if (!key) return undefined;
-  const top = coloured(doc, painting, key, m, shade, whole, under, cut, skinLumOf(doc, c), carryNow(doc, painting, c, layer, o));
+  const top = coloured(doc, painting, key, m, shade, whole, under, cut, carryNow(doc, painting, c, layer, o));
   const hole = excludeOf(doc, c, layer, o);
   if (hole && painting.has(hole) && painting.layer(hole).bounds()) {
     const d = top.data, by = painting.layer(hole).snapshot().data;
@@ -211,7 +190,7 @@ export function placed(doc: Doc, painting: Painting, c: Character, part: Part, l
   const top = fitted(doc, painting, c, layer, o, m, shadeNow(doc, layer, c), whole && !by, cutNow(doc, painting, c, layer, o), by ? undefined : under);
   if (!top || !build) return top;
   const wide = warpBuild(top, build, band.start, band.end);
-  return by && whole ? laid(wide, m, skinLumOf(doc, c), under) : wide;
+  return by && whole ? laid(wide, m, under) : wide;
 }
 
 /** The character as one picture, the way the app shows it. `below`: only what is behind that layer. */
@@ -220,7 +199,6 @@ export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer):
   canvas.width = painting.w;
   canvas.height = painting.h;
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  const skinLum = skinLumOf(doc, c);
   for (const { part, layer } of stacked(doc)) {
     if (layer.id === below?.id) break;
     if (isOff(c, layer)) continue;
@@ -234,18 +212,9 @@ export function flat(doc: Doc, painting: Painting, c: Character, below?: Layer):
       }
       // Not the canvas's own blends: they also paint where there is nothing underneath.
       const all = ctx.getImageData(0, 0, painting.w, painting.h), d = all.data, t = top.data;
-      if (isSkinBlend(blend)) {
-        for (let i = 0; i < d.length; i += 4) {
-          const a = (t[i + 3]! / 255) * m.opacity;
-          if (a && d[i + 3]) {
-            for (let n = 0; n < 3; n++) d[i + n] = Math.round(skinBlended(blend, d[i + n]! / 255, t[i + n]! / 255, a, skinLum) * 255);
-          }
-        }
-      } else {
-        for (let i = 0; i < d.length; i += 4) {
-          const a = (t[i + 3]! / 255) * m.opacity;
-          if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a) + 255 * a * blended(blend, d[i + n]! / 255, t[i + n]! / 255));
-        }
+      for (let i = 0; i < d.length; i += 4) {
+        const a = (t[i + 3]! / 255) * m.opacity;
+        if (a) for (let n = 0; n < 3; n++) d[i + n] = Math.round(d[i + n]! * (1 - a) + 255 * a * blended(blend, d[i + n]! / 255, t[i + n]! / 255));
       }
       ctx.putImageData(all, 0, 0);
     }

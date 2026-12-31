@@ -1,6 +1,8 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { artworkParts, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import type { MenuOn } from "./menus";
+import { MaskButton } from "./MaskButton";
+import type { ChangeKit } from "./stepping";
 import { AddButton } from "./AddButton";
 import { COPY } from "./copy";
 import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, GripIcon, MaskIcon, MoreIcon, OnlyIcon, PinIcon } from "./icons";
@@ -42,6 +44,7 @@ export type ListProps = {
   alone: string | undefined;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   act: BuilderActions;
+  change: ChangeKit;
 };
 
 /** The buttons both lists have on their rows. */
@@ -63,7 +66,7 @@ function rowButtons({ alone, act }: Pick<ListProps, "alone" | "act">) {
 }
 
 /** The layers of the option being drawn, front first. */
-export function LayersPanel({ doc, part, layer, option, unseen, alone, small, act }: ListProps) {
+export function LayersPanel({ doc, part, layer, option, unseen, alone, small, act, change }: ListProps) {
   const { eye, more } = rowButtons({ alone, act });
   const groups = option ? artworkParts(doc, part, option) : [];
   if (!option) return <p className="about">{COPY.chooseEquipped}</p>;
@@ -79,6 +82,7 @@ export function LayersPanel({ doc, part, layer, option, unseen, alone, small, ac
           <span className="names"><span>{l.name}{l.mask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
         </button>
         {l.keep && !l.mask && <span className="palettepick kept">{COPY.keptShort}</span>}
+        {!l.mask && <MaskButton doc={doc} layer={l} small={small} change={change} />}
         {more(l.name, { kind: "layer", id: l.id })}
       </div>;
       })}

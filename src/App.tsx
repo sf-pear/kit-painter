@@ -23,7 +23,7 @@ import { createToneMapper, type Crop } from "./paint/tone-map";
 import { carriedFrom, carryOf, edgesOf, type Carry } from "./paint/snap";
 import { read, remove, write } from "./store";
 import { dropDeleted, dropKept, keep, noteDeleted, readKept } from "./kept";
-import { layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withNewMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
+import { layerCalled, DEFAULT_BUILD_BAND, FORMAT, START, clampBuild, clipOf, withMask, withLayerInBuild, withoutLayer, canDeleteLayer, inFolder, movedFolder, renamedFolder, ungrouped, withKeptFolder, withKeptPart, withShownWith, withNewCategory, newFeature, withPlanned, defaultCharacter, drawnCharacter, ownLayers, fadeIds, backAt, withFades, layerFade, withoutPart, isMakeupLayer, materialOf, greyOf, withKeep, brushRamp, greyRamp, withLevels, withoutStrayLevels, pickOf, swapWorn, pictureKey, pictureKeys, drawnOnOf, snapOf, withDrawnOn, readKitFile, skinOf, stackOf, toggled, wearingOnly, withPick, wornOf, type Character, type Doc, type KitEntry, type KitFile, type Layer, type Option, type Part, fadeOf, movedInBuild, artworkLayer, artworkLayers, hasLayer, layersOf, withNewLayer, withBlankOption, drawingOption, withoutOption, isOff, isOn } from "./kit";
 import { useAsk } from "./Ask";
 import { KitMenu, type Space } from "./KitMenu";
 import { HeaderMenu, MenuItem } from "./HeaderMenu";
@@ -57,7 +57,7 @@ import { NewPart } from "./NewPart";
 import { axisName, ColourEditor, DeleteColour, type ColourActions, type Editing } from "./ColourLists";
 import { menuRows, type MenuOn } from "./menus";
 import { previewOf, type Preview, WHOLE_CHARACTER, drawnIn, folderKey, isJustThis, justThis, showOnly, unseenOf, withEyes, withKeptEyes, withLayerEye, type Showing } from "./showing";
-import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withPaletteOn, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, withColourAt, withColours, withCopy, withLayerPalette, withOwnPalette, withPicked, type ColourList } from "./lists";
+import { SKIN, everyCharacter, axesOf, axisOf, newPalette, withFeaturePalette, withPaletteOn, withoutUnused, withFirstColour, drawingMaterial, colourOf, listFor, newColourName, withColourAt, withColours, withCopy, withLayerPalette, withPicked, type ColourList } from "./lists";
 import { download } from "./download";
 import { Materials } from "./Materials";
 import { PEOPLE, comparisons, lineupOf, type CompareBy, type Lineup } from "./comparing";
@@ -548,7 +548,7 @@ export function App() {
         if (mini) mapper.render(alone(), mini, crop);
         for (const l of sp.layers) {
           // Its own row, the lists of what can cut a layer, and the button of each layer it cuts.
-          const uses = p.layers.flatMap((x) => [...((x.clip ?? x.exclude) === l.id ? [`by:${x.id}`] : []), ...(x.clip === l.id ? [`by:${x.id}:clip`] : []), ...(x.exclude === l.id ? [`by:${x.id}:exclude`] : [])]);
+          const uses = p.layers.flatMap((x) => [...(x.clip === l.id ? [`by:${x.id}:clip`] : []), ...(x.exclude === l.id ? [`by:${x.id}:exclude`] : [])]);
           for (const key of [`layer:${l.id}`, `shape:${l.id}`, ...uses]) { const own = smalls.current.get(key); if (own) mapper.render(alone(l), own, crop); }
         }
       }
@@ -1301,6 +1301,10 @@ export function App() {
   }, {
     only, hide: (ids) => setShowing((s) => withEyes(doc, s, ids)), hideLayer: (id) => setShowing((s) => withLayerEye(s, id)),
     switchLayer: (l) => change((d) => withLayerInBuild(d, l.id, l.optional || l.fades ? undefined : "none"), COPY.stepIn(l.name, COPY.canBeEmpty)),
+    useAsMask: (p, l) => {
+      change((d) => withMask(d, l.id, !l.mask), COPY.stepIn(l.name, COPY.useAsMask));
+      if (l.id === layer.id) shadeFor({ ...l, mask: l.mask ? undefined : true, snap: undefined }, p);
+    },
     newOption: (p) => addOption(undefined, p),
     renameSlot: (p) => void renameSlot(p),
     toFolder: (p, to) => change((d) => inFolder(d, p.id, to), COPY.stepMoved(p.name)),
@@ -1590,17 +1594,16 @@ export function App() {
     change((d) => withoutOption(d, p.id, o.id), COPY.stepDeleted(o.name));
   };
   /** A layer only the option being drawn has: a coat's buttons. */
-  /** From Kit: a layer, or a mask, every option of the feature has. */
-  const newFeatureLayer = (mask: boolean): string => {
+  /** From Kit: a layer every option of the feature has. */
+  const newFeatureLayer = (): string => {
     const id = crypto.randomUUID(), names = part.layers.map((l) => l.name);
     let n = names.length + 1;
     while (names.includes(COPY.newLayer(n))) n++;
-    change((d) => (mask ? withNewMask(d, part.id, id) : withNewLayer(d, part.id, id, COPY.newLayer(n))), mask ? COPY.newMask : COPY.stepAdded(COPY.newLayer(n)));
+    change((d) => withNewLayer(d, part.id, id, COPY.newLayer(n)), COPY.stepAdded(COPY.newLayer(n)));
     return id;
   };
-  const newOptionLayer = (as?: "part" | "behind" | "mask") => {
+  const newOptionLayer = (as?: "part" | "behind") => {
     if (!option) return;
-    if (as === "mask") { const id = crypto.randomUUID(); change((d) => ({ ...withNewMask({ ...d, layerId: layer.id }, part.id, id, option.id), layerId: id }), COPY.newMask); return; }
     const id = crypto.randomUUID(), names = layersOf(part, option).map((l) => l.name);
     let n = names.length + 1;
     while (names.includes(COPY.newLayer(n))) n++;
@@ -1669,21 +1672,22 @@ export function App() {
   /** More pictures changed at once than undo has room for: it starts again from here, as going back half way would be worse. */
   const noStepsLeft = () => { painting.clear(); noted(); };
   /** A layer that keeps its pictures' colours, or one that is grey: turning it grey takes the colours out of its pictures. One undo step, where there is room for it. */
-  const keepLayer = async (l: Layer, keep: boolean): Promise<boolean> => {
+  const keepLayer = async (l: Layer, keep: boolean, also: { edit: (d: Doc) => Doc; label: string } = { edit: (d) => d, label: COPY.stepIn(l.name, COPY.ownColours) }): Promise<void> => {
     const owner = doc.parts.find((p) => p.layers.some((x) => x.id === l.id)) ?? part;
     const keys = owner.options.map((o) => pictureKey(o, l)).filter(filled), coloured = keys.filter((k) => painting.layer(k).hasColour);
-    if (!keep && coloured.length && !(await ask.confirm(COPY.askGrey(l.name), COPY.greyscale))) return false;
-    const label = COPY.stepIn(l.name, COPY.ownColours), room = keep || coloured.length <= MAX_STEPS;
-    change((d) => withKeep(d, { [l.id]: keep }), label);
+    if (!keep && coloured.length && !(await ask.confirm(COPY.askGrey(l.name), COPY.greyscale))) return;
+    const { label } = also, room = keep || coloured.length <= MAX_STEPS;
+    change((d) => also.edit(withKeep(d, { [l.id]: keep })), label);
     if (!keep) for (const k of coloured) { if (room) painting.remember(k, true, label); painting.layer(k).turnGrey(); changed(k); }
     if (!room) noStepsLeft();
     if (keep && keys.length && !coloured.length) await ask.tell(COPY.stillGrey);
-    return true;
   };
-  /** Gives a layer a palette. One that kept its colours turns grey first, if that is wanted. */
+  /** Gives a layer a palette. One that kept its colours turns grey first, if that is wanted, in the same step. */
   const paletteOn = async (p: Part, l: Layer, id: string) => {
-    if (l.keep && !(await keepLayer(l, false))) return;
-    change((d) => { const now = d.parts.find((x) => x.id === p.id), its = now?.layers.find((x) => x.id === l.id); return now && its ? withPaletteOn(d, now, its, id) : d; }, COPY.stepIn(p.layers.length > 1 ? l.name : p.name, COPY.palette));
+    const label = COPY.stepIn(p.layers.length > 1 ? l.name : p.name, COPY.palette);
+    const edit = (d: Doc): Doc => { const now = d.parts.find((x) => x.id === p.id), its = now?.layers.find((x) => x.id === l.id); return now && its ? withPaletteOn(d, now, its, id) : d; };
+    if (l.keep) await keepLayer(l, false, { edit, label });
+    else change(edit, label);
   };
   /** The images into their places: one undo step for the drawings they take the place of, where there is room for it. */
   const importImages = async ({ doc: next, files }: Import) => {
@@ -1749,14 +1753,7 @@ export function App() {
     while (list.colours.some((c) => c.name === `${was.name} ${n}`)) n++;
     change((d) => { const next = withCopy(d, list.id, from, { id, name: `${was.name} ${n}`.trim() }); return { ...next, character: withPicked(next, next.character, axis, id) }; }, COPY.stepCopied(was.name || COPY.unnamedColour));
   };
-  /** A palette of its own for a layer, called after it: the one it had, with the colours it was offered. */
-  const ownPalette = (p: Part, l: Layer) => {
-    const plain = p.layers.filter((x) => !x.mask && !x.keep).length > 1 ? `${p.name} · ${l.name}` : p.name, id = crypto.randomUUID();
-    let name = plain;
-    for (let n = 2; doc.palettes.some((x) => materialName(x) === name); n++) name = `${plain} ${n}`;
-    change((d) => withOwnPalette(d, l, id, name), COPY.stepNew(name));
-  };
-  const paletteActs: PaletteActs = { keep: (l) => void keepLayer(l, true), assign: (l, id) => void paletteOn(part, l, id), own: (l) => ownPalette(part, l) };
+  const paletteActs: PaletteActs = { keep: (l) => void keepLayer(l, true), assign: (l, id) => void paletteOn(part, l, id) };
   const createPalette = async (p?: Part) => {
     const name = (await ask.name(COPY.nameMaterial, p?.name ?? ""))?.trim();
     if (!name) return;
@@ -1802,7 +1799,7 @@ export function App() {
   /** The levels of a drawing. */
   const setLevels = (key: string) => (l: Levels | undefined) => { const at = spotOf(doc, key); change((d) => withLevels(d, key, l), COPY.stepIn(doc.parts.flatMap((p) => p.options).find((o) => o.id === at?.option)?.name ?? "", COPY.levels), `levels:${key}`); };
   const lists: ListProps = {
-    doc, part, layer, option, folded: foldedGroups, foldGroup: (name) => setFoldedGroups(flipped(foldedGroups, name)), unseen, alone: showing.alone?.by, small, change,
+    doc, part, layer, option, folded: foldedGroups, foldGroup: (name) => setFoldedGroups(flipped(foldedGroups, name)), unseen, alone: showing.alone?.by, small,
     act: {
       keepFolder,
       choose: selectArtwork, swap: swapArtwork,
@@ -2110,7 +2107,6 @@ export function App() {
           key={part.id} doc={doc} part={part} option={option} isDrawn={isDrawn} small={small} ask={ask}
           act={{
             pick: (o) => go(part, o), draw: (o) => { selectArtwork(part, o); goPlace("draw"); }, plan: planOption, menu: openCtx, remove: () => void deleteSlot(part), newLayer: newFeatureLayer, drawLayer: (o, l) => { goPlace("draw"); selectArtwork(part, o, l); }, change,
-            openPalette: (id) => openMaterials(id, undefined, { part: part.id }),
             palette: paletteActs,
           }}
         />}
@@ -2153,7 +2149,7 @@ export function App() {
       {ctx && <ContextMenu x={ctx.x} y={ctx.y} rows={ctxRows()} close={closeCtx} />}
       {editing && listCalled(editing.listId) && <ColourEditor key={editing.visit} list={listCalled(editing.listId)!} editing={editing} change={change} remove={() => { setDeleting(editing); setEditing(undefined); }} close={() => setEditing(undefined)} />}
       {deleting && listCalled(deleting.listId) && <DeleteColour doc={doc} list={listCalled(deleting.listId)!} colourId={deleting.colourId} change={change} close={() => setDeleting(undefined)} />}
-      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} change={change} palette={paletteActs} openMaterials={openMaterials} close={() => setSettings(false)} />}
+      {settings && settingsLayer && <LayerWindow doc={doc} part={part} layer={settingsLayer} change={change} palette={paletteActs} close={() => setSettings(false)} />}
       {!ready && <div className="veil clear" />}
       {askWindow}
     </div>

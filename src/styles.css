@@ -539,19 +539,19 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .builder .folder > .pin[aria-pressed="true"] { background: none; color: #fff; }
 .layerline > .grip { align-self: center; opacity: 0.45; }
 .layerline:hover > .grip { opacity: 0.9; }
-.maskbadge { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: #7c5cc433; border: 1px solid #a78bfa66; color: #d6c8ff; font-size: 9px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; vertical-align: middle; }
-.layerline > .maskbtn { flex: none; display: grid; place-items: center; align-self: center; width: 36px; height: 36px; padding: 0; color: var(--text-soft); touch-action: manipulation; }
-.maskbtn > .mini { width: 28px; height: 28px; border-color: var(--here-line); }
+.maskmark { display: inline-grid; flex: none; place-items: center; color: var(--text-soft); }
+.maskmark svg { width: 15px; height: 15px; }
+.cuts { display: flex; flex: none; gap: 4px; }
+.cutbtn { flex: none; height: var(--control); color: var(--text-soft); touch-action: manipulation; }
+.cutbtn.on { color: var(--text); }
+.cutbtn > .mini { width: 24px; height: 24px; border-color: var(--here-line); }
 .maskbox { display: grid; gap: 4px; }
 .beside:has(> .maskbox) { max-height: min(460px, calc(100vh - 16px)); }
 .shapes { display: grid; gap: 2px; }
 .maskbox .shape:not([aria-pressed="true"]) { border-color: transparent; background: none; }
 .maskbox .shape:hover { background: var(--hover); }
-.maskway .turned svg { transform: rotate(180deg); }
-.maskway, .shape { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 44px; padding: 4px 8px; text-align: left; }
-.maskway > .wayname { flex: none; width: 72px; }
+.shape { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 44px; padding: 4px 8px; text-align: left; }
 .shapename { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.maskbadge svg { width: 10px; height: 10px; }
 /* Lighter squares than elsewhere: the darkest shade shows on them too. */
 .brushpreview { display: block; width: 100%; height: 56px; object-fit: contain; border-radius: 6px; background: repeating-conic-gradient(#5c5c64 0% 25%, #4c4c54 0% 50%) 50% / 12px 12px; border: 1px solid #34343b; }
 .brushbtn { display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 8px; }
@@ -621,16 +621,6 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .small.withicon svg { flex: none; width: 15px; height: 15px; }
 /* What opens a menu for a finger: on the row, tile or card it is about. */
 .layerline > .more { align-self: center; }
-/* A layer's palette, at the end of its row: as wide as its name, never wider than a third of the row. */
-.layerline > .palettepick { position: relative; flex: none; display: inline-flex; align-items: center; gap: 2px; align-self: center; max-width: 45%; height: 26px; margin-right: 4px; padding: 0 5px 0 9px; border: 1px solid #3d3d45; border-radius: 13px; background: #1e1e23; font-size: 11px; color: #dcdae0; white-space: nowrap; }
-.palettepick > span { overflow: hidden; text-overflow: ellipsis; }
-.palettepick > svg { flex: none; width: 12px; height: 12px; color: #a3a1a8; }
-/* Taller than the name it lies over: the whole height of the row takes a finger. */
-.palettepick > select { position: absolute; top: -7px; left: -4px; width: calc(100% + 8px); height: calc(100% + 14px); padding: 0; border: 0; opacity: 0; cursor: pointer; touch-action: manipulation; }
-.palettepick:has(select:focus-visible) { outline: 2px solid #8fa3d9; outline-offset: 1px; }
-.layerline > .palettepick.kept { padding: 0 8px; border-color: transparent; background: none; color: #96949c; }
-.layerline.on > .palettepick { border-color: #6b7896; background: #3b4560; }
-.layerline.off > .palettepick { opacity: 0.6; }
 .tile { position: relative; min-width: 0; }
 .tile .option { width: 100%; height: 100%; }
 .tile .more { position: absolute; top: 6px; right: 6px; width: 28px; height: 24px; border-radius: 6px; background: #232328b0; }
@@ -704,13 +694,13 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 @media (max-width: 1000px) { .top { grid-template-columns: auto minmax(0, 1fr); row-gap: 4px; } .top .where { grid-column: 1 / -1; } }
 @media (max-width: 1100px) { .top { gap: 6px; } .places button { padding: 0 10px; } .top .doing .status, .top .doing .menubutton:has(> svg:first-child) > :not(svg:first-child) { display: none; } }
 .middle { grid-area: middle; }
-.app.kit { grid-template: "top top top top" auto "features detail palettes order" minmax(0, 1fr) "features detail characters order" auto / 300px minmax(0, 1fr) 280px 280px; }
+.app.kit { grid-template: "top top top top" auto "features detail palettes order" minmax(0, 1fr) "characters detail palettes order" auto / 300px minmax(0, 1fr) 280px 280px; }
 .app.draw { grid-template: "top top top top" auto "tools left middle right" minmax(0, 1fr) / var(--tools) auto minmax(0, 1fr) auto; }
 .app.build { grid-template: "top" auto "middle" minmax(0, 1fr) / minmax(0, 1fr); }
 .app > .side { border-left: 1px solid var(--line); }
 .app > .features { grid-area: features; border-left: 0; }
 .app > .detail { grid-area: detail; }
-.app > .characters { grid-area: characters; max-height: 40vh; border-top: 1px solid var(--line); }
+.app > .characters { grid-area: characters; max-height: 40vh; border-left: 0; border-top: 1px solid var(--line); }
 .app > .palettes { grid-area: palettes; }
 .app > .ordering { grid-area: order; }
 @media (max-width: 1360px) { .app.kit { grid-template: "top top top" auto "features detail palettes" minmax(0, 1fr) "features detail order" minmax(0, 1fr) "characters detail order" auto / 270px minmax(0, 1fr) 270px; } .app > .characters { max-height: 30vh; border-left: 0; } .app > .ordering { border-top: 1px solid var(--line); } }

@@ -102,6 +102,8 @@ test("undo says where to look", () => {
   app.change((d) => ({ ...d, saved: [{ ...d.character, id: "one", name: "One" }] }), "saved");
   app.past.undo(); assert.equal(stepping.savedAt(...app.ends), undefined);
   app.past.redo(); assert.equal(stepping.savedAt(...app.ends), "one");
+  app.change((d) => ({ ...renamed(hair.id, "Mane")(d), saved: d.saved.map((x) => ({ ...x, links: [["a", "b"]] })) }), "palette");
+  app.past.undo(); assert.equal(stepping.savedAt(...app.ends), undefined, "a character that only went along is not where to look");
 });
 
 test("a drag or a visit to a text box is one step, the next one is another", () => {
@@ -163,4 +165,21 @@ test("pictures and the kit share one undo, in order, and what is tied goes toget
 test("the keys for undo and redo", () => {
   const key = (k, more) => keys.undoKey({ key: k, ctrlKey: true, metaKey: false, shiftKey: false, ...more });
   assert.deepEqual([key("z"), key("Z", { shiftKey: true }), key("y"), key("z", { ctrlKey: false, metaKey: true }), key("z", { ctrlKey: false }), key("b")], ["undo", "redo", "redo", "undo", undefined, undefined]);
+});
+
+test("one press is one hold, though it gives focus as well", () => {
+  const was = globalThis.window, on = new EventTarget();
+  globalThis.window = on;
+  let holds = 0;
+  const stop = keys.watchHolds(() => { holds++; });
+  const send = (type, more) => { on.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", ...more })); return holds; };
+  assert.deepEqual([send("pointerdown"), send("focusin"), send("pointerup")], [1, 1, 1]);
+  // Gone into with the keyboard.
+  assert.equal(send("focusin"), 2);
+  // A hand put down while the pen draws, and taken away before it.
+  const pen = { pointerId: 2, pointerType: "pen" }, hand = { pointerId: 3, pointerType: "touch" };
+  assert.deepEqual([send("pointerdown", pen), send("pointerdown", hand), send("pointerup", hand), send("focusin"), send("pointerup", pen), send("focusin")], [3, 3, 3, 3, 3, 4]);
+  stop();
+  assert.equal(send("pointerdown"), 4);
+  globalThis.window = was;
 });

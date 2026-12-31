@@ -5,12 +5,13 @@ import type { MenuOn } from "./menus";
 import { Check } from "./Check";
 import { COPY, materialName } from "./copy";
 import { Dots, PaletteDropdown, type PaletteActs } from "./PaletteDropdown";
+import { CutButtons } from "./CutButtons";
 import { FolderPick } from "./FolderPick";
 import { CloseButton } from "./CloseButton";
 import { AddButton } from "./AddButton";
 import { NameEdit } from "./NameEdit";
 import { ChevronDownIcon, ChevronRightIcon, GripIcon, MaskIcon, MoreIcon, PencilIcon, TrashIcon } from "./icons";
-import { unusedPalettes } from "./lists";
+import { mainLayer, unusedPalettes } from "./lists";
 import type { ChangeKit } from "./stepping";
 import { useReorder } from "./reorder";
 import "./kit-build.css";
@@ -161,13 +162,12 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
     menu: (e: MouseEvent, on: MenuOn) => void;
     /** What a layer is coloured by. */
     palette: PaletteActs;
-    openPalette: (id: string) => void;
     /** Asks, then deletes the feature. */
     remove: () => void;
     /** Goes and paints a layer. */
     drawLayer: (o: Option, l: Layer) => void;
-    /** Adds a layer, or a mask, to every option; gives its id. */
-    newLayer: (mask: boolean) => string;
+    /** Adds a layer to every option; gives its id. */
+    newLayer: () => string;
     change: ChangeKit;
   };
 }) {
@@ -179,7 +179,9 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
   const worn = wornOf(doc.character, part);
   /** Its layers, front first. What is set for one is so for every option; only its pictures are the option's own. */
   const front = [...doc.stack].reverse(), layers = [...part.layers].sort((a, b) => front.indexOf(a.id) - front.indexOf(b.id));
-  const shown = layers.filter((l) => !l.mask);
+  const shown = layers.filter((l) => !l.mask), masks = layers.filter((l) => l.mask), main = mainLayer(part) ?? shown[0];
+  /** A mask is made to go with its feature's main layer (the cutout with the lids), so it is right under it. */
+  const listed = shown.length ? shown.flatMap((l) => (l === main ? [l, ...masks] : [l])) : masks;
   return (
     <main className="side kitside detail feature" aria-label={part.name}>
       <header className="featuretop">
@@ -188,28 +190,25 @@ export function KitFeature({ doc, part, option, isDrawn, small, ask, act }: {
         <button className="bare" disabled={doc.parts.length < 2} title={COPY.tips.remove} aria-label={COPY.deleteThisPart(part.name)} onClick={act.remove}><TrashIcon /></button>
       </header>
       <div className="setline">
-        <Check label={COPY.canBeEmpty} checked={!!part.many || !!part.canBeEmpty} disabled={!!part.many} set={(yes) => edit({ canBeEmpty: yes || undefined }, setting(COPY.canBeEmpty))} />
+        {/* Where several can be worn, none can too. */}
+        {!part.many && <Check label={COPY.canBeEmpty} checked={!!part.canBeEmpty} set={(yes) => edit({ canBeEmpty: yes || undefined }, setting(COPY.canBeEmpty))} />}
         <Check label={COPY.many} checked={!!part.many} set={(yes) => act.change((d) => ({ ...d, parts: d.parts.map((p) => (p.id === part.id ? { ...p, many: yes || undefined } : p)), character: { ...d.character, picks: { ...d.character.picks, [part.id]: yes ? worn.map((o) => o.id) : worn.at(-1)?.id ?? null } } }), setting(COPY.many))} />
         {(shown.length < 2 || part.fades) && <Check label={COPY.fades} checked={!!part.fades} set={(yes) => act.change((d) => withFading(d, part.id, yes), setting(COPY.fades))} />}
       </div>
       <div className="group">
-        <div className="heading"><span>{COPY.layers}</span><AddButton label={COPY.add} choices={[
-          { name: COPY.newLayerShort, pick: () => setFresh(act.newLayer(false)) },
-          { name: COPY.newMask, pick: () => setFresh(act.newLayer(true)) },
-        ]} /></div>
+        <div className="heading"><span>{COPY.layers}</span><AddButton label={COPY.newLayerShort} add={() => setFresh(act.newLayer())} /></div>
         <div className="layerrows">
-          {layers.map((l) => {
-            const uses = l.palette || part.palette;
+          {listed.map((l) => {
             return (
-              <div className="layerrow" role="group" aria-label={l.name} key={l.id}>
+              <div className={`layerrow${l.mask && shown.length ? " under" : ""}`} role="group" aria-label={l.name} key={l.id}>
                 <div className="names">
+                  {l.mask && <span className="maskmark" role="img" title={COPY.maskBadge} aria-label={COPY.maskBadge}><MaskIcon /></span>}
                   <NameEdit key={String(fresh === l.id)} value={l.name} set={(name) => edit((p) => ({ layers: p.layers.map((x) => (x.id === l.id ? { ...x, name } : x)) }), COPY.stepRenamed(name))} fresh={fresh === l.id} />
                   {l.only && <small>{part.options.filter((o) => hasLayer(l, o)).map((o) => o.name).join(", ")}</small>}
                 </div>
-                {l.mask ? <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>
-                  : <div className="layercolour">
+                {!l.mask && <div className="layercolour">
                     <PaletteDropdown doc={doc} part={part} layer={l} act={act.palette} />
-                    {uses && !l.keep && <button className="bare" title={COPY.tips.edit} aria-label={COPY.editPalette} onClick={() => act.openPalette(uses)}><PencilIcon /></button>}
+                    <CutButtons doc={doc} layer={l} small={small} change={act.change} />
                   </div>}
                 {!l.mask && shown.length > 1 && <div className="layerbuild">
                   <Check label={COPY.canBeEmpty} checked={!!l.optional || !!l.fades} set={(yes) => act.change((d) => withLayerInBuild(d, l.id, yes ? "none" : undefined), COPY.stepIn(l.name, COPY.canBeEmpty))} />

@@ -457,7 +457,7 @@ export function withNewMask(doc: Doc, partId: string, id: string, optionId?: str
   let n = 1;
   while (names.includes(n > 1 ? `Mask ${n}` : "Mask")) n++;
   const next = withNewLayer(doc, partId, id, n > 1 ? `Mask ${n}` : "Mask", optionId);
-  return { ...next, parts: next.parts.map((p) => (p.id === partId ? { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, palette: "plain", mask: true as const } : l)) } : p)) };
+  return { ...next, parts: next.parts.map((p) => (p.id === partId ? { ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, mask: true as const } : l)) } : p)) };
 }
 
 /** A new option has the layers every option of its feature has, masks too, all still to draw. Where there are none, it starts with one of its own, in the same neighbourhood in the stack. */
@@ -500,6 +500,15 @@ export function artworkParts(doc: Doc, feature: Part, option: Option) {
 
 export const canDeleteLayer = (feature: Part, layer: Layer) =>
   feature.options.every((o) => !hasLayer(layer, o) || layersOf(feature, o).some((l) => l !== layer));
+
+/** Whether a layer can be made a mask: every option it is in still has something that shows. */
+export const canBeMask = (feature: Part, layer: Layer): boolean =>
+  feature.options.every((o) => !hasLayer(layer, o) || layersOf(feature, o).some((l) => l !== layer && !l.mask));
+/** A layer made a mask, or a mask made a layer that shows. Its palette stays, for when it shows again. A mask is cut by nothing, and only a mask is followed. */
+export const withMask = (doc: Doc, id: string, on: boolean): Doc => ({
+  ...doc,
+  parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.id === id ? { ...l, mask: on || undefined, ...(on ? { clip: undefined, exclude: undefined, snap: undefined } : {}) } : !on && l.snap === id ? { ...l, snap: undefined } : l)) })),
+});
 
 /** A layer taken out, and nothing masked by it any more. */
 export const withoutLayer = (doc: Doc, id: string): Doc => ({

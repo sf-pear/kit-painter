@@ -1,4 +1,4 @@
-import { buildOrderOf, canDeleteLayer, folderOf, keepsShowing, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
+import { buildOrderOf, canBeMask, canDeleteLayer, folderOf, keepsShowing, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import { listFor } from "./lists";
 import { canHide, folderKey, isJustThis, isWhole, type Showing } from "./showing";
 import type { MenuRow } from "./ContextMenu";
@@ -34,6 +34,8 @@ export type MenuActs = {
   hideLayer: (id: string) => void;
   /** A layer the player can leave off, or no longer. */
   switchLayer: (l: Layer) => void;
+  /** A layer made a mask, or a layer again. */
+  useAsMask: (p: Part, l: Layer) => void;
   newOption: (p: Part) => void;
   renameSlot: (p: Part) => void;
   /** Nothing: to no folder. */
@@ -125,6 +127,7 @@ export function menuRows(doc: Doc, on: MenuOn, s: MenuState, act: MenuActs): Men
       if (!p || !l) return [];
       const none = !wornOf(doc.character, p).length && p.id !== drawn.id;
       if (on.kit) return [
+        { name: COPY.useAsMask, on: !!l.mask, disabled: !l.mask && !canBeMask(p, l), pick: () => act.useAsMask(p, l) },
         { name: COPY.layerSettings, pick: () => act.settings(p, l) },
         "-",
         { name: COPY.remove, danger: true, disabled: !canDeleteLayer(p, l), pick: () => act.deleteLayer(p, l) },

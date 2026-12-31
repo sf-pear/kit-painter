@@ -37,12 +37,13 @@ Where this file says otherwise about tabs and panels, this decides.
 - **Lashes** are drawn on the character's own eyes; a stroke is carried back to the eye shape they were painted on (`carriedFrom` in `src/paint/snap.ts`).
 - Panels in Draw go left, right or at the bottom, and each can be hidden.
 - **A feature's page in Kit** (Sabrina, 2026-12-31), as Picrew's maker does it: what is the same for every option is set once, at the top.
-  - Under the name: Allow none, Allow multiple, and Opacity where it has one layer.
-  - **Layers**: one row each, with its palette dropdown, Allow none and Opacity. The "…" has Layer settings and Delete. The + adds a layer or a mask to every option, new ones too (`withBlankOption`). Draw's + adds to that option only.
+  - Under the name: Allow none (not where several can be worn: none can then too), Allow multiple, and Opacity where it has one layer.
+  - **Layers**: one row each, with its palette dropdown, Intersect, Subtract, Allow none and Opacity. No pencil: a palette is edited from Palettes. The "…" has Use as mask, Layer settings and Delete. The + adds a layer to every option, new ones too (`withBlankOption`). Draw's + adds to that option only.
   - **Options**: a card each, with a small box per layer; a dashed one is still to draw. A tap paints it.
-- **The palette dropdown** (`src/PaletteDropdown.tsx`): Own colours (shown as painted), then the palettes, then New palette. Layers of a feature on one palette share its colour (`withPaletteOn`).
-- **Masks**: a mask is a layer that doesn't show, others use its shape. Another layer uses it from its row in Draw (`src/MaskButton.tsx`): Intersect or Subtract, Figma's words, with any mask or layer. Body tattoos intersect the body. Follow (lashes) is in the layer's settings: it moves paint, it isn't a mask.
+- **The palette dropdown** (`src/PaletteDropdown.tsx`): Own colours (shown as painted), then the palettes. A new one is added in Palettes. Layers of a feature on one palette share its colour (`withPaletteOn`).
+- **Masks**: a mask is a layer that doesn't show, others use its shape. Any layer becomes one with Use as mask in its "…", as in Figma, and a layer again the same way (`withMask`); it is tucked under its feature's main layer with a line, as it is made to go with it (the cutout with the lids), a mask icon before its name. Another layer uses it from its row in Kit, with a button each for Intersect and Subtract that opens the list of layers (`src/CutButtons.tsx`), never in Draw: how a layer behaves is set in Kit, Draw is where it is painted (Sabrina, 2026-12-31). It holds for every option. Any mask or layer can be picked. Body tattoos intersect the body. Follow (lashes) is in the layer's settings: it moves paint, it isn't a mask.
 - **Fixed names**: a window or a menu row says what it is (Layer settings, New option), never with the name of the thing in it. "Delete …?" questions do say the name.
+- Characters (the ones kept, exported with the kit) are under Features, not under Palettes.
 - The Palettes list has names and colours only, not the features that use them.
 - The sample kit's art is hers to fix, not ours.
 - Before she starts repainting, everything that changes the kit format is finished: steps 3 to 6 of phase 3, above all shades and layers inside an item. She is told when it is safe to start.

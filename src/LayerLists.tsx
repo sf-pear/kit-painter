@@ -1,8 +1,6 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { artworkParts, slotList, wornOf, type Doc, type Layer, type Option, type Part } from "./kit";
 import type { MenuOn } from "./menus";
-import { MaskButton } from "./MaskButton";
-import type { ChangeKit } from "./stepping";
 import { AddButton } from "./AddButton";
 import { COPY } from "./copy";
 import { ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, GripIcon, MaskIcon, MoreIcon, OnlyIcon, PinIcon } from "./icons";
@@ -18,7 +16,7 @@ export type BuilderActions = {
   /** Shows only this slot, or folder, by name; or everything again. */
   only: (what: Part | string) => void;
   /** A layer only the option being drawn has. */
-  newLayer: (as?: "part" | "behind" | "mask") => void;
+  newLayer: (as?: "part" | "behind") => void;
   renamePart: (id: string) => void;
   /** Opens a menu: where the pointer is, or under the button pressed. */
   menu: (e: MouseEvent, on: MenuOn) => void;
@@ -44,7 +42,6 @@ export type ListProps = {
   alone: string | undefined;
   small: (key: string) => (el: HTMLCanvasElement | null) => void;
   act: BuilderActions;
-  change: ChangeKit;
 };
 
 /** The buttons both lists have on their rows. */
@@ -66,7 +63,7 @@ function rowButtons({ alone, act }: Pick<ListProps, "alone" | "act">) {
 }
 
 /** The layers of the option being drawn, front first. */
-export function LayersPanel({ doc, part, layer, option, unseen, alone, small, act, change }: ListProps) {
+export function LayersPanel({ doc, part, layer, option, unseen, alone, small, act }: ListProps) {
   const { eye, more } = rowButtons({ alone, act });
   const groups = option ? artworkParts(doc, part, option) : [];
   if (!option) return <p className="about">{COPY.chooseEquipped}</p>;
@@ -76,13 +73,11 @@ export function LayersPanel({ doc, part, layer, option, unseen, alone, small, ac
       {group.layers.map((l) => {
       const here = l.id === layer.id, gone = unseen.has(l.id);
       return <div key={l.id} className={`layerline${here ? " on" : ""}${gone ? " off" : ""}`}>
-        {l.mask ? <span className="noeye" /> : eye(l.name, gone, false, () => act.hideLayer(l.id), here ? COPY.drawnAlways : undefined)}
+        {l.mask ? <span className="noeye maskmark" role="img" title={COPY.maskBadge} aria-label={COPY.maskBadge}><MaskIcon /></span> : eye(l.name, gone, false, () => act.hideLayer(l.id), here ? COPY.drawnAlways : undefined)}
         <button className="linename" aria-current={here || undefined} onClick={() => act.choose(part, option, l)} onContextMenu={(e) => act.menu(e, { kind: "layer", id: l.id })}>
           <canvas className="mini" width={72} height={72} ref={small(`layer:${l.id}`)} />
-          <span className="names"><span>{l.name}{l.mask && <span className="maskbadge"><MaskIcon />{COPY.maskBadge}</span>}</span></span>
+          <span className="names"><span>{l.name}</span></span>
         </button>
-        {l.keep && !l.mask && <span className="palettepick kept">{COPY.ownColours}</span>}
-        {!l.mask && <MaskButton doc={doc} layer={l} small={small} change={change} />}
         {more(l.name, { kind: "layer", id: l.id })}
       </div>;
       })}
@@ -95,7 +90,6 @@ export const AddLayer = ({ option, act }: Pick<ListProps, "option" | "act">) => 
   { name: COPY.newLayerShort, pick: () => act.newLayer() },
   { name: COPY.newBehind, pick: () => act.newLayer("behind") },
   { name: COPY.newArtPart, pick: () => act.newLayer("part") },
-  { name: COPY.newMask, pick: () => act.newLayer("mask") },
 ]} />;
 
 /** Everything the character has on: what shows on the canvas, and a way to each of them. Swapping a background item leaves the brush target alone. */

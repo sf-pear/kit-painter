@@ -339,3 +339,18 @@ test("a body tattoo shows only on the body", () => {
   const { doc } = kit.readKitFile(readFileSync(new URL("../public/kits/sample.kit.json", import.meta.url), "utf8"));
   assert.equal(layerOf(doc, "Body tattoos", "Ink").clip, layerOf(doc, "Body", "Skin").id);
 });
+
+test("a layer can be used as a mask, and be a layer again", () => {
+  const doc = usualKit(kit, 512, 512, ["Mouth", "Eyelids", "Eyelashes"]), lipstick = (d) => layerOf(d, "Mouth", "Lipstick"), mouth = (d) => d.parts.find((p) => p.name === "Mouth");
+  const cut = { ...doc, parts: doc.parts.map((p) => ({ ...p, layers: p.layers.map((l) => (l.name === "Lipstick" ? { ...l, clip: layerOf(doc, "Mouth", "Lips").id } : l)) })) };
+  const on = kit.withMask(cut, lipstick(doc).id, true);
+  assert.deepEqual([lipstick(on).mask, lipstick(on).clip], [true, undefined]);
+  assert.equal(lists.materialOf(on, lipstick(on)).id, "plain");
+  assert.ok(!kit.canBeMask(mouth(on), layerOf(on, "Mouth", "Lips")), "something of the mouth still shows");
+  const back = kit.withMask(on, lipstick(doc).id, false);
+  assert.equal(lipstick(back).mask, undefined);
+  assert.equal(lists.materialOf(back, lipstick(back)).id, lists.materialOf(doc, lipstick(doc)).id, "it has its palette back");
+  const lids = layerOf(doc, "Eyelids", "Mask"), lash = (d) => layerOf(d, "Eyelashes", "Lashes");
+  assert.equal(lash(doc).snap, lids.id);
+  assert.equal(lash(kit.withMask(doc, lids.id, false)).snap, undefined, "only a mask is followed");
+});

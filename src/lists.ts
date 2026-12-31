@@ -33,7 +33,9 @@ export function newPalette(id: string, name: string, colour = ""): Palette {
 type Materials = Pick<Doc, "palettes"> & Partial<Pick<Doc, "parts">>;
 const ownerOf = (doc: Materials, layer: Layer) => doc.parts?.find((p) => p.layers.some((l) => l.id === layer.id));
 export const materialOf = (doc: Materials, layer: Layer): Palette => {
-  if (!layer.keep || layer.mask) {
+  // A mask has only a shape: its palette is for when it is a layer again.
+  if (layer.mask) return doc.palettes.find((m) => m.id === "plain") ?? neutral;
+  if (!layer.keep) {
     const feature = layer.palette ? undefined : ownerOf(doc, layer);
     const id = layer.palette || feature?.palette;
     return doc.palettes.find((m) => m.id === id) ?? neutral;

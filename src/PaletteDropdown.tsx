@@ -17,8 +17,6 @@ export type PaletteActs = {
   /** The layer shows as painted, in its own colours. */
   keep: (l: Layer) => void;
   assign: (l: Layer, id: string) => void;
-  /** Gives the layer a new palette, a copy of the one it has. */
-  own: (l: Layer) => void;
 };
 
 /** Where a layer's colours come from: its own, as painted, or a palette. */
@@ -30,7 +28,6 @@ export function PaletteDropdown({ doc, part, layer: l, act }: { doc: Doc; part: 
   const rows: MenuRow[] = [
     { name: COPY.ownColours, on: !!l.keep, pick: () => { if (!l.keep) act.keep(l); } }, "-",
     ...doc.palettes.map(row),
-    ...(its ? ["-" as const, { name: COPY.ownList, pick: () => act.own(l) }] : []),
   ];
   return <>
     <button type="button" className="dropdown palettes" aria-haspopup="menu" aria-label={`${COPY.palette}: ${name}`} onClick={(e) => setAt(e.currentTarget.getBoundingClientRect())}><span>{name}</span><Dots doc={doc} id={its?.id} /><ChevronDownIcon /></button>

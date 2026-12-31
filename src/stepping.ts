@@ -67,8 +67,8 @@ export function changedAt(now: Doc, from: Doc, to: Doc): Spot | undefined {
   return undefined;
 }
 
-/** The kept character a step changed or brought back. */
-export const savedAt = (from: Doc, to: Doc): string | undefined => (from.saved === to.saved ? undefined : to.saved.find((s) => !same(from.saved.find((x) => x.id === s.id), s))?.id);
+/** The kept character a step changed or brought back. One that only went along with a change to a feature or a palette isn't it. */
+export const savedAt = (from: Doc, to: Doc): string | undefined => (from.saved === to.saved || from.parts !== to.parts || from.palettes !== to.palettes ? undefined : to.saved.find((s) => !same(from.saved.find((x) => x.id === s.id), s))?.id);
 
 /** The drawings a change takes out of the kit, and those it brings. */
 export function drawingsMoved(from: Doc, to: Doc): { gone: string[]; back: string[] } {

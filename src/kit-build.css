@@ -64,17 +64,23 @@ input.nameedit { flex: 1; color: var(--text) !important; min-width: 0; max-width
 .layerrow { display: grid; grid-template: "names more" auto "set set" auto "ticks ticks" auto / minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--panel); }
 .layerrow > .names { grid-area: names; min-width: 0; }
 .layerrow > .layercolour, .layerrow > .check { grid-area: set; justify-self: start; }
-.layerrow > .maskbadge { grid-area: names; justify-self: end; }
+.layerrow:not(:has(> .layercolour)) { row-gap: 0; }
+/* A mask, tucked under the layer it is made to go with. */
+.layerrow.under { position: relative; margin-left: 28px; }
+.layerrow.under::before { content: ""; position: absolute; top: -7px; left: -15px; width: 14px; height: calc(50% + 7px); border: solid var(--outline); border-width: 0 0 1px 1px; border-bottom-left-radius: 6px; pointer-events: none; }
+.layerrow.under + .layerrow.under::before { top: calc(-50% - 7px); height: calc(100% + 7px); }
+.layerrow > .names:has(> .maskmark) { flex-flow: row wrap; align-items: center; }
+.layerrow > .names > .maskmark { margin: 0 0 0 6px; }
+.layerrow > .names > small { flex-basis: 100%; }
 .layerrow > .layerbuild { grid-area: ticks; }
-.layerrow > .more { grid-area: more; }
+.layerrow > .more { grid-area: more; justify-self: end; }
 .layerrow .nameedit { max-width: 100%; margin-left: 0; }
 .layerrow small { padding: 0 6px; color: var(--text-soft); }
-.layercolour { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.layercolour { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .layerrow > .layercolour { justify-self: stretch; }
-.layercolour > .dropdown { flex: 1; min-width: 0; }
-.layercolour > .bare, .layerrow > .more { width: var(--control); height: var(--control); flex: none; }
-@container (min-width: 420px) { .layerrow { grid-template: "names . more" auto "set ticks ticks" auto / minmax(0, 1fr) auto auto; } }
-@container (min-width: 640px) { .layerrow { grid-template: "names set ticks more" auto / 130px minmax(0, 1fr) auto auto; } }
+.layercolour > .dropdown { flex: 1 1 180px; min-width: 0; }
+.layerrow > .more { width: var(--control); height: var(--control); flex: none; }
+@container (min-width: 860px) { .layerrow { grid-template: "names set ticks more" auto / 130px minmax(0, 1fr) auto auto; } }
 .optioncard textarea { field-sizing: content; max-height: 120px; resize: none; }
 .planline > .drawit { flex: none; min-height: var(--control); padding: 0 8px; }
 .layerbuild { display: flex; gap: 4px 20px; }

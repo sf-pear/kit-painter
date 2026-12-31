@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { added, boxMask, inverted, isPicked, loopMask, outlineOf, removed, wandMask, type Mask, type Point } from "./edit/mask";
 import { cuttingOf, lift, pasted, shownOf, split, type Cutting, type Moment, type Piece, type Placing } from "./edit/piece";
-import { HANDLES, MESH, across, bent, bentTo, boxNow, flipped, handleAt, isInside, meshOf, moved, nearestOn, putBy, resized, turned, twinOf, type Handle, type Hold, type Shape } from "./edit/shape";
+import { HANDLES, MESH, across, bent, bentTo, boxNow, flipped, frameOf, handleAt, isInside, meshOf, moved, nearestOn, putBy, resized, turned, twinOf, type Handle, type Hold, type Shape } from "./edit/shape";
 import { snapped, snappedAngle, type Line } from "./edit/snapping";
 
 /**
@@ -130,7 +130,7 @@ export function useSelecting(w: SelectingWith) {
   };
   const cancel = () => { drop(); now.current.choose("back"); };
   const finish = () => { settle(); now.current.choose("back"); };
-  const start = (how: NonNullable<typeof coming.current>) => { if (held.current) settle(); coming.current = how; if (now.current.use === "transform") setAgain((n) => n + 1); else now.current.choose("transform"); };
+  const start = (how: NonNullable<typeof coming.current>) => { setWarp(false); if (held.current) settle(); coming.current = how; if (now.current.use === "transform") setAgain((n) => n + 1); else now.current.choose("transform"); };
   const otherSide = () => {
     const h = held.current;
     if (!h) { start("other"); return; }
@@ -174,7 +174,7 @@ export function useSelecting(w: SelectingWith) {
     // The other side is as good to take hold of as this one.
     if (piece.mid !== undefined && !isInside(piece.shape, p) && isInside(twinOf(piece.shape, piece.mid), p)) { p = [2 * piece.mid - p[0], p[1]]; over = true; }
     if (warp) {
-      const s = piece.shape, points = meshOf(s).map((q, i) => ({ i, off: off(putBy(s, q)) })).sort((a, b) => a.off - b.off), near = nearestOn(s, p), size = boxNow(s);
+      const s = piece.shape, points = meshSpots(s, k).map(({ i, at }) => ({ i, off: off(at) })).sort((a, b) => a.off - b.off), near = nearestOn(s, p), size = boxNow(s);
       // On a small piece the points are close together: each gets its share of the room.
       if (points[0]!.off <= Math.min(reach, Math.max(8, Math.min(size.w, size.h) / k / 4)) || (points[0]!.off <= reach && near.off / k > 2)) take({ kind: "bend", hold: { point: points[0]!.i } });
       else if (near.off / k <= 2) take({ kind: "bend", hold: { u: near.u, v: near.v } });
@@ -183,7 +183,7 @@ export function useSelecting(w: SelectingWith) {
     }
     if (off(stalkOf(piece.shape, k)) <= reach) { take({ kind: "turn" }); return; }
     const s = piece.shape, size = boxNow(s), room = isInside(s, p) ? Math.min(reach, Math.min(size.w, size.h) / k / 3) : reach;
-    const best = HANDLES.map((handle) => ({ handle, spot: handleAt(s, handle) })).map((x) => ({ ...x, off: off(x.spot) })).sort((a, b) => a.off - b.off)[0]!;
+    const best = handlesOf(s, k).map((handle) => ({ handle, spot: handleAt(s, handle) })).map((x) => ({ ...x, off: off(x.spot) })).sort((a, b) => a.off - b.off)[0]!;
     if (best.off <= room) take({ kind: "size", handle: best.handle, off: [best.spot[0] - p[0], best.spot[1] - p[1]] });
     else take({ kind: "move" });
   };
@@ -272,6 +272,18 @@ export function useSelecting(w: SelectingWith) {
 }
 export type Selecting = ReturnType<typeof useSelecting>;
 
+/** The handles there is room for: a side too short to have one of its own between its corners has none. */
+const ROOM = 34;
+function handlesOf(s: Shape, k: number): readonly Handle[] {
+  const long = (a: Handle, b: Handle) => { const [x, y] = handleAt(s, a), [u, v] = handleAt(s, b); return Math.hypot(x - u, y - v) / k >= ROOM; };
+  const wide = long([-1, -1], [1, -1]), high = long([-1, -1], [-1, 1]);
+  return HANDLES.filter(([across, down]) => (across && down) || (across ? high : wide));
+}
+/** The mesh's points there is room for: across a thin piece only the outer ones, until it is seen closer up. The lines between can be dragged too. */
+function meshSpots(s: Shape, k: number): { i: number; at: Point }[] {
+  const f = frameOf(s), wide = (f.w * Math.abs(s.sx)) / k >= ROOM * 1.5, high = (f.h * Math.abs(s.sy)) / k >= ROOM * 1.5, end = MESH - 1;
+  return meshOf(s).map((p, i) => ({ i, at: putBy(s, p), x: i % MESH, y: Math.floor(i / MESH) })).filter(({ x, y }) => (wide || x === 0 || x === end) && (high || y === 0 || y === end));
+}
 /** Where the turning handle is: beyond the top of the box. */
 function stalkOf(s: Shape, k: number): Point {
   const [x, y] = handleAt(s, [0, -1]), [cx, cy] = handleAt(s, [0, 0]), far = Math.hypot(x - cx, y - cy) || 1, by = STALK * k;
@@ -287,7 +299,7 @@ export function SelectOverlay({ on, width: W, height: H, z, perPixel, painting }
   const line = (path: string, name = "") => path && <><path d={path} className={`under ${name}`} /><path d={path} className={name} /></>;
   const frame = (x: Shape) => d(([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map((h) => handleAt(x, h)));
   const mesh = (x: Shape) => { const m = meshOf(x), run = Array.from({ length: 13 }, (_, i) => i / 12); return [0, 1, 2, 3].map((i) => i / (MESH - 1)).flatMap((v) => [d(run.map((u) => putBy(x, bentTo(m, u, v))), false), d(run.map((u) => putBy(x, bentTo(m, v, u))), false)]).join(""); };
-  const dot = (p: Point, key: string, name: string) => <i key={key} className={`handle ${name}`} style={{ left: `${(p[0] / W) * 100}%`, top: `${(p[1] / H) * 100}%`, "--z": z } as CSSProperties} />;
+  const dot = (p: Point, key: string, name: string) => <i key={key} className={`boxhandle ${name}`} style={{ left: `${(p[0] / W) * 100}%`, top: `${(p[1] / H) * 100}%`, "--z": z } as CSSProperties} />;
   const stalk = s && !on.warp && stalkOf(s, perPixel);
   return <>
     <svg className="picked" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" style={{ "--px": perPixel } as CSSProperties}>
@@ -302,8 +314,8 @@ export function SelectOverlay({ on, width: W, height: H, z, perPixel, painting }
       {stalk && line(d([handleAt(s, [0, -1]), stalk], false))}
       {on.lines.map((l, i) => <path key={i} className="lined" d={l.x !== undefined ? `M${l.x} ${l.from}V${l.to}` : `M${l.from} ${l.y}H${l.to}`} />)}
     </svg>
-    {s && !on.warp && HANDLES.map((h) => dot(handleAt(s, h), h.join(), h[0] && h[1] ? "corner" : "side"))}
+    {s && !on.warp && handlesOf(s, perPixel).map((h) => dot(handleAt(s, h), h.join(), h[0] && h[1] ? "corner" : "edge"))}
     {stalk && dot(stalk, "turn", "turn")}
-    {s && on.warp && meshOf(s).map((p, i) => dot(putBy(s, p), String(i), "point"))}
+    {s && on.warp && meshSpots(s, perPixel).map(({ i, at }) => dot(at, String(i), "point"))}
   </>;
 }

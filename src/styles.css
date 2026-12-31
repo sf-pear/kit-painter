@@ -355,12 +355,14 @@ button.small.danger { background: none; color: #ff8f8f; border-color: #6b3434; }
 .picked path.lined { stroke: #f472b6; }
 .picked path.outside { stroke: none; }
 .picked pattern rect { fill: rgb(150 150 160 / 0.35); }
+.heading > .small[role="switch"][aria-pressed="true"] { color: var(--text); }
+.tooloptions .small { padding: 0 4px; white-space: nowrap; }
 @keyframes ants { to { stroke-dashoffset: calc(-9px * var(--px)); } }
 @media (prefers-reduced-motion: reduce) { .picked path.ants { animation: none; } }
-.handle { position: absolute; width: 11px; height: 11px; margin: -5.5px; border: 1.5px solid #1f1f24; border-radius: 3px; background: #fff; transform: scale(calc(1 / var(--z))); pointer-events: none; }
-.handle.side, .handle.point, .handle.turn { border-radius: 50%; }
-.handle.turn { background: var(--chosen); }
-@media (pointer: coarse) { .handle { width: 16px; height: 16px; margin: -8px; } }
+.boxhandle { position: absolute; width: 11px; height: 11px; margin: -5.5px; border: 1.5px solid #1f1f24; border-radius: 3px; background: #fff; transform: scale(calc(1 / var(--z))); pointer-events: none; }
+.boxhandle.edge, .boxhandle.point, .boxhandle.turn { border-radius: 50%; }
+.boxhandle.turn { background: var(--chosen); }
+@media (pointer: coarse) { .boxhandle { width: 16px; height: 16px; margin: -8px; } }
 .hint.live select { height: 28px; }
 /* The right-click menu: where the pointer is, over everything. */
 .ctxmenu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 1px; min-width: 200px; padding: 5px; border: 1px solid #3d3d45; border-radius: 9px; background: #1f1f24; box-shadow: 0 12px 32px #0009; }

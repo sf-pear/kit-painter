@@ -9,7 +9,7 @@ const KINDS: readonly [SelectKind, () => ReactNode][] = [["lasso", LassoIcon], [
 
 export function SelectOptions({ on, ready, elsewhere, slider }: { on: Selecting; /** There is something drawn to work on. */ ready: boolean; elsewhere: readonly { key: string; name: string }[]; slider: (label: string, value: number, min: number, max: number, set: (v: number) => void, shown: string) => ReactNode }) {
   const some = !!on.mask;
-  return <div className="group">
+  return <div className="group tooloptions">
     <div className="pill wide" role="group" aria-label={COPY.select}>
       {KINDS.map(([k, Icon]) => <button key={k} className="square" title={COPY.selectKinds[k]} aria-label={COPY.selectKinds[k]} aria-pressed={on.kind === k} onClick={() => on.setKind(k)}><Icon /></button>)}
     </div>
@@ -37,8 +37,8 @@ export function SelectOptions({ on, ready, elsewhere, slider }: { on: Selecting;
 }
 
 export function TransformOptions({ on }: { on: Selecting }) {
-  if (on.empty) return <div className="group"><p className="about">{COPY.nothingToMove}</p>{on.hasClip && <button className="small" onClick={on.paste}>{COPY.pasteIt}</button>}</div>;
-  return <div className="group">
+  if (on.empty) return <div className="group tooloptions"><p className="about">{COPY.nothingToMove}</p>{on.hasClip && <button className="small" onClick={on.paste}>{COPY.pasteIt}</button>}</div>;
+  return <div className="group tooloptions">
     <div className="pill wide" role="group" aria-label={COPY.transform}>
       {(["box", "warp"] as const).map((k) => <button key={k} className="small" aria-pressed={on.warp === (k === "warp")} onClick={() => on.setWarp(k === "warp")}>{COPY.transformBy[k]}</button>)}
     </div>

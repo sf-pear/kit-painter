@@ -72,7 +72,7 @@ Where this file says otherwise about tabs and panels, this decides.
 
 Fixed after the merge (4cf90f3): test characters, and palettes that follow another, keep their colours when a palette's settings change or it is deleted.
 
-## Select, Transform and the tools (Sabrina, 2026-12-31: "Yes, start"). Built, on a branch, not yet checked in the app
+## Select, Transform and the tools (Sabrina, 2026-12-31: "Yes, start"). Built, on a branch, tried in the app with mouse and touch events
 
 - **The tools, in groups:** Pick, Select, Transform | Brush, Eraser, Smudge, Liquify | Dodge, Burn | Eyedropper. All in view: none is hidden under another. Hand moves the view and is in the zoom bar.
 - **Tool options** (it was Brush) shows the options of the tool in hand, under the tool's name. Size, Soft edge and Flow are only for the tools with a brush.
